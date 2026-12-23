@@ -1,6 +1,6 @@
 // Questa app logic — extracted from index.html on 2026-06-24 18:48
 // APP_VERSION is stamped on every edit; it is shown at the bottom of Settings. It must equal sw.js VERSION.
-const APP_VERSION = "v2026.10.16-1658";
+const APP_VERSION = "v2026.12.23-1608";
 // Global diagnostic error ring buffer (2026-07-12): mobile has no console, so
 // capture uncaught errors + promise rejections into a bounded buffer that the
 // full diagnostic export (questaFullDiagnostic) includes. Last 50 only.
@@ -130,6 +130,7 @@ function freshState(){
 // Accepting a value for the clock while rejecting it for merging is incoherent.
 const HLC_RATCHET_TOLERANCE_MS = 120000; // future-skew tolerance; sync.js MAX_FUTURE_SKEW_MS derives from this
 var lastIssued = 0;
+let LOAD_FAILED = null;   // {key, error} when the stored state could not be read; load() sets it
 let S = load();
 lastIssued = (S && S.__hlcLast) || 0;
 _hlcHeal(); // K2: the poison is restored from S.__hlcLast, so heal it at the source
@@ -169,7 +170,6 @@ function ratchetHlc(maxRemoteTs){ var p=Date.now(); if(maxRemoteTs > p + HLC_RAT
 // throw on a malformed task) silently produced a level-1 character with no tasks,
 // and the very next save() wrote that empty state over the recoverable bytes.
 // Keep the original blob under a recovery key and make the failure visible.
-let LOAD_FAILED = null;   // {key, error} when the stored state could not be read
 function load(){
   let raw = null;
   try{ raw = localStorage.getItem(STORE_KEY); }catch(e){ raw = null; }
@@ -239,6 +239,7 @@ function migrate(s){ const f=freshState();
   if(!Array.isArray(out.deletions)) out.deletions=[];
   if(!Array.isArray(out.prefs.pausedDays)) out.prefs.pausedDays = [];
   delete out.events;
+  delete out._backup;   // describes an imported file, not this state
   // GFS (grandfather-father-son) snapshot rotation counters — ensure prefs.gfs
   // is a {daily, weekly, monthly} numeric object; coerce any legacy/non-numeric
   // values to 0 so downstream rotation logic can rely on number semantics.
@@ -441,50 +442,52 @@ function save(){
     // produced a diagnostic bundle with no evidence at all.
     _stateWritePromise = _idbWriteState(_json).then(function(){
       if(_quotaHit){ try{ if(typeof toast==="function") toast("Storage quota exceeded — saved to the backup store instead"); }catch(_){} }
+      return true;
     }, function(mirrorErr){
       try{ if(typeof _qDiagPush==="function") _qDiagPush('stateMirrorFailed', {error:String((mirrorErr&&mirrorErr.message)||mirrorErr), quota:!!_quotaHit}); }catch(_){}
       if(_quotaHit){ try{ if(typeof toast==="function") toast("Storage full — THIS CHANGE WAS NOT SAVED. Free up space or export a backup."); }catch(_){} }
+      return !_quotaHit;   // false: neither store has this state
     });
     if(typeof scheduleSync==="function" && !applying) scheduleSync();
     if(typeof updateSyncBadge==="function"){ try{ updateSyncBadge(); }catch(_){} }
   }
-  // Fast synchronous check against the companion seq key (no full-state
-  // parse on the common path). If absent (legacy/first run), skip the check
-  // and commit normally. This replaces the old Web-Locks read-check-write:
-  // save() must return with localStorage already updated in the same JS
-  // turn (2026-07-13 P0-1 — fixes an Android kill-path data-loss regression
-  // where the lock callback deferred the actual write).
-  var _companionRaw = null;
-  try{ _companionRaw = localStorage.getItem(STORE_KEY + ".seq"); }catch(ex){}
-  if(_companionRaw != null && Number(_companionRaw) > preBumpSeq){
-    // Another tab already wrote a newer state — adopt it, drop this write,
-    // same semantics as the old lock-based clobber-avoidance path.
-    try{
-      var stored = localStorage.getItem(STORE_KEY);
-      if(stored){
-        var storedObj = JSON.parse(stored);
-        var storedSeq = Number(storedObj.__seq) || 0;
-        S = migrate(storedObj);
-        // 2026-09-18 (round 2): re-prime the char signature and the HLC from the
-        // state we just ADOPTED. _prevCharSig was set a few lines above to the
-        // signature of the char that is being thrown away, so the very next save()
-        // compared the adopted char against a foreign signature, found a
-        // difference, and stamped char.updatedAt = now() for a change the user
-        // never made -- which then beat a peer's real char edit in the
-        // both-changed merge and silently reverted it.
-        if(typeof _adoptStateStamps==='function') _adoptStateStamps();
-        if(typeof logEvent==='function') logEvent({kind:'multiTabClobberAvoided', preBumpSeq:preBumpSeq, storedSeq:storedSeq});
-        // ...and say so. This path DISCARDS the caller's in-memory edit wholesale
-        // (completeTask's XP/gold, a habit tap, a subtask toggle) and returns as if
-        // save() had persisted it. multiTabClobberAvoided is in DIAGNOSTIC_KINDS, so
-        // it is filtered out of the Activity Feed too -- the loss was invisible.
-        try{ if(typeof toast==='function') toast('Another tab saved first — your last change here was not kept'); }catch(_){}
-        if(typeof render==='function') render();
-        return;
-      }
-    }catch(ex){ /* fall through to _saveCommit on parse/read error */ }
+  // save() must return with localStorage already updated in the same JS turn
+  // (2026-07-13 P0-1 — an Android kill lost the write while it waited for a lock).
+  if(_adoptStoredIfNewer()){
+    // Say so: this DISCARDS the caller's in-memory edit wholesale (completeTask's
+    // XP/gold, a habit tap, a subtask toggle) and returns as if save() had persisted
+    // it. multiTabClobberAvoided is in DIAGNOSTIC_KINDS, so the feed hides it too.
+    try{ if(typeof toast==='function') toast('Another tab saved first — your last change here was not kept'); }catch(_){}
+    if(typeof render==='function') render();
+    return;
   }
   _saveCommit();
+}
+// Another tab may have stored a newer state than S. If so, make it S and return true.
+// Only the small companion key is read on the common path, not the whole state.
+function _adoptStoredIfNewer(){
+  try{
+    var liveSeq = S.__seq || 0;
+    if(!(Number(localStorage.getItem(STORE_KEY + ".seq")) > liveSeq)) return false;
+    var stored = localStorage.getItem(STORE_KEY);
+    if(!stored) return false;
+    var storedObj = JSON.parse(stored);
+    var storedSeq = Number(storedObj.__seq) || 0;
+    S = migrate(storedObj);
+    // Without this the next save() would compare the adopted char against the
+    // signature of the discarded one and stamp an edit the user never made.
+    if(typeof _adoptStateStamps==='function') _adoptStateStamps();
+    if(typeof logEvent==='function') logEvent({kind:'multiTabClobberAvoided', preBumpSeq:liveSeq, storedSeq:storedSeq});
+    return true;
+  }catch(ex){ return false; }
+}
+// The highest number any stored copy of the state can have. A state that is put in
+// place of S (restore, import, reset) counts on from here. Starting at 1 again made
+// an open second tab, or an older IndexedDB copy at the next start, win against it.
+function _topSeq(){
+  var stored = 0;
+  try{ stored = Number(localStorage.getItem(STORE_KEY + ".seq")) || 0; }catch(e){}
+  return Math.max(Number(S && S.__seq) || 0, stored);
 }
 // #10 Layer (b): storage event listener — incoming __seq > live → adopt + render.
 // Keeps idle tabs current so layer (a) rarely fires.
@@ -1125,7 +1128,7 @@ function getEvents(opts){
   // crash) but WRONG for a caller building a duplicate guard: a short list there
   // silently duplicates data. With `strict:true` every failure path resolves null
   // instead, so such a caller can tell "nothing stored" from "could not read".
-  // Default stays [] -- no existing caller changes behaviour.
+  // The default [] is only for display.
   const strict = !!opts.strict;
   return idbOpen().then(db=>new Promise((resolve)=>{
     const out=[];
@@ -1153,14 +1156,14 @@ function getEvents(opts){
     cursorReq.onerror = ()=>resolve(strict ? null : out);
   })).catch(()=>strict ? null : []);
 }
-// Count of stored events (diagnostic / docs). Resolves 0 on failure.
+// Count of stored events (diagnostic / docs). Resolves null when it cannot be read.
 function countEvents(){
   return idbOpen().then(db=>new Promise((resolve)=>{
     try{
       const req = db.transaction(EVENTS_STORE,"readonly").objectStore(EVENTS_STORE).count();
-      req.onsuccess=()=>resolve(req.result||0); req.onerror=()=>resolve(0);
-    }catch(e){ resolve(0); }
-  })).catch(()=>0);
+      req.onsuccess=()=>resolve(req.result||0); req.onerror=()=>resolve(null);
+    }catch(e){ resolve(null); }
+  })).catch(()=>null);
 }
 // One-pass per-`dev` local event histogram (W6.16 divergence readout). A
 // single cursor scan over the WHOLE store, not a scan repeated per known
@@ -1826,22 +1829,22 @@ async function writeSnapshot(type, tier){
     const db = await idbOpen();
     let events = [];
     if(type === "full"){
-      const all = await getEvents({includeDiag:true});
-      events = all || [];
+      events = await getEvents({includeDiag:true, strict:true});
     } else {
       try{
         const snapshots = await listSnapshots();
         const lastBaseline = snapshots.find(s => s.type === "full");
         const since = lastBaseline ? lastBaseline.ts : 0;
-        const recent = await getEvents({from: since, includeDiag:true});
-        events = recent || [];
+        events = await getEvents({from: since, includeDiag:true, strict:true});
       }catch(e){
         console.warn("Delta snapshot fallback to full", e);
-        const all = await getEvents({includeDiag:true});
-        events = all || [];
+        events = await getEvents({includeDiag:true, strict:true});
         type = "full";
       }
     }
+    // No snapshot is better than a "verified" one without its events: the marker
+    // stays where it is and the next occasion tries again.
+    if(!events) throw new Error("the event log could not be read");
     // 2026-09-19 (round 3, item 15): park the avatar instead of inlining it.
     // Two rules this must never break. (1) The live S is NEVER mutated -- the
     // faceImg is removed from a shallow clone, because writeSnapshot runs
@@ -7625,8 +7628,7 @@ function resetEverything() {
   confirmDialog('Reset Everything', 'Erase ALL progress on this device? This cannot be undone.').then(async ok => {
     if(!ok) return;
     // #2 this-device-only reset: disconnect sync, wipe IDB syncmeta base +
-    // state mirror, reset __seq so the fresh state starts at seq 1 after
-    // save(). NO tombstone-all, NO destructive propagation to other devices.
+    // state mirror. NO tombstone-all, NO destructive propagation to other devices.
     // Reconnecting later pulls the world back via keep-by-default merge.
     // 2026-07-15 event-log fix: a reset must also truly erase the event
     // log -- locally AND this device's own /events files in Dropbox -- or a
@@ -7651,11 +7653,9 @@ function resetEverything() {
     if(typeof syncBasePut==='function') syncBasePut(null);
     if(typeof _idbWriteState==='function') _idbWriteState(null).catch(function(){});
     localStorage.removeItem(STORE_KEY);
-    localStorage.removeItem(STORE_KEY + ".seq");
-    // 2026-07-13: dropped the dead `S.__seq = 0` line — it mutated the OLD S
-    // one line before S = freshState() discards it entirely; freshState()
-    // has no __seq field, so save()'s (S.__seq||0)+1 yields 1 regardless.
+    const seq = _topSeq();
     S = freshState();
+    S.__seq = seq;
     save();
     applyWidth();
     applyCardThick();
@@ -8018,6 +8018,11 @@ const _EXPORT_FIELD_MAP = {
   winner:'wn', loser:'lo', charTitle:'ctt', day:'dyy', late:'lt',
   source:'o', synthetic:'sy', repCounted:'rc', inferred:'in'
 };
+// Three event fields with short names that no code stands for (applyInboxLog and the
+// Android app write src, _hlcHeal writes was and to). Reading accepts them, because
+// existing backups hold them; buildBackupFile leaves them out, because every older
+// version refuses a file that has them. A NEW event field needs a longer name.
+const _EXPORT_KNOWN_LONG = ['src','was','to'];
 function _tokenizeEvents(eventsArr){
   const events = eventsArr||[];
   const kindArr=[], srcArr=[], tidArr=[], titleArr=[];
@@ -8091,13 +8096,14 @@ function _detokenizeEvents(env){
       //
       // The two namespaces are told apart by shape: EVERY value in
       // _EXPORT_FIELD_MAP is 1-3 lowercase letters, and no long event field
-      // name is. So a key that LOOKS like a short code but is not in the map
-      // can only come from a build that knows a code this one does not.
+      // name is, except the three in _EXPORT_KNOWN_LONG. So a key that LOOKS like
+      // a short code but is not in the map can only come from a build that knows
+      // a code this one does not.
       // INVARIANT: keep every _EXPORT_FIELD_MAP value inside /^[a-z]{1,3}$/ and
       // keep every long event field name outside it (AGENTS.md section 6).
       let f = RM[sk];
       if(f === undefined){
-        if(/^[a-z]{1,3}$/.test(sk)){
+        if(/^[a-z]{1,3}$/.test(sk) && _EXPORT_KNOWN_LONG.indexOf(sk)===-1){
           const err = new Error('Unknown export field code "' + sk + '"');
           err.code = 'QUESTA_UNKNOWN_FIELD_CODE';
           err.fieldCode = sk;
@@ -8228,11 +8234,20 @@ function _ioMergeObj(local, incoming){
   for(const k in l) out[k] = l[k];
   return out;
 }
+// Merge keeps the character of this device, unless it is the untouched one of a new
+// installation (same rule as the first sync: level 1, no XP, no gold, 50 HP).
+function _ioTakesChar(local, mode){
+  const c = local||{};
+  return mode!=='merge' || ((c.lvl||1)<=1 && !c.xp && !c.gold && (c.maxHp||50)<=50);
+}
 // Replace/merge one task TYPE without disturbing the other two. The new block is
 // dropped in at the position the first task of that type occupied, so manual
 // ordering of the surrounding types survives an import of just one type.
 function _ioApplyTaskType(tgt, data, ty, mode){
-  const inc = _tasksOfType(data.tasks, ty);
+  let inc = _tasksOfType(data.tasks, ty);
+  // The day marker (lastCron) stays the one of this device, so a tick from an
+  // earlier day in the file must not count as done today.
+  if(ty==='daily' && typeof normalizeDailyResets==='function') inc = normalizeDailyResets(inc, tgt.lastCron);
   const cur = tgt.tasks || [];
   const next = (mode==='merge') ? _ioMergeById(_tasksOfType(cur, ty), inc) : inc;
   const out = []; let placed = false;
@@ -8265,7 +8280,7 @@ const IO_SECTIONS = [
     count:function(s){ return (s && s.char) ? 1 : 0; },
     has:function(d){ return !!(d && d.char && typeof d.char==='object'); },
     pick:function(s){ return (s && s.char) ? {char:s.char} : {}; },
-    apply:function(tgt, d, mode){ tgt.char = (mode==='merge') ? _ioMergeObj(tgt.char, d.char) : d.char; } },
+    apply:function(tgt, d, mode){ tgt.char = _ioTakesChar(tgt.char, mode) ? d.char : _ioMergeObj(tgt.char, d.char); } },
 
   { key:'habits', label:'Habits', hint:'Repeatable good/bad habit buttons.',
     count:function(s){ return _tasksOfType(s && s.tasks, 'habit').length; },
@@ -8302,8 +8317,12 @@ const IO_SECTIONS = [
     has:function(d){ return !!(d && d.prefs && typeof d.prefs==='object'); },
     pick:function(s){ const o={}; if(s && s.prefs) o.prefs=s.prefs; if(s && s.lastCron!=null) o.lastCron=s.lastCron; return o; },
     apply:function(tgt, d, mode){
+      // lastCron is in the file, but it belongs to the dailies: taking it here would
+      // run today's rollover a second time.
+      const an = (tgt.prefs && tgt.prefs.an)||{}, inAn = (d.prefs && d.prefs.an)||{};
       tgt.prefs = (mode==='merge') ? _ioMergeObj(tgt.prefs, d.prefs) : (d.prefs||{});
-      if(mode!=='merge' && d.lastCron!=null) tgt.lastCron = d.lastCron;
+      if(mode==='merge') tgt.prefs.an = Object.assign(_ioMergeObj(an, inAn),
+        {views:_ioMergeById(an.views, inAn.views), metrics:_ioMergeById(an.metrics, inAn.metrics)});
     } },
 
   { key:'history', label:'History', hint:'Daily/character history and monthly backup records.',
@@ -8383,6 +8402,11 @@ function detectExportSections(data){
   });
   return out;
 }
+// Sections a newer version wrote and this one cannot read.
+function _ioUnknownSections(data){
+  const man = (data && data._backup && Array.isArray(data._backup.sections)) ? data._backup.sections : [];
+  return man.filter(function(k){ return !ioSectionByKey(k); });
+}
 // Item count for one section AS IT SITS IN A FILE. Same shape as count(), which
 // reads live state -- the file is just another state-shaped object.
 function countExportSection(key, data){
@@ -8404,6 +8428,64 @@ function applySectionsToState(tgt, data, keys, mode){
 }
 /* END_GRANULAR_IO_HELPERS */
 
+// Call between putting restored data into S and save(). `prev` is S from before.
+// Restored records keep their old stamps, so the next sync would take the newer
+// (unwanted) copies from Dropbox and undo the restore. What came from the file is
+// therefore stamped as edited now. Records that are missing in the file are kept:
+// sync would bring them back anyway, except those that were never uploaded.
+function _ioStampImported(prev, keys, mode){
+  const wins = syncCfg().enabled && mode!=='merge';   // the backup has to win on the other devices too
+  const has = function(k){ return keys.indexOf(k)!==-1; };
+  // One deletion mark per id, the newest. A full Replace would drop the local ones.
+  const gone = {}, live = migrate(JSON.parse(JSON.stringify(prev)));   // S is migrated too: compare like with like
+  [].concat(prev.deletions||[], S.deletions||[]).forEach(function(d){
+    if(d && d.id!=null && !(gone[d.id]>=d.at)) gone[d.id] = d.at;
+  });
+  S.deletions = Object.keys(gone).map(function(id){ return {id:id, at:gone[id]}; });
+  const stamp = function(was, list){
+    const old = {}; (was||[]).forEach(function(x){ if(x) old[x.id] = x; });
+    (list||[]).forEach(function(x){
+      if(gone[x.id]>=(x.updatedAt||0) || (wins && !deepEqual(x, old[x.id]))) x.updatedAt = now();
+    });
+  };
+  [['habits','habit'],['dailies','daily'],['todos','todo']].forEach(function(p){
+    if(has(p[0])) stamp(_tasksOfType(live.tasks, p[1]), _tasksOfType(S.tasks, p[1]));
+  });
+  if(has('rewards')) stamp(live.rewards, S.rewards);
+  if(has('tags')) stamp(live.tags, S.tags);
+  if(has('prefs')) ['views','metrics'].forEach(function(k){
+    stamp(((live.prefs||{}).an||{})[k], ((S.prefs||{}).an||{})[k]);
+  });
+  if(wins){
+    const missing = function(was, list){
+      const have = {}; (list||[]).forEach(function(x){ have[x.id] = 1; });
+      return (was||[]).filter(function(x){ return !have[x.id] && !(gone[x.id]>=(x.updatedAt||0)); });
+    };
+    const sec = {habit:'habits', daily:'dailies', todo:'todos'};
+    // New tasks stand at the top of the list, so they go back there.
+    S.tasks = missing(live.tasks, S.tasks).filter(function(t){ return has(sec[t.type]); }).concat(S.tasks);
+    ['rewards','tags'].forEach(function(k){ if(has(k)) S[k] = (S[k]||[]).concat(missing(live[k], S[k])); });
+    if(has('prefs')){
+      const was = live.prefs.an||{}, an = S.prefs.an || (S.prefs.an = {});
+      ['views','metrics'].forEach(function(k){ const add = missing(was[k], an[k]); if(add.length) an[k] = (an[k]||[]).concat(add); });
+      if(!!live.prefs.paused !== !!S.prefs.paused) S.prefs.pausedAt = now();   // merged by its own stamp
+    }
+  }
+  if(has('char') && _ioTakesChar(prev.char, mode)){
+    // Not connected: the character keeps the stamp from the file, or an old backup
+    // would beat the current character when Dropbox is connected later.
+    // Merge: the same, the first sync decides between it and the one in Dropbox.
+    _adoptStateStamps();
+    if(wins) S.char.updatedAt = now();
+  }
+}
+// Added to the question before a restore: sync changes what Replace means.
+function _ioSyncNote(){
+  return syncCfg().enabled
+    ? ' Dropbox is connected: the backup wins on all your devices. Tasks made after the backup are kept.'
+    : '';
+}
+
 // `sectionKeys` omitted (or listing every section) reproduces the historic full
 // backup byte-for-byte: same filename prefix, same envelope, no partial flag, so
 // nothing downstream that already reads these files has to change.
@@ -8411,7 +8493,12 @@ async function buildBackupFile(eventsArr, sectionKeys){
   const keys = (Array.isArray(sectionKeys) && sectionKeys.length) ? sectionKeys.slice() : ioAllSectionKeys();
   const isFull = ioIsFullSelection(keys);
   const wantEvents = keys.indexOf('events') !== -1;
-  const evts = wantEvents ? (eventsArr||[]) : [];
+  // Before the hash, so that the file and its hash agree. See _EXPORT_KNOWN_LONG.
+  const evts = wantEvents ? (eventsArr||[]).map(function(e){
+    const c = Object.assign({}, e);
+    _EXPORT_KNOWN_LONG.forEach(function(f){ delete c[f]; });
+    return c;
+  }) : [];
   const src = isFull ? S : sliceStateForExport(S, keys);
   const backup=Object.assign({}, src, {events: evts});
   const _lastMs=function(arr){let mx=0;(arr||[]).forEach(x=>{const c=(x.createdAt||0),u=(x.updatedAt||0);if(c>mx)mx=c;if(u>mx)mx=u;});return mx;};
@@ -8438,6 +8525,12 @@ async function buildBackupFile(eventsArr, sectionKeys){
   // hash. hashAlgo is written BEFORE the hash is computed, so it is inside the
   // hashed bytes and importData can trust it. Older files carry no hashAlgo;
   // importData infers those from the fallback digest's own prefix.
+  // Tokenize the SLICE, not S: the envelope must carry exactly what the hash is
+  // computed over, or a partial export fails its own integrity gate on import. And
+  // before the await below: S changes while the digest runs (a tap, a day change), and
+  // the file would then not match its hash. Both functions build new objects.
+  const tok = _tokenizeEvents(evts);
+  const snapTok = _tokenizeSnapshot(src);
   let hash = null;
   try{
     backup._backup.hashAlgo = hashAlgoName();
@@ -8446,17 +8539,13 @@ async function buildBackupFile(eventsArr, sectionKeys){
     backup._backup.hash = hash;
   }catch(e){ /* hash optional; export proceeds without it */ }
   // Build the schema-2 tokenized envelope (tokenized form is export-only).
-  // Tokenize the SLICE, not S: the envelope must carry exactly what the hash was
-  // computed over, or a partial export fails its own integrity gate on import.
-  const tok = _tokenizeEvents(evts);
-  const snapTok = _tokenizeSnapshot(src);
   const env = {
     _backup: backup._backup,
     K: tok.K, SRC: tok.SRC, TID: tok.TID, TT: tok.TT, FM: snapTok.FM,
     S: snapTok.S,
     E: tok.E
   };
-  const finalJson = JSON.stringify(env, null, 2);
+  const finalJson = JSON.stringify(env);
   const blob = new Blob([finalJson], {type:'application/json'});
   const stamp=_fileStamp();
   // A partial file is named differently on purpose: it is NOT a backup, and the
@@ -8603,7 +8692,9 @@ function _mdEsc(s){
 
 function buildTasksMarkdown(src){
   const out = [];
-  out.push('# Questa export - ' + new Date().toISOString().slice(0,10));
+  // Local day, like the file name.
+  const day = function(ms){ return _fileStamp(new Date(ms)).replace(/^(\d{4})(\d\d)(\d\d).*/, '$1-$2-$3'); };
+  out.push('# Questa export - ' + day(Date.now()));
   out.push('');
   PLAIN_TASK_SECTIONS.forEach(function(key){
     const ty = (key==='todos') ? 'todo' : (key==='dailies') ? 'daily' : 'habit';
@@ -8617,7 +8708,7 @@ function buildTasksMarkdown(src){
       const bits = [];
       const rep = _repeatText(t); if(rep) bits.push(rep);
       if(typeof t.streak==='number' && t.streak>0) bits.push('streak ' + t.streak);
-      const doneDay = t.done ? _isoOrEmpty(t.completedAt).slice(0,10) : '';
+      const doneDay = (t.done && _isoOrEmpty(t.completedAt)) ? day(t.completedAt) : '';
       if(doneDay) bits.push('done ' + doneDay);
       out.push('- [' + (t.done?'x':' ') + '] ' + _mdEsc(t.title||'(untitled)') +
                (tags ? ('  ' + tags) : '') +
@@ -8848,6 +8939,7 @@ function showExportSectionPicker(){
   // "my history is gone".
   if(typeof countEvents === 'function'){
     countEvents().then(function(n){
+      if(n==null) return;
       counts.events = n;
       const rows = document.querySelectorAll('.ioPickRow');
       for(let i=0;i<rows.length;i++){
@@ -8876,13 +8968,11 @@ function runExport(sectionKeys){
   // 2026-09-18: two ways this used to hand the user a backup that was quietly
   // incomplete, and no later check could ever detect it.
   //
-  //  (a) getEvents() is documented to return [] on any failure and never throw.
-  //      It also resolves a PARTIAL array when the IDB cursor errors mid-scan.
+  //  (a) an unreadable event log used to look like an empty or a short one.
   //      buildBackupFile then stamps _backup.eventCount from whatever it got, so
   //      the file is internally self-consistent: 300 of 7,250 events, labelled
-  //      "300 events", verifying fine on import. Now cross-checked against
-  //      countEvents(), which counts the store directly, and the user is asked
-  //      before a short export is written.
+  //      "300 events", verifying fine on import. Now a failed read stops the
+  //      export (strict), and the number is checked against countEvents().
   //
   //  (b) the .catch was chained AFTER showExportChooser, so a throw inside the
   //      chooser (missing DOM node, navigator.canShare throwing) discarded the
@@ -8892,10 +8982,11 @@ function runExport(sectionKeys){
   // 2026-09-18 (granular): when the Event log box is UNTICKED the store is never
   // read, so the short-read guard below has nothing to guard and must not fire —
   // otherwise leaving events out would always prompt "0 of 7,250 events missing".
-  Promise.all([ wantEvents ? getEvents({includeDiag:true}) : Promise.resolve([]),
-                wantEvents ? countEvents().catch(()=>null) : Promise.resolve(null) ])
+  Promise.all([ wantEvents ? getEvents({includeDiag:true, strict:true}) : Promise.resolve([]),
+                wantEvents ? countEvents() : Promise.resolve(null) ])
     .then(([events, stored]) => {
-      const got = (events||[]).length;
+      if(!events) throw new Error('the event log could not be read. Restart the app and try again. If it happens again, untick Event log to save everything else.');
+      const got = events.length;
       if(wantEvents && stored != null && got < stored){
         const missing = stored - got;
         return confirmDialog('Incomplete backup',
@@ -8922,7 +9013,17 @@ function runExport(sectionKeys){
       // already shows an Export Error dialog and pushes a diagnostic.
       return buildBackupFile(events, keys);
     })
-    .then(res => { if(res) showExportChooser(res.blob, res.filename, res.eventCount); })
+    .then(res => {
+      if(!res) return;
+      // Only a full backup may go to the fixed Dropbox path and stop the reminder.
+      const opts = res.partial ? { isBackup:false, title:'Export part of your data',
+        hint:'Restores only the parts you ticked. This is not a full backup.', logNote:'Created partial export' } : {};
+      const inFile = [['habits','habit'],['dailies','daily'],['todos','todo']]
+        .some(p => keys.indexOf(p[0])!==-1 && _tasksOfType(S.tasks, p[1]).some(t => attList(t).length));
+      if(inFile) opts.hint = (opts.hint || 'Choose where to save your backup.') +
+        ' Pictures are not in this file. They stay on this device' + (syncCfg().enabled ? ' and in Dropbox.' : '.');
+      showExportChooser(res.blob, res.filename, res.eventCount, opts);
+    })
     .catch(e => {
       try{ if(typeof _qDiagPush === "function") _qDiagPush('exportFailed', { error: (e && e.message) || String(e) }); }catch(_){}
       alertDialog('Export Error', 'Could not create the backup file: ' + ((e && e.message) || String(e)));
@@ -9001,25 +9102,32 @@ async function applyImportSections(data, keys, mode){
   const replacing = (mode !== 'merge');
   const embeddedEvents = (sel.events && Array.isArray(data.events)) ? data.events : null;
 
+  // Work on the newest state. Otherwise save() below would take over what another tab
+  // stored and drop the import. From here to save() everything is synchronous.
+  _adoptStoredIfNewer();
+  // A file from before the stamps: migrate() would date its character to now.
+  if(data.char && data.char.updatedAt==null) data.char.updatedAt = 0;
+  const prev = Object.assign({}, S);   // the sections replace top-level keys only
   if(full && replacing){
-    // Every box ticked + Replace is the historic whole-file import, kept verbatim
-    // including the clobber-guard reset: an imported backup legitimately carries a
-    // lower (or absent) __seq, which save() would otherwise read as "a newer writer
-    // exists" and discard the import.
+    const seq = _topSeq();
     S = migrate(data);
-    delete S.__seq;
-    try{ localStorage.removeItem(STORE_KEY + ".seq"); }catch(e){}
+    S.__seq = seq;
   } else {
-    // Anything narrower keeps the LIVE object as the base, so __seq, the HLC and
-    // every unticked key survive by construction, and there is no clobber to guard
-    // against -- on this path the local writer really is the newest one.
     applySectionsToState(S, data, keys, replacing ? 'replace' : 'merge');
     S = migrate(S);
   }
+  _ioStampImported(prev, keys, replacing ? 'replace' : 'merge');
   save(); applyWidth(); applyCardThick(); closeSheet(); render();
+  if(await _stateWritePromise === false){   // neither store took it
+    alertDialog('Import not saved', 'The storage of this device is full. You see the imported data now, but it is lost when you close the app. Free up space, then import again.');
+    return;
+  }
 
-  if(embeddedEvents && typeof indexedDB!=="undefined"){
-    // Read the existing local event store BEFORE reparenting, same house
+  // null: no events in the import, or the log on this device cannot be read. Without
+  // it a duplicate cannot be recognised, and nothing would remove a second copy again.
+  const existing = embeddedEvents ? await getEvents({includeDiag:true, strict:true}) : null;
+  if(existing){
+    // The existing local event store is read BEFORE reparenting, same house
     // pattern as confirmRestore(): getEvents() reads IndexedDB directly and is
     // unaffected by the S/migrate() reassignment above, so this is read first
     // purely to capture the pre-import baseline.
@@ -9027,12 +9135,11 @@ async function applyImportSections(data, keys, mode){
     // that used to wipe every local event absent from the import. Neither Replace
     // nor Merge removes an event: the Event log box means "add these", never
     // "make my log look like this file".
-    const existing = await getEvents({includeDiag:true});
     // uid -> content signature, not a bare uid Set: eventMergeFilter() needs the
     // signature of the record ALREADY holding a uid so it can tell a real
     // duplicate from a hash collision (see eventUidOf()).
     const existingUidSet = new Map(); const existingSigSet = new Set();
-    (existing||[]).forEach(r=>{ const s = eventMergeSig(r); if(r && r.uid) existingUidSet.set(r.uid, s); existingSigSet.add(s); });
+    existing.forEach(r=>{ const s = eventMergeSig(r); if(r && r.uid) existingUidSet.set(r.uid, s); existingSigSet.add(s); });
     const reparented = reparentEventsForImport(embeddedEvents);
     const impSum = eventImportSummary(reparented);
     // The signature key (eventMergeSig; ts/kind/taskId/dir/reps) is MANDATORY
@@ -9076,12 +9183,16 @@ async function applyImportSections(data, keys, mode){
     // "yesterday" completion with no start-of-day correction.
     startDay();
   } else {
-    const what = full ? 'Imported from backup'
+    if(embeddedEvents) alertDialog('Import incomplete', keys.length===1
+      ? 'The event log on this device could not be read, so nothing was imported. Restart the app and import again.'
+      : 'The other parts you picked were restored, the event log was not: it could not be read on this device. Restart the app and import again with only Event log ticked.');
+    const what = embeddedEvents ? 'Event log not imported: the log on this device could not be read'
+               : full ? 'Imported from backup'
                       : ('Imported sections: ' + keys.join('+') + ' (' + (replacing ? 'replace' : 'merge') + ')');
     logEvent({kind: 'import', taskTitle: 'Import Data', notes: what});
-    toast('Imported');
+    if(!embeddedEvents) toast('Imported');
     if(TAB==='analytics'||TAB==='activity') render();
-    if(!full){
+    if(!full && !embeddedEvents){
       alertDialog('Import complete',
         'Restored: ' + keys.map(function(k){ const s=ioSectionByKey(k); return s?s.label:k; }).join(', ') +
         '.\n\nEverything else on this device was left as it was.');
@@ -9111,12 +9222,16 @@ function showImportSectionPicker(data, detected){
     h += '<div class="small" style="margin-top:8px">Not in this file, so it will not be touched: '+
          esc(missing.map(function(k){ const s=ioSectionByKey(k); return s?s.label:k; }).join(', '))+'.</div>';
   }
+  const unknown = _ioUnknownSections(data);
+  if(unknown.length){
+    h += '<div class="small" style="margin-top:8px">Made by a newer version, cannot be read here: '+esc(unknown.join(', '))+'. Update Questa to restore it.</div>';
+  }
   h += '<div class="colTitle" style="margin-top:12px"><h2 style="font-size:13px;flex:none">How should it be applied?</h2></div>';
   h += '<div class="ioPick">'+
        '<label class="ioPickRow"><input type="radio" class="ioModeRadio" name="ioImpMode" value="replace" checked>'+
        '<span class="ioPickMain"><strong>Replace</strong><span class="small">Each ticked part is swapped for the copy in the file. Unticked parts stay exactly as they are now.</span></span></label>'+
        '<label class="ioPickRow"><input type="radio" class="ioModeRadio" name="ioImpMode" value="merge">'+
-       '<span class="ioPickMain"><strong>Merge</strong><span class="small">Nothing is removed. Items are matched by id and the newer one wins; anything that exists only on this device is kept.</span></span></label>'+
+       '<span class="ioPickMain"><strong>Merge</strong><span class="small">Nothing is removed. Items are matched by id and the newer one wins; anything that exists only on this device is kept. Character and Settings of this device are kept.</span></span></label>'+
        '</div>';
   h += '<div class="settingsRow" style="margin-top:10px">'+
        '<button class="btn ghost" id="ioImpAll">All</button>'+
@@ -9153,7 +9268,7 @@ function showImportSectionPicker(data, detected){
     confirmDialog('Import',
       (MODE.v==='merge'
         ? 'Merge ' + label + ' from this file into your current data? Nothing will be removed.'
-        : 'Replace ' + label + ' with the copy in this file? Anything you did not tick stays as it is.')
+        : 'Replace ' + label + ' with the copy in this file? Anything you did not tick stays as it is.' + _ioSyncNote())
     ).then(function(ok){
       if(!ok) return;
       return applyImportSections(data, picked, MODE.v);
@@ -9208,8 +9323,19 @@ function importData(ev){
       // manifest when one is present and otherwise infers the sections from the
       // payload, so legacy schema-1 files and schema-2 full backups pass exactly as
       // they did before, and both are now granularly importable.
+      if(!detected.length && _ioUnknownSections(data).length){
+        alertDialog('Import Error', 'This backup was made by a newer version of Questa. Update Questa, then import it again.');
+        return;
+      }
       if(!detected.length) throw 0;
-      const doImport = () => { showImportSectionPicker(data, detected); };
+      const doImport = () => {
+        // A row that is not an object would stay in the stored state and stop the app
+        // at every later start. Dropped after the hash check, which covers the file as it is.
+        const clean = (o, ks)=>ks.forEach(k=>{ if(o && Array.isArray(o[k])) o[k] = o[k].filter(r=>r && typeof r==='object'); });
+        clean(data, ['tasks','rewards','tags','devices']);
+        clean(data.prefs && data.prefs.an, ['views','metrics']);
+        showImportSectionPicker(data, detected);
+      };
       // Hash check: re-stringify the DETOKENIZED legacy-shaped object. For
       // schema-2 this is the same canonical form that buildBackupFile hashed
       // (it hashes the legacy-shaped backup, not the tokenized envelope).
@@ -9257,6 +9383,7 @@ function importData(ev){
         alertDialog('Error', 'That file does not look like a valid Questa backup.');
       }
     } };
+  rd.onerror=()=>alertDialog('Import Error', 'This file could not be read. If it is in a cloud storage, download it to this device first.');
   rd.readAsText(f); ev.target.value='';
 }
 // --- Snapshot restore picker & logic ----------------------------------------
@@ -9306,7 +9433,7 @@ function openRestorePicker(){
         const d = new Date(s.ts);
         const dateStr = d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
         const sizeKB = (s.payload ? (s.payload.length / 1024).toFixed(1) : '?');
-        const typeLabel = s.type === 'full' ? 'Full' : 'Delta';
+        const typeLabel = s.type === 'full' ? 'Full' : 'Tasks and recent events';
         const items = s.counts ? ' &middot; ' + (s.counts.events||0) + ' events' : '';
         h += '<div style="padding:8px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px">' +
           '<span>&#x2705;</span>' +
@@ -9331,7 +9458,7 @@ async function confirmRestore(id){
       alertDialog('Restore Error', 'Snapshot not found or not verified.');
       return;
     }
-    const ok = await confirmDialog('Confirm Restore', 'This will replace ALL current progress with the snapshot from ' + new Date(snap.ts).toLocaleString() + '. Continue?');
+    const ok = await confirmDialog('Confirm Restore', 'This will replace ALL current progress with the snapshot from ' + new Date(snap.ts).toLocaleString() + '.' + _ioSyncNote() + ' Continue?');
     if(!ok) return;
 
     let data;
@@ -9362,7 +9489,8 @@ async function confirmRestore(id){
       const allSnapshots = await listSnapshots();
       const hasBaseline = allSnapshots.some(s => s.type === 'full' && s.ts < snap.ts);
       if(!hasBaseline){
-        const proceed = await confirmDialog('Warning', 'This delta snapshot has no corresponding baseline. Only partial data may be restored. Continue?');
+        const oldest = events.reduce(function(m, e){ return (e && e.ts < m) ? e.ts : m; }, snap.ts);
+        const proceed = await confirmDialog('Older events may be missing', 'All tasks and your character are complete. Events older than ' + new Date(oldest).toLocaleDateString() + ' may be missing if they were deleted on this device. Continue?');
         if(!proceed) return;
       }
     }
@@ -9373,24 +9501,20 @@ async function confirmRestore(id){
     // zero IDB calls and explicitly deletes any .events field -- events live
     // only in IndexedDB). This is read first purely so the merge below has the
     // pre-restore baseline; not because migrate() would otherwise empty it.
-    const existing = await getEvents({includeDiag:true});
+    const existing = await getEvents({includeDiag:true, strict:true});   // null: could not be read
     // uid -> content signature (see the twin at importData()): a Map lets
     // eventMergeFilter() separate a duplicate from a uid collision.
     const existingUidSet = new Map(); const existingSigSet = new Set();
     (existing||[]).forEach(r=>{ const s = eventMergeSig(r); if(r && r.uid) existingUidSet.set(r.uid, s); existingSigSet.add(s); });
 
     // Apply state
+    _adoptStoredIfNewer();
+    const prev = S, seq = _topSeq();
     S = migrate(stateSnapshot);
-    if(typeof _adoptStateStamps==='function') _adoptStateStamps();   // 2026-09-18 round 2 — see _adoptStateStamps
-    // 2026-09-18: a restore deliberately installs an OLDER __seq (snapshots carry
-    // the whole state, __seq included). save()'s multi-tab clobber guard reads a
-    // lower __seq as "another tab wrote something newer", re-adopts the pre-restore
-    // localStorage blob and returns WITHOUT writing — silently undoing the restore
-    // with only a filtered-out diagnostic event to show for it. resetEverything()
-    // already clears the companion key for exactly this reason; do the same here.
-    delete S.__seq;
-    try{ localStorage.removeItem(STORE_KEY + ".seq"); }catch(e){}
+    S.__seq = seq;
+    _ioStampImported(prev, ioAllSectionKeys(), 'replace');
     save();
+    const stored = await _stateWritePromise;   // false: neither store took it, save() has said so
     applyWidth();
     applyCardThick();
 
@@ -9401,7 +9525,11 @@ async function confirmRestore(id){
     // Union-insert only: existing local events are left untouched, and only
     // genuinely new backup events (by uid, falling back to content signature)
     // are added.
-    if(events.length > 0 && typeof indexedDB !== "undefined"){
+    let eventsOk = true;
+    if(events.length > 0 && !existing){
+      eventsOk = false;
+      alertDialog('Restore incomplete', 'Your tasks and your character were restored. The event log on this device could not be read, so no events were added from the snapshot.');
+    } else if(events.length > 0 && typeof indexedDB !== "undefined"){
       const merge = eventMergeFilter(events, existingUidSet, existingSigSet);
       const add = merge.add, skipped = merge.skipped;
       const bulkResult = await bulkAddEvents(add);
@@ -9413,6 +9541,7 @@ async function confirmRestore(id){
       const added = (bulkResult && typeof bulkResult.added === 'number') ? bulkResult.added : 0;
       logEvent({kind: 'restore', taskTitle: 'Restore from snapshot', notes: 'Restored ' + added + ' events (' + skipped + ' already present, skipped)'});
       if(bulkResult && (bulkResult.aborted || bulkResult.failed)){
+        eventsOk = false;
         alertDialog('Restore incomplete',
           'The character and tasks were restored, but only ' + added + ' of ' + add.length +
           ' events could be written to this device. Keep the snapshot and free up storage, then restore again.');
@@ -9420,8 +9549,8 @@ async function confirmRestore(id){
     }
 
     closeSheet();
-    render();
-    toast('Restored snapshot from ' + new Date(snap.ts).toLocaleString());
+    startDay();   // renders; a snapshot of an earlier day must not show its ticks as today's
+    if(stored && eventsOk) toast('Restored snapshot from ' + new Date(snap.ts).toLocaleString());
   } catch(e){
     console.error('Restore failed:', e);
     alertDialog('Restore Error', 'Restore failed: ' + e.message);

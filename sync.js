@@ -3013,7 +3013,7 @@ async function _bkFire(tierKey, blob){
           }
         }
         tierState.idx = (maxSlot + 1) % tier.count;
-        tierState.lastTs = now;
+        // lastTs stays untouched: only a successful upload may mark the tier done
         tierState.bkVersion = 1;
         bkLocalSave(bk);
       }catch(e){
@@ -3089,11 +3089,10 @@ async function _bkFire(tierKey, blob){
       if(typeof save === 'function') save();
     }
 
-    if(syncCfg().lastBackupError) syncCfgSave({lastBackupError: null});   // this tier is healthy again
-
     if(typeof logEvent === 'function'){
       logEvent({kind:'export', taskTitle:'Auto Backup (' + tier.prefix + ')', notes:'Uploaded ' + path + ' to Dropbox'});
     }
+    return true;
   }catch(e){
     // 2026-09-18 (round 2): own key. syncMaybeAutoExport is fired unawaited AFTER
     // _syncNowAttempt has already written lastError:null, so a backup failure used to
@@ -3101,6 +3100,7 @@ async function _bkFire(tierKey, blob){
     // against a lastSyncAt of seconds ago. The guard at the call site only blocked
     // the other direction. lastError belongs to the state-sync path alone.
     syncCfgSave({lastBackupError: tierKey + ' backup failed: ' + ((e && e.message) || String(e))});
+    return false;
   }finally{
     _bkInFlight.delete(tierKey);
   }
@@ -3108,7 +3108,24 @@ async function _bkFire(tierKey, blob){
 
 // Opportunistic scheduler -- rides on syncNow()'s success path. Best-effort:
 // any failure here must never break ordinary sync, hence the try/catch wrapping.
+// A failure pauses the next attempt, or every edit would build the whole file again.
+const _BK_RETRY_MS = 15 * 60000;
+let _bkFailedAt = 0;
+// A lastTs further ahead than this was written by a wrong clock and is ignored.
+const _BK_CLOCK_SLACK_MS = 10 * 60000;
+
 async function syncMaybeAutoExport(){
+  // Two tabs writing the same slot delete each other's file, so only one may run.
+  const locks = (typeof navigator !== 'undefined') ? navigator.locks : null;
+  if(locks && typeof locks.request === 'function'){
+    try{
+      return await locks.request('questa-backup', {ifAvailable:true}, lock => lock ? _bkRunDue() : undefined);
+    }catch(e){ return; }
+  }
+  return _bkRunDue();
+}
+
+async function _bkRunDue(){
   try{
     if(typeof S === 'undefined' || !S.prefs) return;
     const enabled = S.prefs.autoBackupEnabled;
@@ -3118,25 +3135,41 @@ async function syncMaybeAutoExport(){
     const tiers = ['fourHour','daily','weekly','monthly'];
     const due = [];
     const now = Date.now();
-    const bk = bkLocalLoad();
+    if(now >= _bkFailedAt && now - _bkFailedAt < _BK_RETRY_MS) return;
+    const bk = bkLocalLoad(); // read under the lock: another tab may just have fired
 
     for(const tierKey of tiers){
       if(!enabled[tierKey]) continue;
-      const lastTs = bk[tierKey].lastTs;
+      const lastTs = bk[tierKey].lastTs > now + _BK_CLOCK_SLACK_MS ? 0 : bk[tierKey].lastTs;
       if(now >= _bkNextBoundary(tierKey, lastTs)){
         due.push(tierKey);
       }
     }
     if(due.length === 0) return;
 
-    const eventsArr = (typeof getEvents === 'function') ? await getEvents({}).catch(() => []) : [];
+    // strict: a backup without (all of) the history must not push a good one out
+    const eventsArr = (typeof getEvents === 'function') ? await getEvents({strict:true}) : [];
+    if(eventsArr == null){
+      _bkFailedAt = now;
+      syncCfgSave({lastBackupError: 'backup skipped: the history could not be read'});
+      return;
+    }
     const {blob} = await buildBackupFile(eventsArr);
     if(!blob) return;
 
+    let allOk = true;
     for(const tierKey of due){
-      await _bkFire(tierKey, blob);
+      const ok = await _bkFire(tierKey, blob);
+      if(ok !== true) allOk = false;
+      if(ok === false) _bkFailedAt = now;
     }
-  }catch(e){ /* best-effort only, never throw into syncNow() chain */ }
+    // only here, so that one tier's success cannot hide another tier's error
+    if(allOk && syncCfg().lastBackupError) syncCfgSave({lastBackupError: null});
+  }catch(e){
+    // never throw into the syncNow() chain, but say why there is no backup
+    _bkFailedAt = Date.now();
+    syncCfgSave({lastBackupError: 'backup failed: ' + ((e && e.message) || String(e))});
+  }
 }
 
 // ---- 3.9 Event-log sync (plan: .omo/plans/2026-07-10-eventlog-sync.md) ----
@@ -3443,7 +3476,10 @@ async function syncEventsPush(opts){
   }
   // diagnostics sync cross-device for remote debugging; the Activity Feed
   // still filters them at render via getEvents' default (app.js).
-  const fresh = evtUploadable(await getEvents({ from: effectiveSince + 1, includeDiag: true }), myDev, effectiveSince);
+  // strict: an unreadable log must end in an error, not in "nothing to send"
+  const rows = await getEvents({ from: effectiveSince + 1, includeDiag: true, strict: true });
+  if(rows == null) throw new Error("event log could not be read");
+  const fresh = evtUploadable(rows, myDev, effectiveSince);
   if(!fresh.length){
     // 2026-09-18 (round 2): still start the full-push clock. evtFullPushAt defaults
     // to 0, which is falsy, so the `cfg.evtFullPushAt && …` gate above can never
@@ -3465,7 +3501,10 @@ async function syncEventsPush(opts){
   for(const mk of months){
     const r = evtMonthRange(mk);
     // diagnostics sync cross-device for remote debugging (see note above).
-    const recs = evtOwnMonthRecords(await getEvents({ from: r.from, to: r.to, includeDiag: true }), myDev);
+    // strict: part of a month would overwrite the full file in Dropbox
+    const monthRows = await getEvents({ from: r.from, to: r.to, includeDiag: true, strict: true });
+    if(monthRows == null) throw new Error("event log could not be read");
+    const recs = evtOwnMonthRecords(monthRows, myDev);
     if(!recs.length) continue;
     const fname = myDev + "-" + mk + ".json";
     const known = fileCounts[fname];
@@ -3822,6 +3861,15 @@ function confirmSyncDisconnect(){
     proceed();
   }
 }
+// The force functions record their outcome in lastError instead of throwing.
+function _toastForceResult(what, done){
+  if(typeof toast!=="function") return;
+  const err = syncCfg().lastError;
+  if(!err) toast(done);
+  // the data did arrive; only the merge base could not be stored
+  else if(err.indexOf("base snapshot") === 0) toast(done + ", but " + err);
+  else toast(what + ' failed: ' + err.replace(/^force (push|pull) failed: /, ''));
+}
 // Force push is destructive (it can permanently discard other devices' not-
 // yet-synced changes), so unlike confirmSyncDisconnect above it does NOT
 // have a "just proceed" fallback if the confirm dialog is unavailable for
@@ -3858,7 +3906,7 @@ async function confirmForcePush(){
   confirmDialog('Force push — overwrite Dropbox?', text).then(ok=>{
     if(!ok) return;
     if(typeof toast==="function") toast('Pushing this device\'s data to Dropbox\u2026');
-    syncForcePush();
+    return syncForcePush().then(()=>_toastForceResult('Force push', 'Dropbox now matches this device'));
   });
 }
 // F4 (2026-08-18): the shrink-block toast tells the user to press "Force Push Events"
@@ -3933,11 +3981,11 @@ function confirmForcePull(){
   }
   confirmDialog(
     'Force pull — overwrite this device?',
-    "This replaces what's on THIS device with whatever is in Dropbox. Anything on this device that hasn't synced yet will be permanently lost. This cannot be undone.\n\nNote: normal sync now protects newer edits on each device, so a Force Push from another device will NOT overwrite a newer change you made here. If you want this device to show ONLY the exact state that is in Dropbox, use this Force Pull; to make EVERY device match Dropbox exactly, run Force Pull on each device (or do a full app reset — clear the app's site data / reinstall — which wipes all local data and re-pulls from Dropbox)."
+    "This replaces what's on THIS device with whatever is in Dropbox. Anything on this device that hasn't synced yet will be lost. To go back, use Restore Snapshot in Settings: it holds the copies saved on this device.\n\nNote: normal sync now protects newer edits on each device, so a Force Push from another device will NOT overwrite a newer change you made here. If you want this device to show ONLY the exact state that is in Dropbox, use this Force Pull; to make EVERY device match Dropbox exactly, run Force Pull on each device (or do a full app reset — clear the app's site data / reinstall — which wipes all local data and re-pulls from Dropbox)."
   ).then(ok=>{
     if(!ok) return;
     if(typeof toast==="function") toast('Pulling Dropbox\'s data onto this device\u2026');
-    syncForcePull();
+    return syncForcePull().then(()=>_toastForceResult('Force pull', 'This device now matches Dropbox'));
   });
 }
 

@@ -148,6 +148,7 @@ function createIDBShim() {
 // ─── DOM / browser stubs ────────────────────────────────────────────────────
 function noop() {}
 var sandbox = {
+  syncCfg: function() { return { enabled: false }; },   // lives in sync.js
   window: { addEventListener: noop },
   document: {
     addEventListener: noop,
@@ -556,7 +557,7 @@ function run() {
     }).then(function(deltaId) {
       dialogTitles = [];
       return ctx.confirmRestore(deltaId).then(function() {
-        assert('restore delta WITH baseline: no "Warning" dialog', dialogTitles.indexOf('Warning') === -1);
+        assert('restore delta WITH baseline: no warning dialog', dialogTitles.length === 1);
         assert('restore delta WITH baseline: confirm dialog shown', dialogTitles.indexOf('Confirm Restore') !== -1);
       });
     }).then(function() {
@@ -565,7 +566,8 @@ function run() {
     }).then(function(orphanId) {
       dialogTitles = [];
       return ctx.confirmRestore(orphanId).then(function() {
-        assert('restore ORPHAN delta: "Warning" dialog fired', dialogTitles.indexOf('Warning') !== -1);
+        // The title says what may be missing; tasks and character are always complete.
+        assert('restore ORPHAN delta: warning dialog fired', dialogTitles.indexOf('Older events may be missing') !== -1);
       });
     }).then(function() {
       restoreOriginals();

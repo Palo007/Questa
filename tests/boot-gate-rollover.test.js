@@ -351,10 +351,11 @@ function boot(opts) {
   assert('S1c the two import-flow startDay() call sites survive untouched',
     (stripComments(extractFunction(appSrc, /^async function applyImportSections\(data, keys, mode\)\{/, 'applyImportSections'))
       .match(/(?<![A-Za-z_$])startDay\(\)/g) || []).length === 2);
-  // Total startDay() call sites: 2 imports + exactly 1 from the runner.
+  // Total startDay() call sites: 2 imports + 1 restore (a snapshot of an earlier day
+  // must not show its ticks as today's) + exactly 1 from the runner.
   // Excludes the `function startDay(){` declaration itself.
-  assert('S1d exactly three startDay() call sites in total (2 import + 1 runner)',
-    (bare.match(/(?<!function )(?<![A-Za-z_$])startDay\(\)/g) || []).length === 3);
+  assert('S1d exactly four startDay() call sites in total (2 import + 1 restore + 1 runner)',
+    (bare.match(/(?<!function )(?<![A-Za-z_$])startDay\(\)/g) || []).length === 4);
   assert('S1e bootStartDay() never calls startDay() directly -- only via the runner',
     !/(?<![A-Za-z_$])startDay\(\)/.test(stripComments(P.bootStartDay)));
   assert('S1f the runner calls startDay()', /(?<![A-Za-z_$])startDay\(\)/.test(stripComments(P.runner)));

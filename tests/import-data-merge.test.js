@@ -157,6 +157,12 @@ function makeCtx(opts) {
     syncDeviceId: function () { return 'dev-me'; },
     confirmDialog: function (title, text) { calls.confirmDialog++; (calls.confirmTexts = calls.confirmTexts || []).push(String(text || '')); return (opts.confirmDialog || function () { return Promise.resolve(true); })(title, text); },
     migrate: opts.migrate || function (x) { return x; },
+    // The state side of an import runs for real in tests/restore-sync.test.js.
+    _ioSyncNote: function () { return ''; },
+    _adoptStoredIfNewer: function () {},
+    _topSeq: function () { return 0; },
+    _ioStampImported: function () {},
+    _stateWritePromise: Promise.resolve(true),
     save: function () {},
     applyWidth: function () {},
     applyCardThick: function () {},

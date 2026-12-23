@@ -59,6 +59,7 @@ const appSrc = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
 // binding, not an object property, so it gets the same treatment.
 const saveCode = [
   extractFunction(appSrc, /^function save\(\)\{/, 'save'),
+  extractFunction(appSrc, /^function _adoptStoredIfNewer\(\)\{/, '_adoptStoredIfNewer'),
   'return { save: save, getS: function(){ return S; }, getStateWritePromise: function(){ return _stateWritePromise; } };'
 ].join('\n');
 

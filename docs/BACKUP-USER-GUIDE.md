@@ -78,8 +78,9 @@ A manual export that produces a single `.json` file you can save anywhere (Googl
 
 1. Open **Settings** (gear icon).
 2. Tap **Export**.
-3. On supported mobile browsers, the native **Share sheet** opens (share to Drive, Files, etc.).
-4. If sharing isn't available, the file downloads automatically (`questa-backup-YYYYMMDD-HHMM.json`).
+3. Leave everything ticked for a full backup. If you untick something, the file restores only the parts you ticked; it does not count as a backup and is not offered for Dropbox.
+4. On supported mobile browsers, the native **Share sheet** opens (share to Drive, Files, etc.).
+5. If sharing isn't available, the file downloads automatically (`questa-backup-YYYYMMDD-HHMM.json`).
 
 ### What the export file contains
 
@@ -87,6 +88,10 @@ A manual export that produces a single `.json` file you can save anywhere (Googl
 - All analytics events (`events` array).
 - A `_backup` block with metadata: `exportedAt`, `appVersion`, `eventCount`, item counts, and `lastActivityAt`.
 - A **SHA-256 hash** of the file contents (computed before the hash field is added, then injected).
+
+**Pictures are not in the file.** Pictures attached to tasks stay on this device and, if Dropbox is connected, in Dropbox. This is also true for Tier 3 files.
+
+If the event log on this device cannot be read, no file is written and you get an error message. Restart the app and export again.
 
 ### Staleness nudge
 
@@ -143,12 +148,14 @@ Download any file from `/questa-backups/` and use Settings → **Import**. The f
 ### Option A — Restore from a local Tier 1 snapshot
 
 1. Settings → **Restore Local Snapshot**.
-2. A list of **verified** snapshots appears, each showing date/time, type (Full/Delta), event count, and size.
+2. A list of **verified** snapshots appears, each showing date/time, type (Full, or Tasks and recent events), event count, and size.
 3. Tap **Restore** on the one you want.
 4. Confirm the warning — this **replaces your app state** (tasks, character, rewards, prefs).
-5. The app reloads with that state; the snapshot's events are merged into your local event log rather than replacing it — local-only events are kept (see the nuance under Option B, and the 2026-07-29 note there).
+5. The app shows that state. If the snapshot is from an earlier day, the new day starts right away, so its dailies are not ticked for today. The snapshot's events are merged into your local event log rather than replacing it — local-only events are kept (see the nuance under Option B, and the 2026-07-29 note there).
 
-**Delta-snapshot behavior:** If you restore a **delta** snapshot and its **full baseline is missing** (e.g. it was rotated away), you'll get a warning that only partial data may be restored. You can still proceed or cancel.
+**If Dropbox is connected,** the restored state wins on all your devices, also on one that was offline. Tasks made after the backup are kept. Delete them by hand if you do not want them.
+
+**Tasks and recent events (delta):** All tasks and your character are complete in every snapshot. If the **full baseline is missing** (e.g. it was rotated away), you'll get a warning that older events may be missing, if they were deleted on this device. You can still proceed or cancel.
 
 > **Nuance:** Only verified snapshots are offered. If you see "No verified local snapshots found," you haven't triggered any yet — make an edit, then open Settings (which creates one) and tap Restore.
 
@@ -157,11 +164,13 @@ Download any file from `/questa-backups/` and use Settings → **Import**. The f
 1. Settings → **Import**.
 2. Choose your `questa-backup-*.json` file.
 3. Questa **validates the hash**: it recomputes the SHA-256 over the file (excluding the hash field) and compares it to the stored hash.
-   - **Match** → you're asked to confirm; on confirm, your app state is replaced and the embedded events are merged into your local event log (not replaced — see the nuance below).
+   - **Match** → you pick the parts to restore and **Replace** or **Merge**, then confirm. The events in the file are always merged into your local event log (not replaced — see the nuance below).
    - **Mismatch** → import is **cancelled** with a "corrupted or tampered" error. The current state is untouched.
 4. If the file has **no hash** (older/foreign format), it imports without verification.
 
-> **Nuance:** Your app state (tasks, character, rewards, prefs) always replaces current progress after confirmation — there is no merge for state, so export first if you want to keep what's currently on this device. **As of 2026-07-29 (`v2026.07.29-2041`), events are the exception:** imported/restored events are merged additively into your local event log, deduplicated so re-importing the same file twice adds nothing new the second time, and any events that exist only on this device are kept. Before this fix, both Restore and Import wiped every local event not present in the file being loaded — this is no longer the case.
+> **Replace or Merge:** **Replace** swaps each ticked part for the copy in the file, so export first if you want to keep what's currently on this device. If Dropbox is connected, the same rule as in Option A applies: the backup wins on all your devices, and tasks made since then are kept. **Merge** removes nothing: items are matched by id and the newer one wins. The character and the settings of this device are kept; only on a device where the character was not played yet, it is taken from the file. If a file has a part that this version does not know, the dialog names it: update Questa to restore it.
+
+> **Nuance (events):** **As of 2026-07-29 (`v2026.07.29-2041`), events are never replaced:** imported/restored events are merged additively into your local event log, deduplicated so re-importing the same file twice adds nothing new the second time, and any events that exist only on this device are kept. Before this fix, both Restore and Import wiped every local event not present in the file being loaded — this is no longer the case.
 
 > **Nuance (events-only files):** A file containing only reconstructed/backfilled events (no `char`/`tasks`) cannot go through Settings → Import — Import requires both fields and will reject it. Those files load instead through the debug overlay's **"Load reconstructed events (device-local, backfill)"** control (tap the version number in Settings 5× within 3 seconds to reveal it). Events loaded that way are marked `synthetic`, shown with a **~ backfill** badge in the Activity Feed, and are device-local only — they never sync to another device.
 
@@ -188,7 +197,7 @@ Fresh install, you add your first task, then close the tab. No baseline exists, 
 
 ### Example 3 — Weekly off-device backup
 
-Every Sunday you open Settings, tap **Export**, and share to Google Drive. The file `questa-backup-20260709-1430.json` lands in Drive with a SHA-256 hash. If your phone is wiped, you reinstall Questa, Import that file, and everything returns exactly.
+Every Sunday you open Settings, tap **Export**, and share to Google Drive. The file `questa-backup-20260709-1430.json` lands in Drive with a SHA-256 hash. If your phone is wiped, you reinstall Questa, Import that file, and your tasks, character, rewards, settings and events are back. Pictures are not in the file: they come back only through Dropbox.
 
 ### Example 4 — Corrupted file blocked
 
@@ -196,7 +205,7 @@ Someone edits your backup `.json` to change a task name but leaves the hash unch
 
 ### Example 5 — Delta without baseline
 
-You restore a delta from 20 days ago, but the weekly/monthly rotation already deleted its full baseline. Questa warns "only partial data may be restored" — you proceed knowing analytics history before that delta may be incomplete, or you cancel and pick a full snapshot instead.
+You restore a delta from 20 days ago, but the weekly/monthly rotation already deleted its full baseline. Questa warns "Older events may be missing". Your tasks and your character are complete; you proceed knowing that the event history before that day may have gaps, or you cancel and pick a full snapshot instead.
 
 ### Example 6 — Staleness reminder
 

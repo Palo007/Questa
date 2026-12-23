@@ -72,7 +72,8 @@ const settingRowFn = extractFunction(appSrc, /^function settingRow\(/, 'settingR
 const closeOptFn = extractFunction(appSrc, /^function closeOpt\(\)\{/, 'closeOpt');
 const setPauseFn = extractFunction(appSrc, /^function setPause\(n\)\{/, 'setPause');
 const ensureUiPrefsFn = extractFunction(appSrc, /^function ensureUiPrefs\(\)\{/, 'ensureUiPrefs');
-const saveFn = extractFunction(appSrc, /^function save\(\)\{/, 'save');
+const saveFn = extractFunction(appSrc, /^function save\(\)\{/, 'save') + '\n' +
+  extractFunction(appSrc, /^function _adoptStoredIfNewer\(\)\{/, '_adoptStoredIfNewer');
 const dayStampFn = extractFunction(appSrc, /^function dayStamp\(d\)\{/, 'dayStamp');
 const localDayFn = extractFunction(appSrc, /^function localDayDateAtOffset\(baseMs, dayOffset\)\{/, 'localDayDateAtOffset');
 const clampFn = extractFunction(appSrc, /^function clamp\(v,a,b\)\{/, 'clamp');

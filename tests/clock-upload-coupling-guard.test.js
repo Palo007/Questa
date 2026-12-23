@@ -94,7 +94,8 @@ async function main() {
   }
 
   // ---------------- G5 + G6: real dbxUpload behind the real wrapper ----------------
-  const dbxUploadFn = tryGet(function () { return extractFunction(syncSrc, /^async function dbxUpload\(/, 'dbxUpload'); });
+  // F95 (2026-12-23): the request itself goes through _dbxFetch, which adds the time limit.
+  const dbxUploadFn = tryGet(function () { return extractFunction(syncSrc, /^function _dbxFetch\(/, '_dbxFetch') + '\n' + extractFunction(syncSrc, /^async function dbxUpload\(/, 'dbxUpload'); });
   const probeParts = tryGet(function () {
     return [
       extractLine(appSrc, /^const HLC_RATCHET_TOLERANCE_MS = /, 'HLC_RATCHET_TOLERANCE_MS'),

@@ -60,6 +60,8 @@ function syncCfgDefaults(){
     accessToken: null,
     accessExpiresAt: 0,
     lastRev: null,
+    baseSeen: false,         // a merge base was stored or read on this device once (F65)
+    baseFails: 0,            // app starts in a row that could not read it
     lastSyncAt: null,
     lastError: null,
     lastBackupError: null,   // auto-backup failures only; never clobbers lastError (2026-09-18 round 2)
@@ -225,7 +227,7 @@ async function syncHandleRedirect(){
       client_id: dbxAppKey(),
       redirect_uri: redirectUri
     });
-    const res = await fetch("https://api.dropboxapi.com/oauth2/token", {
+    const res = await _dbxFetch("https://api.dropboxapi.com/oauth2/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: body.toString()
@@ -303,7 +305,7 @@ async function syncToken(forceRefresh){
     refresh_token: cfg.refreshToken,
     client_id: dbxAppKey()
   });
-  const res = await fetch("https://api.dropboxapi.com/oauth2/token", {
+  const res = await _dbxFetch("https://api.dropboxapi.com/oauth2/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: body.toString()
@@ -361,6 +363,21 @@ function _retryAfterMs(res){
   return delta > 0 ? Math.min(delta, 86400000) : 0;
 }
 
+// F95 (2026-12-23): every request has a time limit. The round holds the lock of all tabs, so a
+// connection that hangs without an error stopped the sync everywhere. Generous, for slow mobile
+// data: one minute, for an upload also its size at 16 KB/s, for a download five minutes.
+function _dbxFetch(url, opts){
+  if(typeof AbortSignal !== "undefined" && AbortSignal.timeout){
+    const size = opts.body ? new Blob([opts.body]).size : 0;   // bytes, not characters
+    opts.signal = AbortSignal.timeout(/\/download$/.test(url) ? 300000 : 60000 + Math.ceil(size / 16));
+  }
+  return fetch(url, opts);
+}
+function _syncErrText(e){
+  if(e && (e.name === "TimeoutError" || e.name === "AbortError")) return "Dropbox did not answer in time — the next sync tries again";
+  return (e && e.message) || String(e);
+}
+
 async function dbxDownload(path, _retriedAuth, _freshTok){
   // 2026-09-19 (round 3, item 11): every 401 retry in this file used to call
   // syncToken(true) purely for its side effect, drop the token it returned, and
@@ -369,7 +386,7 @@ async function dbxDownload(path, _retriedAuth, _freshTok){
   // SAME dead token and a recoverable 401 became a permanent one. All six sites
   // now carry the freshly minted token straight into the retry call.
   const tok = _freshTok || await syncToken();
-  const res = await fetch("https://content.dropboxapi.com/2/files/download", {
+  const res = await _dbxFetch("https://content.dropboxapi.com/2/files/download", {
     method: "POST",
     headers: {
       "Authorization": "Bearer " + tok,
@@ -414,7 +431,7 @@ async function dbxDownload(path, _retriedAuth, _freshTok){
 
 async function dbxUpload(path, wrapperObj, rev, _retriedAuth, _freshTok){
   const tok = _freshTok || await syncToken(); // item 11: see dbxDownload
-  const res = await fetch("https://content.dropboxapi.com/2/files/upload", {
+  const res = await _dbxFetch("https://content.dropboxapi.com/2/files/upload", {
     method: "POST",
     headers: {
       "Authorization": "Bearer " + tok,
@@ -470,7 +487,7 @@ async function dbxUpload(path, wrapperObj, rev, _retriedAuth, _freshTok){
 // token once. Used by the event-log purge on "Reset everything".
 async function dbxDelete(path, _retriedAuth, _freshTok){
   const tok = _freshTok || await syncToken(); // item 11: see dbxDownload
-  const res = await fetch("https://api.dropboxapi.com/2/files/delete_v2", {
+  const res = await _dbxFetch("https://api.dropboxapi.com/2/files/delete_v2", {
     method: "POST",
     headers: {
       "Authorization": "Bearer " + tok,
@@ -500,7 +517,7 @@ async function dbxDelete(path, _retriedAuth, _freshTok){
 // claimed dir picks that case up). Any other failure throws.
 async function dbxMove(from, to, autorename, _retriedAuth, _freshTok){
   const tok = _freshTok || await syncToken(); // item 11: see dbxDownload
-  const res = await fetch("https://api.dropboxapi.com/2/files/move_v2", {
+  const res = await _dbxFetch("https://api.dropboxapi.com/2/files/move_v2", {
     method: "POST",
     headers: { "Authorization": "Bearer " + tok, "Content-Type": "application/json" },
     body: JSON.stringify({ from_path: from, to_path: to, autorename: !!autorename })
@@ -732,7 +749,7 @@ async function dbxRevokeGrant(cfg){
     // Mint one from the CAPTURED refresh token. syncToken() cannot be used here
     // because it reads the live config, which syncDisconnect has already reset.
     try{
-      const res = await fetch("https://api.dropboxapi.com/oauth2/token", {
+      const res = await _dbxFetch("https://api.dropboxapi.com/oauth2/token", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
@@ -747,7 +764,7 @@ async function dbxRevokeGrant(cfg){
   }
   if(!tok) return false;
   try{
-    const res = await fetch("https://api.dropboxapi.com/2/auth/token/revoke", {
+    const res = await _dbxFetch("https://api.dropboxapi.com/2/auth/token/revoke", {
       method: "POST",
       headers: { "Authorization": "Bearer " + tok }
     });
@@ -916,22 +933,44 @@ function _baseParse(text){
     return { base: parsed, lastRev: null };
   }catch(e){ return null; }
 }
-function syncBaseGet(){
-  const kept = () => _baseUnsaved ? _baseParse(_baseUnsaved.text) : null;
-  if(typeof idbOpen !== "function") return Promise.resolve(kept());
-  return idbOpen().then(db => new Promise((resolve) => {
-    try{
-      const tx = db.transaction("syncmeta", "readonly");
-      const req = tx.objectStore("syncmeta").get("base");
-      req.onsuccess = () => {
-        _baseStored = req.result || null;
-        if(_baseUnsaved && _baseUnsaved.over !== _baseStored) _baseUnsaved = null;
-        resolve(_baseUnsaved ? kept() : _baseParse(_baseStored));
-      };
-      req.onerror = () => resolve(kept());
-    }catch(e){ resolve(kept()); }
-  })).catch(kept);
+// F65 (2026-12-23): "could not be read" is not "there is none". Without the base a merge lets one
+// side win, and the gold and XP of the other are lost. So a failed read is tried once more on a new
+// connection, then it throws and the round ends before the merge. Not for ever: a device on which a
+// base was never seen, or which could not read it in three app starts, goes on without one.
+const BASE_FAIL_LIMIT = 3;
+let _baseFailCounted = false;   // once per app start, a restart often repairs the database
+async function syncBaseGet(){
+  if(typeof idbOpen !== "function") return _baseUnsaved ? _baseParse(_baseUnsaved.text) : null;
+  let text;
+  try{ text = await _baseRead(); }
+  catch(e){
+    if(typeof _idbPromise !== "undefined") _idbPromise = null;   // app.js keeps a dead connection
+    try{ text = await _baseRead(); }
+    catch(e2){
+      if(_baseUnsaved) return _baseParse(_baseUnsaved.text);
+      const cfg = syncCfg(), fails = (Number(cfg.baseFails) || 0) + (_baseFailCounted ? 0 : 1);
+      if(!_baseFailCounted){ _baseFailCounted = true; syncCfgSave({ baseFails: fails }); }
+      if(!cfg.baseSeen || fails >= BASE_FAIL_LIMIT) return null;
+      throw new Error("could not read this device's copy of the last sync — the next sync tries again. If this stays, close and reopen the app, twice if needed");
+    }
+  }
+  _baseStored = text;
+  if(_baseUnsaved && _baseUnsaved.over !== _baseStored) _baseUnsaved = null;
+  if(syncCfg().baseFails) syncCfgSave({ baseFails: 0 });   // only a read shows that reading works
+  if(text) _baseSeen();
+  return _baseParse(_baseUnsaved ? _baseUnsaved.text : text);
 }
+async function _baseRead(){
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("syncmeta", "readonly");
+    const req = tx.objectStore("syncmeta").get("base");
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+function _baseSeen(){ if(!syncCfg().baseSeen) syncCfgSave({ baseSeen: true }); }
 // `seq`: S.__seq when this base was applied, see _syncMergeIn (F63).
 function syncBasePut(subset, rev, seq){
   // Accepts an object OR a pre-serialized JSON string (fix 2026-07-11).
@@ -940,7 +979,7 @@ function syncBasePut(subset, rev, seq){
   // FIX 2026-07-12 (#5): store rev alongside base for poisoned-base self-check.
   const payload = (typeof subset === "string") ? subset : JSON.stringify(subset);
   const envelope = JSON.stringify({b: payload, r: rev || null, n: seq || null});
-  const done = ok => { if(ok) _baseStored = envelope; _baseUnsaved = ok ? null : { text: envelope, over: _baseStored }; return ok; };
+  const done = ok => { if(ok){ _baseStored = envelope; if(subset) _baseSeen(); } _baseUnsaved = ok ? null : { text: envelope, over: _baseStored }; return ok; };
   if(typeof idbOpen !== "function") return Promise.resolve(done(false));
   return idbOpen().then(db => new Promise((resolve) => {
     try{
@@ -2226,43 +2265,57 @@ function syncNow(){
     _syncRerunQueued = true;
     return _syncInFlight;
   }
-  // #10 Layer (c): Web Locks elect a single sync-runner per origin
-  // (prevents duplicate syncNow across tabs sharing the same origin).
-  function _doSync(){
+  return _syncRun(() => {
     // T4: clear conflict log throttle at the start of each sync round
     _conflictLogThrottle.clear();
-    _syncInFlight = _syncNowAttempt(0)
-      .catch(e => {
-        syncCfgSave({ lastError: (e && e.message) || String(e) });
-      })
-      .then(() => {
-        _syncInFlight = null;
-        // Only piggyback the auto-export check onto a sync that actually
-        // succeeded — a failed sync's lastError would otherwise get clobbered
-        // by an unrelated "auto backup failed" if the same underlying
-        // connectivity problem hit both.
-        if(!syncCfg().lastError && typeof syncMaybeAutoExport==="function") syncMaybeAutoExport();
-        if(!syncCfg().lastError && typeof syncEventsSync==="function") syncEventsSync();
-        if(!syncCfg().lastError){
-          syncInboxWriteMeta().catch(function(e){ _inboxDiag("inboxMetaFailed", { error: (e && e.message) || String(e) }); });
-          syncInboxWriteReminders().catch(function(e){ _inboxDiag("inboxRemindersFailed", { error: (e && e.message) || String(e) }); });
-        }
+    return _syncNowAttempt(0);
+  }, "", () => {
+    // Only piggyback the auto-export check onto a sync that actually
+    // succeeded — a failed sync's lastError would otherwise get clobbered
+    // by an unrelated "auto backup failed" if the same underlying
+    // connectivity problem hit both.
+    if(syncCfg().lastError) return;
+    if(typeof syncMaybeAutoExport==="function") syncMaybeAutoExport();
+    if(!syncCfg().lastError && typeof syncEventsSync==="function") syncEventsSync();
+    if(!syncCfg().lastError){
+      syncInboxWriteMeta().catch(function(e){ _inboxDiag("inboxMetaFailed", { error: (e && e.message) || String(e) }); });
+      syncInboxWriteReminders().catch(function(e){ _inboxDiag("inboxRemindersFailed", { error: (e && e.message) || String(e) }); });
+    }
+  });
+}
+// The one way to start a round in this tab: normal sync, force push and force pull.
+// F7 (2026-12-23): _syncInFlight is set BEFORE the wait for the lock of all tabs. It used to be set
+// after it: a force push started in between waited for the lock, and the lock for the force push.
+// It is always cleared, also when the round or the lock request itself fails.
+let _syncForceWaiting = 0;
+function _syncRun(run, errPrefix, after){
+  _syncInFlight = _withSyncLock(run)
+    .catch(e => { syncCfgSave({ lastError: errPrefix + _syncErrText(e) }); })
+    .then(() => {
+      _syncInFlight = null;
+      try{ if(after) after(); }
+      finally{
         if(typeof syncRefreshSettingsUI==="function") syncRefreshSettingsUI();
-        if(_syncRerunQueued){
-          _syncRerunQueued = false;
-          syncNow();
-        }
-      });
-    return _syncInFlight;
-  }
-  if(typeof navigator!=='undefined' && navigator.locks && typeof navigator.locks.request==='function'){
-    return navigator.locks.request('questa-sync', {mode:'exclusive'}, function(){
-      // Inside lock: skip if another tab's sync is already in flight on this tab.
-      if(_syncInFlight) return _syncInFlight;
-      return _doSync();
+        // Honour a sync queued meanwhile. A waiting force action goes first, its own end does this.
+        if(_syncRerunQueued && !_syncForceWaiting){ _syncRerunQueued = false; syncNow(); }
+      }
     });
+  return _syncInFlight;
+}
+// F10 (2026-12-23): a force push or pull waits for the running round. It used to be dropped, and
+// the running round then cleared the message about it.
+async function _syncForce(what, run){
+  _syncForceWaiting++;
+  try{ while(_syncInFlight) await _syncInFlight.catch(() => {}); }
+  finally{ _syncForceWaiting--; }
+  if(typeof navigator!=="undefined" && navigator.onLine===false){
+    syncCfgSave({ lastError: "offline — can't " + what + " right now" });
+    if(typeof syncRefreshSettingsUI==="function") syncRefreshSettingsUI();
+    return;
   }
-  return _doSync();
+  const cfg = syncCfg();
+  if(!cfg.enabled || !cfg.refreshToken){ syncCfgSave({ lastError: what + " failed: not connected to Dropbox" }); return; }
+  return _syncRun(run, what + " failed: ");
 }
 
 // HLC receive ratchet: compute the max ordering timestamp across a state
@@ -2301,8 +2354,7 @@ async function _syncPicturesFirst(){
 // in is the common ancestor of all that follows. It becomes the base as soon as the result is
 // applied, not only after the upload. With the old base a failed upload, a closed page or a
 // conflict counted the gains of the other device again in the next round.
-async function _syncMergeIn(remote){
-  const stored = await syncBaseGet();
+async function _syncMergeIn(remote, stored){
   let base = stored ? stored.base : null, baseIsRemote = false;
   // One string before merge(), for the self-check, the comparison and the new base.
   const remoteStr = remote ? stableStringify(remote.state) : null;
@@ -2362,13 +2414,14 @@ async function _syncNowAttempt(transientRetryCount){
   try{
     const remote = await dbxDownload(STATE_PATH);
     if(remote && remote.state && typeof ratchetHlc==='function'){ ratchetHlc(_maxOrderingTs(remote.state)); }
+    const stored = await syncBaseGet();   // may end the round, so before the phone logs are claimed
     // android-inbox-step1: apply phone logs NOW -- after the ratchet, before
     // localSavedAt and syncSubset() are read -- so they are part of `local` and ride
     // in this round's upload. The claimed files are deleted only after that upload.
     let _inboxDone = [];
     try{ _inboxDone = await syncInboxConsume(remote && remote.state); }
     catch(e){ _inboxDone = []; _inboxDiag("inboxConsumeFailed", { error: (e && e.message) || String(e) }); }
-    const m = await _syncMergeIn(remote);
+    const m = await _syncMergeIn(remote, stored);
     if(!m) return;
     // Remote already equals what we hold, so every consumed log is in it.
     if(_syncNothingToPush(m) || await _pushWithConflictRetry(m.json, m.rev, 0, m.seq)) await syncInboxFinish(_inboxDone);
@@ -2413,7 +2466,7 @@ async function _pushWithConflictRetry(mergedJson, knownRev, attempt, seq){
       // local edit was then stamped BELOW the value just imported and lost the
       // following both-changed merge tiebreak -- the edit is discarded, silently.
       if(fresh && fresh.state && typeof ratchetHlc === 'function'){ try{ ratchetHlc(_maxOrderingTs(fresh.state)); }catch(e){} }
-      const m = await _syncMergeIn(fresh);
+      const m = await _syncMergeIn(fresh, await syncBaseGet());
       if(!m) return false;
       return _syncNothingToPush(m) || _pushWithConflictRetry(m.json, m.rev, attempt + 1, m.seq);
     }
@@ -2436,32 +2489,7 @@ async function _pushWithConflictRetry(mergedJson, knownRev, attempt, seq){
 // the Settings UI gates this behind a confirmation dialog and this function
 // does NOT re-confirm, so any caller must have already confirmed with the
 // user (see confirmForcePush() below, which is the only intended caller).
-async function syncForcePush(){
-  if(typeof navigator!=="undefined" && navigator.onLine===false){
-    syncCfgSave({ lastError: "offline — can't force push right now" });
-    if(typeof syncRefreshSettingsUI==="function") syncRefreshSettingsUI();
-    return;
-  }
-  const cfg = syncCfg();
-  if(!cfg.enabled || !cfg.refreshToken) return;
-  if(_syncInFlight){
-    syncCfgSave({ lastError: "a sync is already running — try force push again in a moment" });
-    if(typeof syncRefreshSettingsUI==="function") syncRefreshSettingsUI();
-    return;
-  }
-  _syncInFlight = _withSyncLock(() => _syncForcePushAttempt(0))
-    .then(() => {
-      _syncInFlight = null;
-      if(typeof syncRefreshSettingsUI==="function") syncRefreshSettingsUI();
-      // 2026-09-18 (round 2): honour a sync queued while the force op was running,
-      // the same tail _doSync has. syncNow() sets _syncRerunQueued and returns THIS
-      // promise, so without this the queued round was dropped entirely (a tick made
-      // during a force push waited for some later unrelated trigger) and the flag
-      // stayed true, making the next ordinary sync fire a second redundant round.
-      if(_syncRerunQueued){ _syncRerunQueued = false; syncNow(); }
-    });
-  return _syncInFlight;
-}
+function syncForcePush(){ return _syncForce("force push", () => _syncForcePushAttempt(0)); }
 
 async function _syncForcePushAttempt(attempt){
   try{
@@ -2491,7 +2519,7 @@ async function _syncForcePushAttempt(attempt){
       // overwrite is still what was asked for, just retry with a fresh rev.
       return _syncForcePushAttempt(attempt + 1);
     }
-    syncCfgSave({ lastError: "force push failed: " + ((e && e.message) || String(e)) });
+    syncCfgSave({ lastError: "force push failed: " + _syncErrText(e) });
   }
 }
 
@@ -2502,28 +2530,7 @@ async function _syncForcePushAttempt(attempt){
 // already sits in Dropbox (e.g. pushed there by force push from another
 // device). Same rule as force push: this function does NOT confirm with the
 // user itself — see confirmForcePull() below, the only intended caller.
-async function syncForcePull(){
-  if(typeof navigator!=="undefined" && navigator.onLine===false){
-    syncCfgSave({ lastError: "offline — can't force pull right now" });
-    if(typeof syncRefreshSettingsUI==="function") syncRefreshSettingsUI();
-    return;
-  }
-  const cfg = syncCfg();
-  if(!cfg.enabled || !cfg.refreshToken) return;
-  if(_syncInFlight){
-    syncCfgSave({ lastError: "a sync is already running — try force pull again in a moment" });
-    if(typeof syncRefreshSettingsUI==="function") syncRefreshSettingsUI();
-    return;
-  }
-  _syncInFlight = _withSyncLock(() => _syncForcePullAttempt())
-    .then(() => {
-      _syncInFlight = null;
-      if(typeof syncRefreshSettingsUI==="function") syncRefreshSettingsUI();
-      // Same queued-sync tail as syncForcePush above (2026-09-18 round 2).
-      if(_syncRerunQueued){ _syncRerunQueued = false; syncNow(); }
-    });
-  return _syncInFlight;
-}
+function syncForcePull(){ return _syncForce("force pull", () => _syncForcePullAttempt()); }
 
 async function _syncForcePullAttempt(){
   try{
@@ -2561,7 +2568,7 @@ async function _syncForcePullAttempt(){
       }
     }
   }catch(e){
-    syncCfgSave({ lastError: "force pull failed: " + ((e && e.message) || String(e)) });
+    syncCfgSave({ lastError: "force pull failed: " + _syncErrText(e) });
   }
 }
 
@@ -2585,7 +2592,7 @@ const EXPORT_BACKUP_PATH = "/export-backup.json";
 
 async function dbxUploadText(path, text, _retriedAuth, _freshTok){
   const tok = _freshTok || await syncToken(); // item 11: see dbxDownload
-  const res = await fetch("https://content.dropboxapi.com/2/files/upload", {
+  const res = await _dbxFetch("https://content.dropboxapi.com/2/files/upload", {
     method: "POST",
     headers: {
       "Authorization": "Bearer " + tok,
@@ -2619,7 +2626,7 @@ function attBlobPaths(sha){ return [ATT_DIR + "/" + sha + ".jpg", ATT_DIR + "/" 
 
 async function dbxUploadBlob(path, blob, _retriedAuth, _freshTok){
   const tok = _freshTok || await syncToken();
-  const res = await fetch("https://content.dropboxapi.com/2/files/upload", {
+  const res = await _dbxFetch("https://content.dropboxapi.com/2/files/upload", {
     method: "POST",
     headers: {
       "Authorization": "Bearer " + tok,
@@ -2647,7 +2654,7 @@ async function dbxUploadBlob(path, blob, _retriedAuth, _freshTok){
 // Binary download for one blob. null when the file is absent (not_found).
 async function dbxDownloadBlob(path, _retriedAuth, _freshTok){
   const tok = _freshTok || await syncToken();
-  const res = await fetch("https://content.dropboxapi.com/2/files/download", {
+  const res = await _dbxFetch("https://content.dropboxapi.com/2/files/download", {
     method: "POST",
     headers: { "Authorization": "Bearer " + tok, "Dropbox-API-Arg": dbxArgHeader({ path: path }) }
   });
@@ -3213,7 +3220,7 @@ function uidsAreSuperset(localRecs, knownHash, knownUids, localHash){
 // null on 409 (file/folder absent).
 async function dbxDownloadRaw(path, _retriedAuth, _freshTok){
   const tok = _freshTok || await syncToken(); // item 11: see dbxDownload
-  const res = await fetch("https://content.dropboxapi.com/2/files/download", {
+  const res = await _dbxFetch("https://content.dropboxapi.com/2/files/download", {
     method: "POST",
     headers: { "Authorization": "Bearer " + tok, "Dropbox-API-Arg": dbxArgHeader({ path: path }) }
   });
@@ -3240,7 +3247,7 @@ async function dbxListFolder(path, _retriedAuth, _freshTok){
   let url = "https://api.dropboxapi.com/2/files/list_folder";
   let body = { path: path, recursive: false, limit: 2000 };
   for(;;){
-    const res = await fetch(url, {
+    const res = await _dbxFetch(url, {
       method: "POST",
       headers: { "Authorization": "Bearer " + tok, "Content-Type": "application/json" },
       body: JSON.stringify(body)
@@ -3811,8 +3818,13 @@ function confirmForcePull(){
   confirmDialog(
     'Force pull — overwrite this device?',
     "This replaces what's on THIS device with whatever is in Dropbox. Anything on this device that hasn't synced yet will be lost. To go back, use Restore Snapshot in Settings: it holds the copies saved on this device.\n\nNote: normal sync now protects newer edits on each device, so a Force Push from another device will NOT overwrite a newer change you made here. If you want this device to show ONLY the exact state that is in Dropbox, use this Force Pull; to make EVERY device match Dropbox exactly, run Force Pull on each device (or do a full app reset — clear the app's site data / reinstall — which wipes all local data and re-pulls from Dropbox)."
-  ).then(ok=>{
+  ).then(async ok=>{
     if(!ok) return;
+    if(_syncInFlight){   // F10: this can take a while, and what the user does meanwhile would be lost
+      if(typeof toast==="function") toast('Waiting for the running sync\u2026');
+      while(_syncInFlight) await _syncInFlight.catch(() => {});
+      if(!(await confirmDialog('Force pull now?', "The running sync is finished. Anything you changed on this device in the meantime will be replaced too."))) return;
+    }
     if(typeof toast==="function") toast('Pulling Dropbox\'s data onto this device\u2026');
     return syncForcePull().then(()=>_toastForceResult('Force pull', 'This device now matches Dropbox'));
   });

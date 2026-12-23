@@ -249,10 +249,10 @@ function cronEcho(t){
 })();
 
 // =========================================================================
-// R6 -- the conflict-retry watermark must work when the base carries no
-// cResetOn (every habit created since the last cron). _syncNowAttempt applies
-// the merge to S BEFORE the upload, so a 409 retry re-merges a local that has
-// ALREADY absorbed the peer's taps against the same pristine base.
+// R6 -- a conflict retry must also be right when the base carries no cResetOn
+// (every habit created since the last cron). _syncNowAttempt applies the merge to S
+// BEFORE the upload, so a 409 retry re-merges a local that has ALREADY absorbed the
+// peer's taps. 2026-12-23 (F1): the base is then the remote that was merged in.
 // =========================================================================
 (function(){
   const base   = { id: 'r6', type: 'habit', title: 'Water', cUp: 0, updatedAt: NORMAL_OLDER };
@@ -262,9 +262,9 @@ function cronEcho(t){
 
   const m1 = findById(Q.mergeCollection([base], [local],  [remote], NORMAL, NORMAL, null, 'devB'), 'r6');
   assertEq('[R6] first merge accumulates both sides', m1 && m1.cUp, 8);
-  const m2 = findById(Q.mergeCollection([base], [clone(m1)], [remote], NORMAL, NORMAL, null, 'devB'), 'r6');
+  const m2 = findById(Q.mergeCollection([remote], [clone(m1)], [remote], NORMAL, NEWER, null, 'devB'), 'r6');
   assertEq('[R6] a 409 conflict retry does not re-add the peer taps', m2 && m2.cUp, 8);
-  const m3 = findById(Q.mergeCollection([base], [clone(m2)], [remote], NORMAL, NORMAL, null, 'devB'), 'r6');
+  const m3 = findById(Q.mergeCollection([remote], [clone(m2)], [remote], NORMAL, NEWER, null, 'devB'), 'r6');
   assertEq('[R6] ...and neither does a second retry', m3 && m3.cUp, 8);
 })();
 

@@ -1,35 +1,13 @@
-// abs-watermark-multidevice.test.js -- F1 (2026-09-19).
+// abs-watermark-multidevice.test.js -- habit counters and character totals with several devices.
 //
-// The absorbed watermark (char.abs / task.cAbs) counted the wrong thing.
-//
-// Both maps are keyed by the device whose DOCUMENT was folded in, and each entry
-// stores that document's WHOLE aggregate -- which already carries every peer that
-// document had merged. The readers (_accBaseline / _cntBaseline, now _accCommon /
-// _cntCommon) treated one entry as "what device k contributed" and used it as that
-// ONE side's baseline. With two devices those two quantities coincide, which is why
-// every pre-F1 test passed. With three they diverge, and the excess is re-added on
-// every conflict retry and every plain failed upload.
-//
-// Measured on the real merge, pre-F1:
-//   counters: base cUp 0, B+3, C+4, A+5 with A's upload failing, then B+2
-//             -> A retried to 18, and stayed at 18. Truth: 14.
-//   char:     base 160 total xp / 20 gold, A+50/+5, B+30/+3, C+40/+4, then B+20/+2
-//             -> A retried to 340 xp / 38 gold. Truth: 300 / 34.
-//   property: a randomised 3-device run with induced upload failures drifts up on
-//             every seed; the same run with 2 devices is exact at every failure rate.
-//
-// W1-W4 are RED before the fix and GREEN after. W5-W8 are GUARDs -- green on both
-// sides -- so nobody "fixes" the fix back into a bug.
-//
-// KNOWN RESIDUAL, asserted honestly in W9: a scalar-per-device watermark cannot
-// express "L already contains R" when L reached that content by a different route
-// through the remote chain (two documents with identical content but different
-// lineage). The randomised run is therefore still not exactly conservative for 3+
-// devices -- but it never LOSES a tap, and on W9's fixed seed set the summed
-// over-count fell from 8057 (worst single run 1311) to 4 (worst single run 4).
-// W9 pins both facts. Exactness needs a version vector, which collides with the
-// signed-decrement rule (W6) and the cron-reset rule (W7); that is a separate
-// change, not this one.
+// History: a merge is applied before the upload, so a failed upload or a conflict merged the
+// other device's gains a second time. F1 of 2026-09-19 answered with "absorbed watermarks"
+// (char.abs / task.cAbs). They were never exact for three devices, and because spending or a
+// daily reset does not lower them, they later pushed gold down to 0.
+// F1 of 2026-12-23 replaces them: the remote that was merged in IS the base of the next merge
+// (_syncMergeIn in sync.js). The scenarios below are the same, with that base, and the
+// allowance for over-counting in W9 is gone: every run must be exact.
+// The whole round with the real _syncNowAttempt is in sync-totals.test.js.
 //
 // Run: node tests/abs-watermark-multidevice.test.js   (tests/run.js picks it up too)
 
@@ -117,11 +95,9 @@ function republish(doc){ return clone(Object.assign({}, doc, { updatedAt: tick()
 //            -> C taps 4, merges B's 3       => remote 7,  cAbs {devB:3, devC:4}
 //            -> A taps 5, merges the 7       => local 12, BUT A'S UPLOAD FAILS
 //            -> B taps 2 more, merges the 7  => remote 9,  published by devB
-//            -> A retries against its STALE base 0
-// A has already absorbed 7 (B's 3 + C's 4). The remote 9 is B's 5 + C's 4, of which
-// only B's extra 2 is new to A. 12 + 2 = 14.
-// Pre-F1 A measured the remote from cAbs[devB] = 3 -- B's own last contribution --
-// so C's 4 was added a second time: 18.
+//            -> A retries, base = the 7 it merged in
+// A has already merged the 7 (B's 3 + C's 4), so 7 is its base. The remote 9 is B's 5 +
+// C's 4, of which only B's extra 2 is new to A. 12 + 2 = 14.
 console.log('--- W1: three devices, failed upload, retry ---');
 const base0 = habit(0, tick());
 
@@ -138,7 +114,7 @@ remote = republish(cMerged);                // published by devC, cUp 7
 const aMerged = mergeTask(QA, base0, habit(5, tick()), remote, 'devC');
 assertEq('W1-c A folds the 7 into its own 5', aMerged.cUp, 12);
 const aLocal = republish(aMerged);
-const aBase  = clone(base0);                // upload FAILED -> base never advanced
+let aBase = clone(remote);                  // upload FAILED, but the 7 is merged in
 
 const bMerged = mergeTask(QB, bBase, republish(Object.assign({}, bBase, {cUp: 5})), remote, 'devC');
 assertEq('W1-d B folds the 7 into its own 5 (its own 3 already inside it)', bMerged.cUp, 9);
@@ -148,10 +124,11 @@ const aRetry = mergeTask(QA, aBase, aLocal, remote, 'devB');
 assertEq('W1-e RETRY: A adds only B\'s NEW 2, not C\'s 4 a second time', aRetry.cUp, 14);
 
 // ---------------------------------------------------------------------------
-// W2 -- retry idempotence for 1, 2, 3 and 4 rounds against the same stale base.
+// W2 -- retry idempotence for 1, 2, 3 and 4 rounds.
 // ---------------------------------------------------------------------------
 console.log('--- W2: retry idempotence, 1..4 rounds ---');
-let spin = aLocal;
+let spin = republish(aRetry);
+aBase = clone(remote);
 for(let round = 1; round <= 4; round++){
   spin = republish(mergeTask(QA, aBase, spin, remote, 'devB'));
   assertEq('W2-' + round + ' re-merging the applied result changes nothing (round ' + round + ')',
@@ -189,27 +166,27 @@ rChar = republish(cChar);                            // published by devC
 const aChar = mergeChar(QA, cBase, charAt(210, 25, tick()), rChar, 'devA', 'devC');
 assertEq('W3-b A folds the 230 in', [totalXp(aChar), aChar.gold], [280, 32]);
 const aCharLocal = republish(aChar);                 // upload FAILS
+const aCharBase = clone(rChar);                      // ...but this remote is merged in
 
 const bChar2 = charAt(totalXp(bCharBase) + 20, bCharBase.gold + 2, tick());
 const bCharM = mergeChar(QB, bCharBase, bChar2, rChar, 'devB', 'devC');
 assertEq('W3-c B folds the 230 in', [totalXp(bCharM), bCharM.gold], [250, 29]);
 rChar = republish(bCharM);                           // published by devB
 
-const aCharRetry = mergeChar(QA, cBase, aCharLocal, rChar, 'devA', 'devB');
+const aCharRetry = mergeChar(QA, aCharBase, aCharLocal, rChar, 'devA', 'devB');
 assertEq('W3-d RETRY: C\'s 40 xp / 4 gold are not added twice',
          [totalXp(aCharRetry), aCharRetry.gold], [300, 34]);
 
 console.log('--- W4: char retry idempotence, 1..4 rounds ---');
-let cSpin = aCharLocal;
+let cSpin = republish(aCharRetry);
 for(let round = 1; round <= 4; round++){
-  cSpin = republish(mergeChar(QA, cBase, cSpin, rChar, 'devA', 'devB'));
+  cSpin = republish(mergeChar(QA, rChar, cSpin, rChar, 'devA', 'devB'));
   assertEq('W4-' + round + ' char re-merge changes nothing (round ' + round + ')',
            [totalXp(cSpin), cSpin.gold], [300, 34]);
 }
 
 // ---------------------------------------------------------------------------
-// W5 -- GUARD: convergence. merge(b,L,R) and merge(b,R,L) must agree, including
-// the absorbed map, or the two devices ping-pong forever.
+// W5 -- GUARD: convergence. merge(b,L,R) and merge(b,R,L) must agree.
 // ---------------------------------------------------------------------------
 console.log('--- W5: GUARD convergence, both orderings ---');
 {
@@ -219,8 +196,6 @@ console.log('--- W5: GUARD convergence, both orderings ---');
   const onA = mergeTask(QA, bse, lDoc, rDoc, 'devB');   // local=devA, remote=devB
   const onB = mergeTask(QB, bse, rDoc, lDoc, 'devA');   // local=devB, remote=devA
   assertEq('W5-a both orderings agree on the counter', onA.cUp, onB.cUp);
-  assertEq('W5-b both orderings build an identical absorbed map',
-           JSON.stringify(onA.cAbs), JSON.stringify(onB.cAbs));
 
   const cb = charAt(160, 20, tick());
   const lc = clone(aCharLocal), rc = clone(rChar);
@@ -228,8 +203,6 @@ console.log('--- W5: GUARD convergence, both orderings ---');
   const cOnB = mergeChar(QB, cb, rc, lc, 'devB', 'devA');
   assertEq('W5-c both orderings agree on char totals',
            [totalXp(cOnA), cOnA.gold, cOnA.mp], [totalXp(cOnB), cOnB.gold, cOnB.mp]);
-  assertEq('W5-d both orderings build an identical char absorbed map',
-           JSON.stringify(cOnA.abs), JSON.stringify(cOnB.abs));
 }
 
 // ---------------------------------------------------------------------------
@@ -269,7 +242,7 @@ console.log('--- W7: GUARD cron reset ---');
 
 // ---------------------------------------------------------------------------
 // W8 -- GUARD: two devices are untouched. Same retry shape as W1 but with only
-// A and B, where the old rule was already correct.
+// A and B.
 // ---------------------------------------------------------------------------
 console.log('--- W8: GUARD two-device retry unchanged ---');
 {
@@ -277,27 +250,20 @@ console.log('--- W8: GUARD two-device retry unchanged ---');
   let rem = habit(3, tick());                                  // devB pushes 3
   const m1 = mergeTask(QA, bse, habit(5, tick()), rem, 'devB');
   assertEq('W8-a A folds B\'s 3 into its own 5', m1.cUp, 8);
-  const aL = republish(m1);                                    // A's upload FAILS
+  const aL = republish(m1), seen = clone(rem);                 // A's upload FAILS, `seen` is merged in
   rem = republish(Object.assign({}, rem, { cUp: 5 }));         // devB taps 2 more, pushes 5
-  const m2 = mergeTask(QA, bse, aL, rem, 'devB');
+  const m2 = mergeTask(QA, seen, aL, rem, 'devB');
   assertEq('W8-b RETRY adds only B\'s new 2', m2.cUp, 10);
-  const m3 = mergeTask(QA, bse, republish(m2), rem, 'devB');
+  const m3 = mergeTask(QA, rem, republish(m2), rem, 'devB');
   assertEq('W8-c and is idempotent', m3.cUp, 10);
 }
 
 // ---------------------------------------------------------------------------
 // W9 -- randomised multi-device conservation with induced upload failures.
 //
-// Ground truth is the total number of taps. Every device keeps its own `base`
-// (last SUCCESSFUL upload) and `local`; a failed upload advances local and leaves
-// base stale, which is the exact shape _pushWithConflictRetry hands the next round.
-//
-// Asserted:
-//   - two devices: EXACT at every failure rate, at every seed;
-//   - three, four and five devices: never an UNDER-count (a tap is never lost), and
-//     the summed over-count across the whole fixed seed set is at or below the pin.
-// The pin is a regression lock on the known residual described at the top of this
-// file, not a claim of exactness. Pre-F1 the same seed set over-counts by ~100x it.
+// Ground truth is the total number of taps. Every device keeps its own `base` (the last
+// remote it merged in, or its own last upload) and `local`; a failed upload advances local.
+// Two to five devices must be EXACT at every failure rate and seed.
 // ---------------------------------------------------------------------------
 console.log('--- W9: randomised conservation, fixed seeds ---');
 function rng(seed){ let s = seed >>> 0; return function(){ s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -322,10 +288,13 @@ function simulate(nDev, failRate, rounds, seed){
     // the remote file records its publisher; when that is US the merge sees
     // localDeviceId === remoteDeviceId and degrades to the shared base
     const rd = (publisher && publisher !== id) ? publisher : null;
-    const out = Qs[id].mergeCollection([d.base], [d.local], [rem], t + 100000, t + 100000, new Map(), rd);
+    // our own upload, or nothing published yet: this state is what we descend from
+    const base = (publisher === id) ? rem : d.base;
+    const out = Qs[id].mergeCollection([base], [d.local], [rem], t + 100000, t + 100000, new Map(), rd);
     const merged = stamp(out[0]);
     d.local = merged;
-    if(mayFail && rnd() < failRate) return;      // upload failed: base stays stale
+    d.base = clone(rem);                         // merged in, whatever the upload does
+    if(mayFail && rnd() < failRate) return;      // upload failed
     rem = clone(merged); publisher = id; d.base = clone(merged);
   }
   for(let i = 0; i < rounds; i++){
@@ -344,27 +313,16 @@ const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const RATES = [0.25, 0.5];
 const ROUNDS = 60;
 
-let twoDevWrong = 0, multiUnder = 0, multiOver = 0, multiWorst = 0;
+const wrong = [];
 RATES.forEach(function(f){
   SEEDS.forEach(function(s){
-    const d2 = simulate(2, f, ROUNDS, s * 7919);
-    if(d2 !== 0) twoDevWrong++;
-    [3, 4, 5].forEach(function(n){
+    [2, 3, 4, 5].forEach(function(n){
       const d = simulate(n, f, ROUNDS, s * 7919 + n);
-      if(d < 0) multiUnder++;
-      if(d > 0){ multiOver += d; if(d > multiWorst) multiWorst = d; }
+      if(d !== 0) wrong.push([n, f, s, d]);
     });
   });
 });
-
-assertEq('W9-a two devices are EXACT at every failure rate and seed', twoDevWrong, 0);
-assertEq('W9-b three, four and five devices never LOSE a tap', multiUnder, 0);
-// Pin measured 2026-09-19 on the fixed seed set above. Pre-F1 the same set scores
-// in the thousands; post-F1 it is the residual documented at the top of this file.
-const OVER_PIN = 10;
-assert('W9-c summed over-count across the fixed seed set stays at or below the pin'
-       + '  (got ' + multiOver + ', pin ' + OVER_PIN + ', worst single run ' + multiWorst + ')',
-       multiOver <= OVER_PIN);
+assertEq('W9 two to five devices are EXACT at every failure rate and seed', wrong, []);
 
 console.log('');
 if(failures){ console.error(failures + ' assertion(s) FAILED'); process.exit(1); }

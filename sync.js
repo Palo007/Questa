@@ -890,8 +890,10 @@ function syncApply(subset){
     const _after = (typeof syncSubset === "function") ? stableStringify(syncSubset()) : null;
     const _changed = (_before === null || _after === null) ? true : (_before !== _after);
     if(_changed){
+      const mine = S;
       if(typeof save === "function") save();
       else if(typeof STORE_KEY !== "undefined") localStorage.setItem(STORE_KEY, JSON.stringify(S));
+      if(S !== mine) return false;   // F40: save() took over a newer state of another tab
       if(typeof render === "function") render();
     }
   } finally {
@@ -901,38 +903,45 @@ function syncApply(subset){
 }
 
 // ---- 3.3 base snapshot (IndexedDB `syncmeta` store, key "base") -----------
+// _baseUnsaved: a base the database refused, kept for this session. `over` is what the database
+// held at that time; when another tab has stored a base since, that one counts.
+let _baseUnsaved = null, _baseStored = null;
+function _baseParse(text){
+  if(!text) return null;
+  try{
+    const parsed = JSON.parse(text);
+    // New format (#5): {b: <json-string>, r: <rev-string>, n: <S.__seq at its apply>}
+    if(parsed && typeof parsed === "object" && "b" in parsed) return { base: JSON.parse(parsed.b), lastRev: parsed.r || null, seq: parsed.n || null };
+    // Old format (backward compat): the parsed value IS the base
+    return { base: parsed, lastRev: null };
+  }catch(e){ return null; }
+}
 function syncBaseGet(){
-  if(typeof idbOpen !== "function") return Promise.resolve(null);
+  const kept = () => _baseUnsaved ? _baseParse(_baseUnsaved.text) : null;
+  if(typeof idbOpen !== "function") return Promise.resolve(kept());
   return idbOpen().then(db => new Promise((resolve) => {
     try{
       const tx = db.transaction("syncmeta", "readonly");
       const req = tx.objectStore("syncmeta").get("base");
       req.onsuccess = () => {
-        try{
-          if(!req.result){ resolve(null); return; }
-          const parsed = JSON.parse(req.result);
-          // New format (#5): {b: <json-string>, r: <rev-string>}
-          if(parsed && typeof parsed === "object" && "b" in parsed){
-            resolve({ base: JSON.parse(parsed.b), lastRev: parsed.r || null });
-          } else {
-            // Old format (backward compat): the parsed value IS the base
-            resolve({ base: parsed, lastRev: null });
-          }
-        }
-        catch(e){ resolve(null); }
+        _baseStored = req.result || null;
+        if(_baseUnsaved && _baseUnsaved.over !== _baseStored) _baseUnsaved = null;
+        resolve(_baseUnsaved ? kept() : _baseParse(_baseStored));
       };
-      req.onerror = () => resolve(null);
-    }catch(e){ resolve(null); }
-  })).catch(() => null);
+      req.onerror = () => resolve(kept());
+    }catch(e){ resolve(kept()); }
+  })).catch(kept);
 }
-function syncBasePut(subset, rev){
+// `seq`: S.__seq when this base was applied, see _syncMergeIn (F63).
+function syncBasePut(subset, rev, seq){
   // Accepts an object OR a pre-serialized JSON string (fix 2026-07-11).
   // Serializing HERE, before the idbOpen await, also closes the small window
   // where object callers could be mutated during that await.
   // FIX 2026-07-12 (#5): store rev alongside base for poisoned-base self-check.
   const payload = (typeof subset === "string") ? subset : JSON.stringify(subset);
-  const envelope = JSON.stringify({b: payload, r: rev || null});
-  if(typeof idbOpen !== "function") return Promise.resolve(false);
+  const envelope = JSON.stringify({b: payload, r: rev || null, n: seq || null});
+  const done = ok => { if(ok) _baseStored = envelope; _baseUnsaved = ok ? null : { text: envelope, over: _baseStored }; return ok; };
+  if(typeof idbOpen !== "function") return Promise.resolve(done(false));
   return idbOpen().then(db => new Promise((resolve) => {
     try{
       const tx = db.transaction("syncmeta", "readwrite");
@@ -941,7 +950,7 @@ function syncBasePut(subset, rev){
       tx.onerror = () => resolve(false);
       tx.onabort = () => resolve(false);
     }catch(e){ resolve(false); }
-  })).catch(() => false);
+  })).catch(() => false).then(done);
 }
 
 // ---- 3.4 merge(base, local, remote, remoteSavedAt) -------------------------
@@ -1447,7 +1456,10 @@ function mergeCollection(baseArr, localArr, remoteArr, remoteSavedAt, localSaved
         // construction and holds no real subtask edit to preserve. Splicing it in here
         // would re-clear the very ticks this guard exists to save.
         if(localHad && _isCronEchoReset(l, r)){ resultMap.set(id, l); return; }
-        if(localHad && _uaRaw(l) > _uaRaw(r)){
+        // F63 (2026-12-23): only the LOCAL side is clamped. A stamp from the future on the
+        // unchanged copy made this device refuse, and undo, every real edit of the others
+        // until that date was reached. `r` stays raw as K1 above demands.
+        if(localHad && _ua(l) > _uaRaw(r)){
           let w = l;
           if(Array.isArray(l && l.checklist) || Array.isArray(r && r.checklist)){
             // still merge subtasks so a remote toggle is not lost (F4 parity)
@@ -1745,88 +1757,12 @@ function _charCanonical(c){
 function _charTotals(c){
   return { xp: _charTotalXp(c), gold: Math.max(0, _num(c && c.gold)), mp: Math.max(0, _num(c && c.mp)) };
 }
-// char.abs[deviceId] = {ua, xp, gold, mp}: the totals of THAT device's snapshot which
-// are already folded into this char. It exists because _pushWithConflictRetry re-merges
-// with the ALREADY-MERGED state as `local` while `base` is still the pre-round base --
-// syncBasePut only runs after a successful upload (sync.js:1475) -- so a plain
-// base-delta reconcile double-counts the remote contribution on every conflict retry.
-// LONG-FORM only: do NOT add `abs` to app.js's _EXPORT_FIELD_MAP, or a new-build backup
-// becomes unimportable by an older build (hash refusal). join_exports.py maps it.
-function _absEntry(c, dev){
-  const a = c && c.abs;
-  if(!a || typeof a !== "object" || dev == null) return null;
-  const e = a[dev];
-  if(!e || typeof e !== "object") return null;
-  return { ua: _num(e.ua), xp: Math.max(0, _num(e.xp)), gold: Math.max(0, _num(e.gold)), mp: Math.max(0, _num(e.mp)) };
-}
-// Strict total order on an abs entry, so carrying third-party entries over is
-// order-independent: merge(b,L,R) and merge(b,R,L) build the same map.
-function _absBetter(e, cur){
-  if(!cur) return true;
-  const a = [e.ua, e.xp, e.gold, e.mp], c = [cur.ua, cur.xp, cur.gold, cur.mp];
-  for(let i = 0; i < 4; i++){ if(a[i] !== c[i]) return a[i] > c[i]; }
-  return false;
-}
-// NEW INVERTED-POLARITY SITE (K3, 2026-09-11). Deliberately NOT numbered: the file
-// already carries two incompatible numbering schemes ("site 4 of 4" for the clamp-helper
-// sites, "site 6 of 6" after K1), so a third count would just add noise.
-// Read the _uaRaw block comment above
-// before touching this. Every operand below is an absorbed WATERMARK -- a factual
-// record of "have I already folded this contribution in?", not a competitor in a
-// tiebreak. Clamping any of them (_ua/_clampFuture on a stamp, or a fallback to the
-// base on a value) leaves the baseline at the shared base; on the conflict-retry path
-// base does NOT yet contain the absorbed remote contribution, so the same delta is
-// counted a SECOND time and the user's earnings DOUBLE. Everything here stays RAW.
-//
-// F1 (2026-09-19). The previous rule -- return the peer's `abs` entry for a side when
-// it is newer than the base's -- was right for two devices and wrong for three.
-// `abs[k]` is keyed by the device whose DOCUMENT was folded in, and it stores that
-// document's WHOLE totals (see the two writes at the end of _charAccumulate), so it
-// already carries every peer that document had merged. Reading one entry as "what
-// device k contributed" under-states the shared part, and the excess is added again
-// on every retry: base 160 total xp, A+50 / B+30 / C+40 with A's upload failing, then
-// B+20, retried to 340 where the truth is 300 (gold 38 where the truth is 34).
-//
-// What both sides must be measured from is the LARGEST aggregate BOTH sides have
-// already folded in. For every device k recorded on both sides, min(L_k, R_k) is a
-// k-authored document both descend from; the best of those -- floored at the shared
-// base, which is common by definition -- is that quantity. A side reads its OWN key
-// from its own current totals, because a document always contains every earlier value
-// of itself; that is what lets a device recognise its own contribution inside a peer's
-// document even when it has never merged. xp/gold/mp are independent accumulators and
-// are reduced independently.
-//
-// This is a strict generalisation, not a reinterpretation: with two devices at most
-// one of the two old per-side baselines is ever raised above the base, and
-// `c + (l - c) + (r - c)` with c = that baseline is arithmetically identical to the
-// old `base + (l - lBase) + (r - rBase)`. Nothing STORED changes shape or meaning, so
-// entries written by an older build read correctly here and vice versa.
-function _accCommon(bT, l, r, localDeviceId, remoteDeviceId){
-  const out = { xp: bT.xp, gold: bT.gold, mp: bT.mp };
-  if(localDeviceId == null || remoteDeviceId == null || localDeviceId === remoteDeviceId) return out;
-  const lT = _charTotals(l), rT = _charTotals(r);
-  // A side's own key: its live totals, raised by any recorded entry for itself.
-  function sideEntry(doc, selfDev, ownTotals, k){
-    const e = _absEntry(doc, k);
-    if(k !== selfDev) return e;
-    if(!e) return ownTotals;
-    return { xp: Math.max(e.xp, ownTotals.xp), gold: Math.max(e.gold, ownTotals.gold), mp: Math.max(e.mp, ownTotals.mp) };
-  }
-  const seen = {};
-  [l, r].forEach(function(d){
-    const a = d && d.abs;
-    if(a && typeof a === "object") Object.keys(a).forEach(function(k){ seen[k] = 1; });
-  });
-  seen[localDeviceId] = 1; seen[remoteDeviceId] = 1;
-  Object.keys(seen).forEach(function(k){
-    const le = sideEntry(l, localDeviceId, lT, k), re = sideEntry(r, remoteDeviceId, rT, k);
-    if(!le || !re) return;   // only a device BOTH sides record can be a common ancestor
-    out.xp   = Math.max(out.xp,   Math.min(le.xp, re.xp));
-    out.gold = Math.max(out.gold, Math.min(le.gold, re.gold));
-    out.mp   = Math.max(out.mp,   Math.min(le.mp, re.mp));
-  });
-  return out;
-}
+// char.abs[deviceId] = {ua, xp, gold, mp} is only WRITTEN, for devices with an older version;
+// delete it once none is left. LONG-FORM only: do NOT add `abs` to app.js's _EXPORT_FIELD_MAP, or a
+// new-build backup becomes unimportable by an older build (hash refusal). join_exports.py maps it.
+// F1 (2026-12-23): no longer read. These records are never lowered by spending, undoing or the
+// daily reset, so an old high value was subtracted later and gold fell to 0. The base is now
+// right after every merge (_syncMergeIn), which is all the arithmetic below needs.
 // Returns the accumulating fields to overlay on the arbitration winner, or null for
 // "not applicable" -- in which case the caller keeps exact pre-K3 LWW behaviour.
 function _charAccumulate(b, l, r, localDeviceId, remoteDeviceId){
@@ -1837,45 +1773,27 @@ function _charAccumulate(b, l, r, localDeviceId, remoteDeviceId){
   if(!b || typeof b !== "object" || !Object.keys(b).length) return null;
   // Precondition 2 -- canonical level form on all three sides (see _charCanonical).
   if(!_charCanonical(b) || !_charCanonical(l) || !_charCanonical(r)) return null;
-  // Precondition 3 -- two distinct device ids. The absorbed record is keyed by device,
-  // so without both ids a retry cannot tell its own contribution from the peer's.
+  // Precondition 3 -- two distinct device ids. Without both
+  // the two sides may be the same contribution.
   if(localDeviceId == null || remoteDeviceId == null || localDeviceId === remoteDeviceId) return null;
 
   const bT = _charTotals(b), lT = _charTotals(l), rT = _charTotals(r);
-  // Both deltas are measured from the largest aggregate BOTH sides have already
-  // folded in -- the agreed base when no absorbed record beats it. See _accCommon.
-  const cB = _accCommon(bT, l, r, localDeviceId, remoteDeviceId);
-  const dXp   = (lT.xp - cB.xp)     + (rT.xp - cB.xp);
-  const dGold = (lT.gold - cB.gold) + (rT.gold - cB.gold);
-  const dMp   = (lT.mp - cB.mp)     + (rT.mp - cB.mp);
-  if(dXp === 0 && dGold === 0 && dMp === 0) return null; // no numeric conflict -> leave LWW alone
-  // The shared part is carried ONCE, and it is the common aggregate, not the base:
-  // cB + (lT - cB) + (rT - cB). Using bT here is what re-added the peer's earnings
-  // on a retry once cB had moved past the stale base.
-  let totXp = Math.max(0, cB.xp + dXp);
-  let gold  = Math.max(0, cB.gold + dGold);
-  let mp    = Math.max(0, cB.mp + dMp);
+  // F22 (2026-12-23): each side is tested, not the sum. +30 here and -30 there is a conflict too.
+  const same = t => t.xp === bT.xp && t.gold === bT.gold && t.mp === bT.mp;
+  if(same(lT) && same(rT)) return null; // no numeric conflict -> leave LWW alone
+  const sum = k => Math.max(0, bT[k] + (lT[k] - bT[k]) + (rT[k] - bT[k]));
+  let totXp = sum("xp"), mp = sum("mp");
+  const gold = sum("gold");
   // Safety floor, EARNINGS-ONLY. mp has no consumer anywhere in app.js and xp only
   // falls on death(), so when NEITHER side lost ground the merged total cannot
   // legitimately sit below either side -- a floor there means an arithmetic slip in an
   // exotic 3-device ordering loses nothing. gold is a SPENDABLE balance (rewards,
   // potions, death's *0.75) and must be free to fall, so it never gets a floor; and a
   // side that DID lose ground must keep that loss, so the floor is skipped entirely.
-  const lostGround = (lT.xp < cB.xp) || (rT.xp < cB.xp) || (lT.mp < cB.mp) || (rT.mp < cB.mp);
+  const lostGround = (lT.xp < bT.xp) || (rT.xp < bT.xp) || (lT.mp < bT.mp) || (rT.mp < bT.mp);
   if(!lostGround){ totXp = Math.max(totXp, lT.xp, rT.xp); mp = Math.max(mp, lT.mp, rT.mp); }
   const relv = _charFromTotalXp(totXp);
-  // Record what this result absorbed. Each participant is authoritative about itself,
-  // so its own snapshot totals are written verbatim; entries for any THIRD device are
-  // carried over by _absBetter so both devices compute an identical map.
-  const abs = {};
-  [b, l, r].forEach(src => {
-    const a = src && src.abs;
-    if(!a || typeof a !== "object") return;
-    Object.keys(a).forEach(k => {
-      const e = _absEntry(src, k);
-      if(e && _absBetter(e, abs[k])) abs[k] = e;
-    });
-  });
+  const abs = {};   // for older versions, see above
   abs[localDeviceId]  = { ua: _uaRaw(l), xp: lT.xp, gold: lT.gold, mp: lT.mp };
   abs[remoteDeviceId] = { ua: _uaRaw(r), xp: rT.xp, gold: rT.gold, mp: rT.mp };
   return { lvl: relv.lvl, xp: relv.xp, gold: +gold.toFixed(2), mp: mp, abs: abs };
@@ -1896,99 +1814,17 @@ function _charOver(winner, acc){ return acc ? Object.assign({}, winner, acc) : w
 function _counterDidReset(side, base){
   return (Number(side && side.cResetOn) || 0) > (Number(base && base.cResetOn) || 0);
 }
-// ---- 2026-09-18: conflict-retry protection for the counters -----------------
-// _syncNowAttempt applies the merge to S BEFORE the upload, so on a 409 the retry
-// in _pushWithConflictRetry re-reads syncSubset() -- i.e. a local that has ALREADY
-// absorbed the peer's taps -- while re-using the same pristine base. Every
-// accumulating rule therefore counts the peer's contribution again: cUp 5+3 came
-// back as 8, then 11, then 14 across the retry limit, and a plain upload failure
-// left the same stale-base/advanced-local shape for the NEXT ordinary round.
-//
-// char solved this with an absorbed watermark (see _absEntry/_accCommon above).
-// This is the same mechanism for cUp/cDown: t.cAbs[deviceId] records the counter
-// values of THAT device's document which are already folded into this task.
-//
-// INVERTED POLARITY, same as _accCommon: every operand is an absorbed WATERMARK, a
-// factual record of "have I already folded this in?", not a competitor in a
-// tiebreak. Clamping one (_ua/_clampFuture on a stamp, or falling back to the base
-// on a value) makes the delta count a SECOND time. All of it stays RAW (_uaRaw).
-function _cAbsEntry(t, dev){
-  const a = t && t.cAbs;
-  if(!a || typeof a !== "object" || dev == null) return null;
-  const e = a[dev];
-  if(!e || typeof e !== "object") return null;
-  return { ua: _num(e.ua), cUp: Math.max(0, _num(e.cUp)), cDown: Math.max(0, _num(e.cDown)) };
-}
-// Strict total order, so carrying third-party entries over is order-independent:
-// merge(b,L,R) and merge(b,R,L) build the same map.
-function _cAbsBetter(e, cur){
-  if(!cur) return true;
-  const a = [e.ua, e.cUp, e.cDown], c = [cur.ua, cur.cUp, cur.cDown];
-  for(let i = 0; i < 3; i++){ if(a[i] !== c[i]) return a[i] > c[i]; }
-  return false;
-}
-// F1 (2026-09-19), the counter twin of _accCommon -- read that block comment first.
-// `cAbs[k]` stores device k's whole DOCUMENT value, which carries every peer k had
-// already merged, so reading one entry as "what device k contributed" is only true
-// with two devices. Measured on the real merge: base cUp 0, B+3, C+4, A+5 with A's
-// upload failing, then B+2 -- A retried to 18 where the truth is 14, and stayed at 18
-// on every further retry. The common baseline is the largest aggregate BOTH sides have
-// already folded in: max over devices recorded on both sides of min(L_k, R_k), floored
-// at the shared base. A side reads its own key from its own live value.
-function _cntCommon(bv, l, r, localDeviceId, remoteDeviceId, key){
-  let c = Math.max(0, _num(bv));
-  if(localDeviceId == null || remoteDeviceId == null || localDeviceId === remoteDeviceId) return c;
-  function sideVal(doc, selfDev, k){
-    const e = _cAbsEntry(doc, k);
-    if(k !== selfDev) return e ? e[key] : null;
-    return Math.max(e ? e[key] : 0, Math.max(0, _num(doc && doc[key])));
-  }
-  const seen = {};
-  [l, r].forEach(function(d){
-    const a = d && d.cAbs;
-    if(a && typeof a === "object") Object.keys(a).forEach(function(k){ seen[k] = 1; });
-  });
-  seen[localDeviceId] = 1; seen[remoteDeviceId] = 1;
-  Object.keys(seen).forEach(function(k){
-    const lv = sideVal(l, localDeviceId, k), rv = sideVal(r, remoteDeviceId, k);
-    if(lv == null || rv == null) return;  // only a device BOTH sides record is common
-    const m = Math.min(lv, rv);
-    if(m > c) c = m;
-  });
-  return c;
-}
+// t.cAbs[deviceId] = {ua, cUp, cDown} is only written, like char.abs above.
 // `lReset`/`rReset` are booleans, or NULL meaning "no reset markers available —
 // use the legacy heuristic". See _accumCounters for when that applies.
-// `lBaseIn`/`rBaseIn` are the baselines from _cntCommon; null means "no absorbed
-// record applies, measure from the shared base". They are the SAME value on both
-// sides since F1 -- the two parameters are kept so the 5-argument calls in
-// tests/counter-reset-marker.test.js keep meaning exactly what they meant.
-function _accumCounter(bv, lv, rv, lReset, rReset, lBaseIn, rBaseIn){
+function _accumCounter(bv, lv, rv, lReset, rReset){
   const b = Math.max(0, _num(bv)), l = Math.max(0, _num(lv)), r = Math.max(0, _num(rv));
-  // 2026-09-18 (round 2): the per-side absorbed baselines are computed BEFORE the
-  // legacy branch now. They used to be derived below it, so the whole conflict-retry
-  // watermark guard was inert for every record whose base carries no cResetOn --
-  // which is every habit created since the last cron, and every weekly/monthly-reset
-  // habit for up to a month. Measured on the real merge: base cUp 0, local 5,
-  // remote 3 gave 8, then 11, then 14, then 17 across the retry limit. With the
-  // marker present the same inputs stayed at 8.
-  const lb = (lBaseIn == null) ? b : Math.max(0, _num(lBaseIn));
-  const rb = (rBaseIn == null) ? b : Math.max(0, _num(rBaseIn));
-  // F1 (2026-09-19): the shared part is carried ONCE, and it is the common absorbed
-  // baseline -- not `b`. With no absorbed record lb === rb === b and this is the old
-  // value byte for byte. On a retry, carrying `b` while subtracting a HIGHER baseline
-  // from each side added the difference back: b + (l-lb) + (r-rb) counts the shared
-  // part once at `b` and once more at every lb/rb that moved past it.
-  const carry = Math.max(lb, rb);
   if(lReset == null || rReset == null){
     // Pre-2026-09-18 behaviour for records whose base carries no reset marker (data
     // written before this build, or before the first cron after upgrading): infer a
-    // reset from "value below its own baseline" on BOTH sides. With no absorbed
-    // record lb === rb === b, so this is byte-for-byte the old arithmetic; the
-    // baselines only bite on a retry, where they are exactly what stops the
-    // peer's contribution being counted twice.
-    if(l < lb && r < rb) return Math.max(l + r, l, r);   // both restarted from 0
-    return Math.max(carry + Math.max(0, l - lb) + Math.max(0, r - rb), l, r);
+    // reset from "value below the base" on BOTH sides.
+    if(l < b && r < b) return Math.max(l + r, l, r);   // both restarted from 0
+    return Math.max(b + Math.max(0, l - b) + Math.max(0, r - b), l, r);
   }
   // A side that reset started its new period from 0, so its whole current value is
   // new taps; a side that did not reset has `base` already inside its value. The
@@ -2001,9 +1837,9 @@ function _accumCounter(bv, lv, rv, lReset, rReset, lBaseIn, rBaseIn){
   // remote 10 came back as 10, and with both sides lowered it INFLATED (base 10,
   // local 8, remote 7 -> 15) because two ordinary decrements were misread as a
   // double cron reset. Only the final value is floored, at zero.
-  const effL = lReset ? 0 : lb;
-  const effR = rReset ? 0 : rb;
-  return Math.max(0, ((lReset || rReset) ? 0 : carry) + (l - effL) + (r - effR));
+  const effL = lReset ? 0 : b;
+  const effR = rReset ? 0 : b;
+  return Math.max(0, ((lReset || rReset) ? 0 : b) + (l - effL) + (r - effR));
 }
 function _accumCounters(b, l, r, winner, localDeviceId, remoteDeviceId){
   const has = k => (l && typeof l[k] === "number") || (r && typeof r[k] === "number");
@@ -2018,22 +1854,13 @@ function _accumCounters(b, l, r, winner, localDeviceId, remoteDeviceId){
   const lReset = useMarkers ? _counterDidReset(l, b) : null;
   const rReset = useMarkers ? _counterDidReset(r, b) : null;
 
-  // The absorbed record needs two distinct device ids: it is keyed by device, so
-  // without both a retry cannot tell its own contribution from the peer's. Same
-  // precondition 3 as _charAccumulate. Without them this degrades to measuring both
-  // sides from the shared base, i.e. exactly the pre-2026-09-18 behaviour.
-  const idsOk = (localDeviceId != null && remoteDeviceId != null && localDeviceId !== remoteDeviceId);
-  // F1 (2026-09-19): ONE baseline per field, not one per side -- the largest aggregate
-  // both sides have already folded in. _cntCommon falls back to the shared base, so
-  // without ids, without cAbs, or on a first merge this is the pre-F1 arithmetic.
-  const cUpBase = idsOk ? _cntCommon(b && b.cUp,   l, r, localDeviceId, remoteDeviceId, 'cUp')   : null;
-  const cDnBase = idsOk ? _cntCommon(b && b.cDown, l, r, localDeviceId, remoteDeviceId, 'cDown') : null;
-
   const patch = {};
-  if(hU) patch.cUp = _accumCounter(b && b.cUp, l && l.cUp, r && r.cUp, lReset, rReset,
-                                   cUpBase, cUpBase);
-  if(hD) patch.cDown = _accumCounter(b && b.cDown, l && l.cDown, r && r.cDown, lReset, rReset,
-                                     cDnBase, cDnBase);
+  // F35 (2026-12-23): without a base both sides hold copies of the same count (a second device
+  // set up from a backup, a lost base). The higher one is right, the sum doubles it.
+  const count = k => b ? _accumCounter(b[k], l && l[k], r && r[k], lReset, rReset)
+                       : Math.max(0, _num(l && l[k]), _num(r && r[k]));
+  if(hU) patch.cUp = count("cUp");
+  if(hD) patch.cDown = count("cDown");
   // Carry the newest reset stamp forward, or a merge whose winner happened to be the
   // side that had NOT reset would hand the next round a stale anchor.
   //
@@ -2051,22 +1878,9 @@ function _accumCounters(b, l, r, winner, localDeviceId, remoteDeviceId){
   if(newest > 0) patch.cResetOn = newest;
   else if(Number(b && b.cResetOn) || 0) patch.cResetOn = Number(b.cResetOn) || 0;
 
-  // Record what this result absorbed. Each participant is authoritative about
-  // itself, so its own values are written verbatim; entries for any THIRD device are
-  // carried over by _cAbsBetter so both devices compute an identical map.
-  if(idsOk){
-    const cAbs = {};
-    [b, l, r].forEach(src => {
-      const a = src && src.cAbs;
-      if(!a || typeof a !== "object") return;
-      Object.keys(a).forEach(k => {
-        const e = _cAbsEntry(src, k);
-        if(e && _cAbsBetter(e, cAbs[k])) cAbs[k] = e;
-      });
-    });
-    cAbs[localDeviceId]  = { ua: _uaRaw(l), cUp: Math.max(0, _num(l && l.cUp)), cDown: Math.max(0, _num(l && l.cDown)) };
-    cAbs[remoteDeviceId] = { ua: _uaRaw(r), cUp: Math.max(0, _num(r && r.cUp)), cDown: Math.max(0, _num(r && r.cDown)) };
-    patch.cAbs = cAbs;
+  if(localDeviceId != null && remoteDeviceId != null && localDeviceId !== remoteDeviceId){
+    const own = t => ({ ua: _uaRaw(t), cUp: Math.max(0, _num(t && t.cUp)), cDown: Math.max(0, _num(t && t.cDown)) });
+    patch.cAbs = { [localDeviceId]: own(l), [remoteDeviceId]: own(r) };
   }
   return Object.assign({}, winner, patch);
 }
@@ -2285,7 +2099,9 @@ function _mergeInner(base, local, remote, remoteSavedAt, localSavedAt, localDevi
         // unclamped behaviour here is CORRECT. Skew protection here needs a different rule.
         _skewDiagNote('skewCharGuard', r && r.updatedAt, (r && r.id) || 'char');
         // GUARD (recency): accept remote char only if it is not OLDER than local.
-        return ((Number(r.updatedAt)||0) >= (Number(l.updatedAt)||0)) ? r : l;
+        // F21 (2026-12-23): the unchanged local side is clamped, or a stamp from a clock that
+        // was ahead throws away every later gain of the other devices. `r` stays raw.
+        return ((Number(r.updatedAt)||0) >= _clampFuture(l.updatedAt)) ? r : l;
       }
       // K3 (2026-09-11) -- P10c / docs row 4.28. The arbitration below is UNCHANGED and
       // still decides which snapshot CARRIES the non-accumulating fields (name, face,
@@ -2451,27 +2267,96 @@ function syncNow(){
 
 // HLC receive ratchet: compute the max ordering timestamp across a state
 // object so ratchetHlc (app.js) can pull the local clock forward.
+// F9 (2026-12-23): a row stamped beyond the tolerance is skipped, it used to make ratchetHlc refuse
+// the whole call. This device then never followed the clocks of the others again.
+let _skewReported = false;
 function _maxOrderingTs(st){
   if(!st) return 0;
-  var mx = 0;
-  (st.tasks||[]).forEach(function(t){
-    var u = Number(t.updatedAt)||0; if(u>mx) mx=u;
-    (t.checklist||[]).forEach(function(c){ var ta = Number(c.touchedAt)||0; if(ta>mx) mx=ta; });
-  });
-  var ch = Number(st.char && st.char.updatedAt)||0; if(ch>mx) mx=ch;
-  (st.devices||[]).forEach(function(d){ var du = Number(d.updatedAt)||0; if(du>mx) mx=du; });
-  (st.deletions||[]).forEach(function(dl){ var da = Number(dl.at)||0; if(da>mx) mx=da; });
-  (st.tags||[]).forEach(function(tg){ var tu = Number(tg.updatedAt)||0; if(tu>mx) mx=tu; });
-  (st.rewards||[]).forEach(function(rw){ var ru = Number(rw.updatedAt)||0; if(ru>mx) mx=ru; });
-  // 2026-09-18: the only caller passes a wrap(syncSubset()) payload, whose analytics
-  // live at the TOP level as `an` — syncSubset emits `an`, merge emits `an`. Reading
-  // st.prefs.an made both lines below dead, so a peer whose only recent edits were
-  // saved views/metrics never ratcheted this device's HLC and the next local view
-  // edit was stamped below the remote one and lost the merge tiebreak.
-  var pv = st.an || (st.prefs && st.prefs.an);
-  (pv && pv.views||[]).forEach(function(v){ var vu = Number(v.updatedAt)||0; if(vu>mx) mx=vu; });
-  (pv && pv.metrics||[]).forEach(function(m){ var mu = Number(m.updatedAt)||0; if(mu>mx) mx=mu; });
+  const limit = Date.now() + MAX_FUTURE_SKEW_MS, an = st.an || {};
+  let mx = 0, ahead = 0;
+  const see = v => { v = Number(v) || 0; if(v > limit) ahead = Math.max(ahead, v); else if(v > mx) mx = v; };
+  [st.tasks, st.rewards, st.tags, st.devices, an.views, an.metrics].forEach(rows => (rows || []).forEach(x => {
+    if(!x) return;
+    see(x.updatedAt); (x.checklist || []).forEach(c => see(c && c.touchedAt));
+  }));
+  (st.deletions || []).forEach(d => see(d && d.at));
+  see(st.char && st.char.updatedAt); see(st.pause && st.pause.at);
+  if(ahead && !_skewReported){   // once per start, not in every round
+    _skewReported = true;
+    if(typeof logEvent === "function") logEvent({ kind: "clockSkew", remoteTs: ahead, localTs: Date.now() });
+  }
   return mx;
+}
+// CR-KT-015: pictures go up BEFORE the state that names them, and before the state is READ:
+// syncApply would overwrite what the user does during the upload (F50). A picture added
+// meanwhile goes up in the next pass. A throw ends the round with nothing applied.
+async function _syncPicturesFirst(){
+  const done = new Set();
+  while(typeof S !== "undefined" && await syncUploadPendingAttachments(S, done));
+}
+// Merges `remote` into this device and applies the result: the shared step of the first pass
+// and of the conflict retry. Returns null when nothing was applied.
+//
+// F1 (2026-12-23): /state.json is one chain of revisions, so the last remote that was merged
+// in is the common ancestor of all that follows. It becomes the base as soon as the result is
+// applied, not only after the upload. With the old base a failed upload, a closed page or a
+// conflict counted the gains of the other device again in the next round.
+async function _syncMergeIn(remote){
+  const stored = await syncBaseGet();
+  let base = stored ? stored.base : null, baseIsRemote = false;
+  // One string before merge(), for the self-check, the comparison and the new base.
+  const remoteStr = remote ? stableStringify(remote.state) : null;
+  // FIX 2026-07-12 (#5, Fraser-lite): if remote.rev matches the rev stored
+  // with the base but the actual state differs, the base is poisoned/stale.
+  // Discard it — degrades to 2-way keep-by-default (tombstones make safe).
+  if(remote && stored && stored.lastRev && remote.rev === stored.lastRev){
+    baseIsRemote = remoteStr === stableStringify(base);
+    if(!baseIsRemote) base = null;
+  }
+  await _syncPicturesFirst();
+  // Phase B (2026-07-11 persistence-loss fix): captured from the live S
+  // object (app.js global) BEFORE syncSubset() builds the whitelisted
+  // upload payload -- syncSubset() never copies __savedAt, by design, so it
+  // must be read here or not at all.
+  // F63 (2026-12-23): merge's stale-local guard is for a state that fell back to before the last
+  // applied one. After a later save it is a real edit. __seq tells, not a time: clocks get corrected.
+  const live = (typeof S !== "undefined" && S) || {}, seq = Number(live.__seq) || 0;
+  const localSavedAt = stored && stored.seq && seq >= stored.seq ? null : live.__savedAt || null;
+  const local = syncSubset();
+  if(remote && stored && stored.base){
+    // The last upload came from here but its answer got lost: this state descends from it.
+    // Not without a stored base: after a reset or on first contact this device does not.
+    const own = remote.deviceId && remote.deviceId === syncDeviceId();
+    // The same when this state has that revision in it already, but its base never got stored.
+    if(own || (live.__baseRev && live.__baseRev === remote.rev)) base = remote.state;
+    // Without a save since the stored base (or fallen back to before it) this state has nothing
+    // that its own upload lacks, so the upload wins.
+    if(own && remote.rev !== stored.lastRev && stored.seq && seq <= stored.seq) base = local;
+  }
+  const merged = remote ? merge(base, local, remote.state, remote.savedAt, localSavedAt, syncDeviceId(), remote.deviceId || null) : local;
+  if(!merged || !Array.isArray(merged.tasks)){
+    syncCfgSave({ lastError: "merge produced invalid state; sync aborted" });
+    return null;
+  }
+  if(remote) S.__baseRev = remote.rev;   // stored together with the merged state
+  // F40: another tab saved first and its state is now S. Start again from that one.
+  if(!syncApply(merged)){ _syncRerunQueued = true; return null; }
+  // FIX 2026-07-11: freeze ONE serialization of merged before any await.
+  // This exact string is the single source for BOTH the upload body and the
+  // base snapshot, so base ≡ uploaded remote content by construction.
+  const m = { json: JSON.stringify(merged), rev: remote ? remote.rev : null, baseOk: true,
+              same: stableStringify(merged) === remoteStr,
+              seq: (typeof S !== "undefined" && S && S.__seq) || null };
+  // Also when a base of an older version has no save number yet.
+  if(remote && !(baseIsRemote && stored.seq)) m.baseOk = await syncBasePut(remoteStr, remote.rev, m.seq);
+  return m;
+}
+// Dropbox already has exactly this state: note the time, no upload.
+function _syncNothingToPush(m){
+  if(!m.same) return false;
+  syncCfgSave({ lastSyncAt: Date.now(), lastRev: m.rev,
+                lastError: m.baseOk ? null : "base snapshot write failed — sync degraded" });
+  return true;
 }
 async function _syncNowAttempt(transientRetryCount){
   try{
@@ -2483,57 +2368,10 @@ async function _syncNowAttempt(transientRetryCount){
     let _inboxDone = [];
     try{ _inboxDone = await syncInboxConsume(remote && remote.state); }
     catch(e){ _inboxDone = []; _inboxDiag("inboxConsumeFailed", { error: (e && e.message) || String(e) }); }
-    const _baseResult = await syncBaseGet();
-    let base = _baseResult ? _baseResult.base : null;
-    const _storedRev = _baseResult ? _baseResult.lastRev : null;
-    // Phase B (2026-07-11 persistence-loss fix): captured from the live S
-    // object (app.js global) BEFORE syncSubset() builds the whitelisted
-    // upload payload -- syncSubset() never copies __savedAt, by design, so it
-    // must be read here or not at all.
-    const localSavedAt = (typeof S !== "undefined" && S && S.__savedAt) || null;
-    const local = syncSubset();
-    // FIX 2026-07-12 (#5, Fraser-lite): if remote.rev matches the rev stored
-    // with the base but the actual state differs, the base is poisoned/stale.
-    // Discard it — degrades to 2-way keep-by-default (tombstones make safe).
-    if(remote && _storedRev && remote.rev === _storedRev
-       && stableStringify(remote.state) !== stableStringify(base)){
-      base = null;
-    }
-    const merged = remote ? merge(base, local, remote.state, remote.savedAt, localSavedAt, syncDeviceId(), remote.deviceId || null) : local;
-
-    if(!merged || !Array.isArray(merged.tasks)){
-      syncCfgSave({ lastError: "merge produced invalid state; sync aborted" });
-      return;
-    }
-
-    // CR-KT-015: blobs go up BEFORE the state that names them. A throw here aborts the
-    // round before syncApply and before any state upload (retried on the next sync).
-    await syncUploadPendingAttachments(merged);
-
-    syncApply(merged);
-
-    // FIX 2026-07-11: freeze ONE serialization of merged before any await.
-    // This exact string is the single source for BOTH the upload body and the
-    // base snapshot, so base ≡ uploaded remote content by construction.
-    const mergedJson = JSON.stringify(merged);
-
-    const baseStr = base ? stableStringify(base) : null;
-    const remoteStr = remote ? stableStringify(remote.state) : null;
-    const mergedStr = stableStringify(merged);
-    const nothingToPush = (mergedStr === remoteStr) && (mergedStr === baseStr);
-
-    if(nothingToPush){
-      const _noopRev = remote ? remote.rev : cfgRevOrNull();
-      const baseOk = await syncBasePut(mergedJson, _noopRev);
-      syncCfgSave({ lastSyncAt: Date.now(), lastRev: _noopRev,
-                    lastError: baseOk ? null : "base snapshot write failed — sync degraded" });
-      // Remote already equals what we hold, so every consumed log is in it.
-      await syncInboxFinish(_inboxDone);
-      return;
-    }
-
-    const _pushed = await _pushWithConflictRetry(mergedJson, remote ? remote.rev : null, 0);
-    if(_pushed) await syncInboxFinish(_inboxDone);
+    const m = await _syncMergeIn(remote);
+    if(!m) return;
+    // Remote already equals what we hold, so every consumed log is in it.
+    if(_syncNothingToPush(m) || await _pushWithConflictRetry(m.json, m.rev, 0, m.seq)) await syncInboxFinish(_inboxDone);
   }catch(e){
     if(e && e.status && (e.status === 429 || e.status >= 500) && transientRetryCount < SYNC_TRANSIENT_RETRY_DELAYS_MS.length){
       // 2026-09-19 (round 3, item 9): obey Retry-After when the server sends
@@ -2556,15 +2394,13 @@ async function _syncNowAttempt(transientRetryCount){
   }
 }
 
-function cfgRevOrNull(){ return syncCfg().lastRev || null; }
-
-async function _pushWithConflictRetry(mergedJson, knownRev, attempt){
+async function _pushWithConflictRetry(mergedJson, knownRev, attempt, seq){
   try{
     // mergedJson is a FROZEN string (fix 2026-07-11). The upload body wraps a
     // detached parse of it, and the base snapshot stores the string verbatim —
     // nothing the user does mid-upload can make the two diverge.
     const up = await dbxUpload(STATE_PATH, wrap(JSON.parse(mergedJson)), knownRev);
-    const baseOk = await syncBasePut(mergedJson, up.rev || null);
+    const baseOk = await syncBasePut(mergedJson, up.rev || null, seq);
     syncCfgSave({ lastRev: up.rev || null, lastSyncAt: Date.now(),
                   lastError: baseOk ? null : "base snapshot write failed — sync degraded" });
     return true; // android-inbox-step1: the caller finishes inbox claims only on true
@@ -2577,19 +2413,9 @@ async function _pushWithConflictRetry(mergedJson, knownRev, attempt){
       // local edit was then stamped BELOW the value just imported and lost the
       // following both-changed merge tiebreak -- the edit is discarded, silently.
       if(fresh && fresh.state && typeof ratchetHlc === 'function'){ try{ ratchetHlc(_maxOrderingTs(fresh.state)); }catch(e){} }
-      const _baseRes2 = await syncBaseGet();
-      let _base2 = _baseRes2 ? _baseRes2.base : null;
-      const _storedRev2 = _baseRes2 ? _baseRes2.lastRev : null;
-      // #5 self-check on retry path too
-      if(fresh && _storedRev2 && fresh.rev === _storedRev2
-         && stableStringify(fresh.state) !== stableStringify(_base2)){
-        _base2 = null;
-      }
-      const localSavedAt = (typeof S !== "undefined" && S && S.__savedAt) || null;
-      const local = syncSubset();
-      const reMerged = fresh ? merge(_base2, local, fresh.state, fresh.savedAt, localSavedAt, syncDeviceId(), fresh.deviceId || null) : local;
-      syncApply(reMerged);
-      return _pushWithConflictRetry(JSON.stringify(reMerged), fresh ? fresh.rev : null, attempt + 1);
+      const m = await _syncMergeIn(fresh);
+      if(!m) return false;
+      return _syncNothingToPush(m) || _pushWithConflictRetry(m.json, m.rev, attempt + 1, m.seq);
     }
     if(e instanceof ConflictError){
       syncCfgSave({ lastError: "sync conflict — retry later" });
@@ -2639,7 +2465,7 @@ async function syncForcePush(){
 
 async function _syncForcePushAttempt(attempt){
   try{
-    const local = syncSubset();
+    const local = syncSubset(), seq = (typeof S !== "undefined" && S && S.__seq) || null;
     // Look up whatever rev is currently on the remote so the upload can use
     // mode:update against it — we still overwrite its CONTENT unconditionally
     // with `local`, this is only so the write itself succeeds instead of
@@ -2656,7 +2482,7 @@ async function _syncForcePushAttempt(attempt){
     // base survived — and a stale base resurrects, on the very next merge, exactly
     // the records the user just force-pushed away. Surface it like the two
     // _pushWithConflictRetry call sites already do.
-    const baseOk = await syncBasePut(local, up.rev || null);
+    const baseOk = await syncBasePut(local, up.rev || null, seq);
     syncCfgSave({ lastRev: up.rev || null, lastSyncAt: Date.now(),
                   lastError: baseOk ? null : "base snapshot write failed — sync degraded" });
   }catch(e){
@@ -2719,7 +2545,7 @@ async function _syncForcePullAttempt(){
     // 2026-09-18: same discarded-boolean bug as force push above — a failed base write
     // left the OLD base in place, which then resurrects the data the force pull
     // deliberately discarded on the next ordinary merge.
-    const baseOk = await syncBasePut(remote.state, remote.rev);
+    const baseOk = await syncBasePut(remote.state, remote.rev, (typeof S !== "undefined" && S && S.__seq) || null);
     syncCfgSave({ lastRev: remote.rev || null, lastSyncAt: Date.now(),
                   lastError: baseOk ? null : "base snapshot write failed — sync degraded" });
     // W6.15: a force pull only reconciled state, silently leaving the event
@@ -2844,15 +2670,16 @@ async function dbxDownloadBlob(path, _retriedAuth, _freshTok){
 // than "already there" throws, which aborts the round before the state upload.
 // The blob store lives in app.js: attPendingForShas(shas) -> [{sha, kind, blob}] and
 // attMarkUploaded(sha, kind).
-async function syncUploadPendingAttachments(state){
-  if(typeof attPendingForShas !== "function") return;
+// `done`: pictures already handled in this round; returns how many new ones the state named.
+async function syncUploadPendingAttachments(state, done){
+  if(typeof attPendingForShas !== "function") return 0;
   const shas = [];
   ((state && state.tasks) || []).forEach(function(t){
     (t && Array.isArray(t.attachments) ? t.attachments : []).forEach(function(a){
-      if(a && typeof a.sha === "string" && /^[0-9a-f]{64}$/.test(a.sha) && shas.indexOf(a.sha) === -1) shas.push(a.sha);
+      if(a && typeof a.sha === "string" && /^[0-9a-f]{64}$/.test(a.sha) && shas.indexOf(a.sha) === -1 && !(done && done.has(a.sha))) shas.push(a.sha);
     });
   });
-  if(!shas.length) return;
+  if(!shas.length) return 0;
   const items = await attPendingForShas(shas);
   for(const sha of shas){
     for(const kind of ["full", "thumb"]){
@@ -2862,6 +2689,8 @@ async function syncUploadPendingAttachments(state){
       if(typeof attMarkUploaded === "function") await attMarkUploaded(sha, kind);
     }
   }
+  if(done) shas.forEach(function(x){ done.add(x); });
+  return shas.length;
 }
 
 async function syncUploadBackupBlob(blob){

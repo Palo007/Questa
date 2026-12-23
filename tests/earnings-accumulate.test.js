@@ -81,22 +81,22 @@ const DEV_A = 'devA', DEV_B = 'devB';
 // ---------------------------------------------------------------------------
 // K3-B: the conflict-retry path must NOT double-count.
 // _syncNowAttempt applies the merge BEFORE the push, so _pushWithConflictRetry
-// re-merges with the already-merged state as `local` while `base` is unchanged.
-// A plain base-delta gives 140 here; the absorbed watermark keeps it at 100.
+// re-merges with the already-merged state as `local`. Against the old base that gives
+// 140. 2026-12-23 (F1): the remote that was merged in is the base of the next attempt.
 // ---------------------------------------------------------------------------
 (function(){
   const b = ch();
   const l = ch({xp:60, gold:12, mp:3, updatedAt:2000});
   const r = ch({xp:40, gold:8,  mp:2, updatedAt:1500});
   const m1 = Q.merge(sub(b), sub(l), sub(r), 1500, 2000, DEV_A, DEV_B);
-  // retry: local is now the merged state, base is still the pre-round base,
+  // retry: local is now the merged state, the base is the remote it contains,
   // remote is the same unchanged remote snapshot.
-  const m2 = Q.merge(sub(b), sub(m1.char), sub(r), 1500, 2000, DEV_A, DEV_B);
+  const m2 = Q.merge(sub(r), sub(m1.char), sub(r), 1500, 2000, DEV_A, DEV_B);
   assertEq('K3-B1 retry does not double-count xp', m2.char.xp, 100);
   assertEq('K3-B2 retry does not double-count gold', m2.char.gold, 20);
   assertEq('K3-B3 retry does not double-count mp', m2.char.mp, 5);
   // and a third pass is still stable (idempotent, not merely once-safe)
-  const m3 = Q.merge(sub(b), sub(m2.char), sub(r), 1500, 2000, DEV_A, DEV_B);
+  const m3 = Q.merge(sub(r), sub(m2.char), sub(r), 1500, 2000, DEV_A, DEV_B);
   assertEq('K3-B4 third pass is stable', m3.char.xp, 100);
 })();
 
@@ -127,6 +127,14 @@ const DEV_A = 'devA', DEV_B = 'devB';
   const m = Q.merge(sub(b), sub(l), sub(r), 2000, 2000, DEV_A, DEV_B);
   assertEq('K3-D1 earn + spend resolves to base+earn-spend', m.char.gold, 15);
   assertEq('K3-D2 the earning side keeps its xp', m.char.xp, 10);
+})();
+
+// F22 (2026-12-23): the changes of both sides cancel out. That used to read as "nothing
+// changed", and one whole side won.
+(function(){
+  const b = ch({gold:100}), l = ch({gold:130, updatedAt:2000}), r = ch({gold:70, updatedAt:3000});
+  assertEq('K3-D3 +30 and -30 give the old amount', Q.merge(sub(b), sub(l), sub(r), 3000, 2000, DEV_A, DEV_B).char.gold, 100);
+  assertEq('K3-D4 in both orders', Q.merge(sub(b), sub(r), sub(l), 2000, 3000, DEV_B, DEV_A).char.gold, 100);
 })();
 
 // ---------------------------------------------------------------------------

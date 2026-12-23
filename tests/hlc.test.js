@@ -187,7 +187,8 @@ function state(tasks, overrides){
     deletions: [{ at:500 }],
     tags: [{ updatedAt:600 }],
     rewards: [{ updatedAt:700 }],
-    prefs: { an: { views:[{ updatedAt:800 }], metrics:[{ updatedAt:900 }] } }
+    an: { views:[{ updatedAt:800 }], metrics:[{ updatedAt:850 }] },   // the shape syncSubset() uploads
+    pause: { at:900 }
   };
   const mx = _maxOrderingTs(stateObj);
   assert('H6b _maxOrderingTs returns max across all fields (900)', mx === 900);
@@ -199,9 +200,14 @@ function state(tasks, overrides){
   const stateObj2 = {
     tasks: [{ id:'t1', updatedAt:50, checklist:[{ touchedAt:9999 }] }],
     char: {}, devices: [], deletions: [], tags: [], rewards: [],
-    prefs: { an: { views:[], metrics:[] } }
+    an: { views:[], metrics:[] }
   };
   assert('H6d _maxOrderingTs includes checklist touchedAt (9999)', _maxOrderingTs(stateObj2) === 9999);
+
+  // H6e (F9, 2026-12-23) -- one row from the future must not hide the clocks of the others
+  const t = Date.now();
+  assert('H6e a row beyond the tolerance is skipped, the rest still counts',
+    _maxOrderingTs({ tasks: [{ updatedAt: t + 864e5 }, { updatedAt: t + 60000 }], deletions: [{ at: t }] }) === t + 60000);
 })();
 
 // =====================================================================

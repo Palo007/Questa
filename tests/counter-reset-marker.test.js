@@ -196,8 +196,9 @@ function mergeOne(b, l, r){
 // with no 409 at all, because an upload that simply fails leaves local advanced
 // and the base stale for the next ordinary round.
 //
-// This models the retry exactly: merge once, then feed the RESULT back as `local`
-// against the same base and the same remote, and assert the number stops moving.
+// 2026-12-23 (F1): the remote that was merged in is the base of the next attempt
+// (_syncMergeIn), it no longer stays the old one. This models the retry exactly: merge
+// once, then feed the RESULT back as `local` with that remote as base.
 // ===========================================================================
 console.log('--- R: a conflict retry must not re-add the peer\'s taps ---');
 
@@ -209,14 +210,14 @@ console.log('--- R: a conflict retry must not re-add the peer\'s taps ---');
   const round1 = mergeOne(base, local, remote);
   assertEq('R1 first round merges 5 + 3', round1.cUp, 8);
 
-  // Retry 1: local is now the applied merge; base and remote are unchanged.
-  const retry1 = mergeOne(base, round1, remote);
+  // Retry 1: local is now the applied merge, the base is the remote it contains.
+  const retry1 = mergeOne(remote, round1, remote);
   assertEq('R2 retry does NOT re-add remote\'s 3 (was 11)', retry1.cUp, 8);
 
   // Retry 2 and 3: still stable, up to the retry limit.
-  const retry2 = mergeOne(base, retry1, remote);
+  const retry2 = mergeOne(remote, retry1, remote);
   assertEq('R3 second retry is still 8 (was 14)', retry2.cUp, 8);
-  const retry3 = mergeOne(base, retry2, remote);
+  const retry3 = mergeOne(remote, retry2, remote);
   assertEq('R4 third retry is still 8 (was 17)', retry3.cUp, 8);
 }
 
@@ -231,7 +232,7 @@ console.log('--- R: a conflict retry must not re-add the peer\'s taps ---');
   assertEq('R5 first round merges 5 + 3', round1.cUp, 8);
 
   const remote2 = habit({ cUp:6, cResetOn:20260918, updatedAt:T0+5000 }); // peer tapped 3 more
-  const retry = mergeOne(base, round1, remote2);
+  const retry = mergeOne(remote, round1, remote2);
   assertEq('R6 the peer\'s 3 NEW taps do land on the retry', retry.cUp, 11);
 }
 
@@ -243,7 +244,7 @@ console.log('--- R: a conflict retry must not re-add the peer\'s taps ---');
 
   const round1 = mergeOne(base, local, remote);
   const localAfterTap = Object.assign({}, round1, { cUp: round1.cUp + 2, updatedAt: T0+6000 });
-  const retry = mergeOne(base, localAfterTap, remote);
+  const retry = mergeOne(remote, localAfterTap, remote);
   assertEq('R7 a local tap made during the retry window still lands', retry.cUp, 10);
 }
 
@@ -254,12 +255,12 @@ console.log('--- R: a conflict retry must not re-add the peer\'s taps ---');
   const remote= habit({ cDown:2, cResetOn:20260918, updatedAt:T0+2000 });
   const round1 = mergeOne(base, local, remote);
   assertEq('R8 cDown merges 4 + 2', round1.cDown, 6);
-  assertEq('R9 cDown does not re-add on retry', mergeOne(base, round1, remote).cDown, 6);
+  assertEq('R9 cDown does not re-add on retry', mergeOne(remote, round1, remote).cDown, 6);
 }
 
 {
-  // The absorbed record must actually be written, or the guard silently degrades
-  // to the old behaviour without any test noticing.
+  // The absorbed record is no longer read here (F1), but devices with an older version
+  // still need it, so it must be written.
   const base = habit({ cUp:0, cResetOn:20260918 });
   const local = habit({ cUp:5, cResetOn:20260918, updatedAt:T0+1000 });
   const remote= habit({ cUp:3, cResetOn:20260918, updatedAt:T0+2000 });

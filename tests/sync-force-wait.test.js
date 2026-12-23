@@ -12,8 +12,8 @@ function slowUploads(d, g){
   d.sb.__up = 0; d.sb.__gate = g ? g.p : Promise.resolve();
   d.ev('__send=dbxUpload; dbxUpload=async(p,w,r)=>{const n=++__up; if(n===1) await __gate; return __send(p,w,r)}');
 }
-async function device(p, c, id, gold){
-  const d = open(p, c, { id, offset: { v: 0 } }); await wait(30);
+async function device(p, c, id, gold, later){
+  const d = open(p, c, { id, offset: { v: later || 0 } }); await wait(30);
   if(gold !== undefined){ d.S.tasks = [task('t', 'todo', 'one')]; d.S.char.gold = gold; d.ev('save()'); }
   return d;
 }
@@ -111,13 +111,21 @@ run([
   const c = cloud(), p = profile(); let A = await device(p, c, A_ID, 100); await A.ev('syncNow()'); await wait(5); await A.ev('syncNow()');
   p.idb.fail = n => n.includes('syncmeta'); const seen = [];
   for(let start = 1; start <= 5; start++){
-    A = await device(p, c, A_ID); A.ev('S.char.gold=' + (100 + start) + ';S.char.updatedAt=now();save()');
+    A = await device(p, c, A_ID, undefined, start * 120e3); A.ev('S.char.gold=' + (100 + start) + ';S.char.updatedAt=now();save()');
     for(let i = 0; i < 4; i++){ await A.ev('syncNow()'); await wait(2); }          // many rounds count once
     seen.push(state(c).char.gold);
   }
   check('two app starts wait for the database, then the device syncs again and goes on', seen.join() === '100,100,103,104,105', seen);
   p.idb.fail = null; A = await device(p, c, A_ID); await A.ev('syncNow()'); await wait(5);
   check('a good read starts the count again', A.ev('syncCfg().baseFails') === 0, A.ev('syncCfg().baseFails'));
+}],
+['F65: several tabs during one short fault', async () => {
+  const c = cloud(), p = profile(), A = await device(p, c, A_ID, 100), B = await device(profile(), c, B_ID);
+  const sync = async (...l) => { for(const d of l){ await d.ev('syncNow()'); await wait(5); } };
+  await sync(A, B, A, B); const tabs = [A, await device(p, c, A_ID), await device(p, c, A_ID)];
+  B.ev('S.char.gold+=20;S.char.updatedAt=now();save()'); await sync(B); A.ev('S.char.gold+=10;S.char.updatedAt=now();save()');
+  p.idb.fail = n => n.includes('syncmeta'); await sync(...tabs, ...tabs); p.idb.fail = null; await sync(A, B, A);
+  check('they do not use up the limit: all gold', A.S.char.gold === 130 && B.S.char.gold === 130, [A.S.char.gold, B.S.char.gold]);
 }],
 ['F65: phone logs are not claimed by a round that cannot merge', async () => {
   const c = cloud(), p = profile(), A = await device(p, c, A_ID, 100); await A.ev('syncNow()'); await wait(5); await A.ev('syncNow()');

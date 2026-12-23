@@ -1,6 +1,6 @@
 // Questa app logic — extracted from index.html on 2026-06-24 18:48
 // APP_VERSION is stamped on every edit; it is shown at the bottom of Settings. It must equal sw.js VERSION.
-const APP_VERSION = "v2026.12.23-2144";
+const APP_VERSION = "v2026.12.23-2200";
 // Global diagnostic error ring buffer (2026-07-12): mobile has no console, so
 // capture uncaught errors + promise rejections into a bounded buffer that the
 // full diagnostic export (questaFullDiagnostic) includes. Last 50 only.
@@ -270,6 +270,7 @@ function migrate(s){ const f=freshState();
   // up holding which pair -- see the "same-text items swap ids" note below).
   (out.tasks||[]).forEach(t=>{
     const seenByText = new Map();
+    if(t.checklist && !Array.isArray(t.checklist)) t.checklist = [];   // damaged data must not stop the start
     (t.checklist||[]).forEach(c=>{
       if(!c) return;
       const text = c.text || '';

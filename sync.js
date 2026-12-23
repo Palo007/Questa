@@ -62,6 +62,7 @@ function syncCfgDefaults(){
     lastRev: null,
     baseSeen: false,         // a merge base was stored or read on this device once (F65)
     baseFails: 0,            // app starts in a row that could not read it
+    baseFailAt: 0,           // when the last one was counted
     lastSyncAt: null,
     lastError: null,
     lastBackupError: null,   // auto-backup failures only; never clobbers lastError (2026-09-18 round 2)
@@ -813,7 +814,24 @@ function stableClone(o, seen){
   return out;
 }
 function stableStringify(o){ return JSON.stringify(stableClone(o)); }
-function deepEqual(a, b){ return stableStringify(a) === stableStringify(b); }
+// F116 (2026-12-23): compares directly instead of sorting and writing out both sides (17 times faster
+// at 6 MB). Same answer as comparing the JSON: an undefined field is no field, NaN is null.
+function deepEqual(a, b){
+  if(a === b) return true;
+  if(typeof a === "number" && !isFinite(a)) a = null;
+  if(typeof b === "number" && !isFinite(b)) b = null;
+  if(!a || !b || typeof a !== "object" || typeof b !== "object") return a === b;
+  if(Array.isArray(a) !== Array.isArray(b)) return false;
+  if(Array.isArray(a)) return a.length === b.length && a.every((x, i) => deepEqual(x === undefined ? null : x, b[i] === undefined ? null : b[i]));
+  let n = 0;
+  for(const k of Object.keys(a)){
+    if(a[k] === undefined) continue;
+    if(!Object.prototype.hasOwnProperty.call(b, k) || !deepEqual(a[k], b[k])) return false;
+    n++;
+  }
+  for(const k of Object.keys(b)) if(b[k] !== undefined) n--;
+  return n === 0;
+}
 
 // ---- 3.1 syncSubset() -------------------------------------------------------
 // NOTE: S.history (top-level) exists in freshState() but is never populated —
@@ -860,7 +878,7 @@ function syncApply(subset){
   // collapsing an open analytics event-detail and jumping the page up every
   // few seconds. Only touch state + repaint when the merge actually changed
   // something.
-  const _before = (typeof syncSubset === "function") ? stableStringify(syncSubset()) : null;
+  const _before = (typeof syncSubset === "function") ? syncSubset() : null;
   SYNC_APPLYING = true;
   try{
     // FIX 2026-07-11: deep-copy the incoming subset so S never shares object
@@ -904,8 +922,8 @@ function syncApply(subset){
       S.prefs.pausedDays = Array.isArray(subset.pause.pausedDays) ? subset.pause.pausedDays.slice() : (S.prefs.pausedDays || []);
       if(subset.pause.at) S.prefs.pausedAt = subset.pause.at;
     }
-    const _after = (typeof syncSubset === "function") ? stableStringify(syncSubset()) : null;
-    const _changed = (_before === null || _after === null) ? true : (_before !== _after);
+    const _after = (typeof syncSubset === "function") ? syncSubset() : null;
+    const _changed = (_before === null || _after === null) ? true : !deepEqual(_before, _after);
     if(_changed){
       const mine = S;
       if(typeof save === "function") save();
@@ -938,7 +956,8 @@ function _baseParse(text){
 // connection, then it throws and the round ends before the merge. Not for ever: a device on which a
 // base was never seen, or which could not read it in three app starts, goes on without one.
 const BASE_FAIL_LIMIT = 3;
-let _baseFailCounted = false;   // once per app start, a restart often repairs the database
+let _baseFailCounted = false;   // once per app start, and once a minute for all tabs together:
+                                // a restart often repairs the database
 async function syncBaseGet(){
   if(typeof idbOpen !== "function") return _baseUnsaved ? _baseParse(_baseUnsaved.text) : null;
   let text;
@@ -948,8 +967,10 @@ async function syncBaseGet(){
     try{ text = await _baseRead(); }
     catch(e2){
       if(_baseUnsaved) return _baseParse(_baseUnsaved.text);
-      const cfg = syncCfg(), fails = (Number(cfg.baseFails) || 0) + (_baseFailCounted ? 0 : 1);
-      if(!_baseFailCounted){ _baseFailCounted = true; syncCfgSave({ baseFails: fails }); }
+      const cfg = syncCfg(); let fails = Number(cfg.baseFails) || 0;
+      if(!_baseFailCounted && Math.abs(Date.now() - (Number(cfg.baseFailAt) || 0)) > 60000){
+        _baseFailCounted = true; syncCfgSave({ baseFails: ++fails, baseFailAt: Date.now() });
+      }
       if(!cfg.baseSeen || fails >= BASE_FAIL_LIMIT) return null;
       throw new Error("could not read this device's copy of the last sync — the next sync tries again. If this stays, close and reopen the app, twice if needed");
     }
@@ -2018,10 +2039,31 @@ function merge(base, local, remote, remoteSavedAt, localSavedAt, localDeviceId, 
     _skewDiagFlush(); // exactly one diagnostic entry per site per round, throw or not
   }
 }
+// F86, F90 (2026-12-23): one damaged row (null, no id) or a list that is none stopped the sync on every
+// device for good. Such rows are skipped; what is no list counts as missing, never as empty.
+function _rows(list, byId){
+  return Array.isArray(list) ? list.filter(x => x && typeof x === "object" && (!byId || x.id != null)) : undefined;
+}
+function _soundState(st){
+  st = Object.assign({}, st);
+  ["tasks", "rewards", "tags", "devices"].forEach(k => { st[k] = _rows(st[k], true); });
+  st.deletions = _rows(st.deletions);
+  if(!Array.isArray(st.monthlyBackups)) st.monthlyBackups = undefined;
+  st.an = Object.assign({}, st.an);
+  ["views", "metrics"].forEach(k => { st.an[k] = _rows(st.an[k], true); });
+  return st;
+}
 function _mergeInner(base, local, remote, remoteSavedAt, localSavedAt, localDeviceId, remoteDeviceId){
-  base = base || {};
-  local = local || {};
-  remote = remote || {};
+  base = _soundState(base);
+  local = _soundState(local);
+  remote = _soundState(remote);
+  // A task whose checklist is no list: another copy of the task counts; without one it loses only the list.
+  const whole = t => t.checklist == null || Array.isArray(t.checklist), sides = [base, local, remote];
+  if(sides.some(st => !(st.tasks || []).every(whole))){
+    const ids = new Set();
+    sides.forEach(st => (st.tasks || []).forEach(t => { if(whole(t)) ids.add(t.id); }));
+    sides.forEach(st => { st.tasks = (st.tasks || []).filter(t => whole(t) || !ids.has(t.id)).map(t => whole(t) ? t : Object.assign({}, t, { checklist: [] })); });
+  }
   const baseAn = base.an || {}, localAn = local.an || {}, remoteAn = remote.an || {};
 
   // K1 (2026-09-11): a plain max here was the single widest data-loss path in the
@@ -2328,11 +2370,10 @@ function _maxOrderingTs(st){
   const limit = Date.now() + MAX_FUTURE_SKEW_MS, an = st.an || {};
   let mx = 0, ahead = 0;
   const see = v => { v = Number(v) || 0; if(v > limit) ahead = Math.max(ahead, v); else if(v > mx) mx = v; };
-  [st.tasks, st.rewards, st.tags, st.devices, an.views, an.metrics].forEach(rows => (rows || []).forEach(x => {
-    if(!x) return;
-    see(x.updatedAt); (x.checklist || []).forEach(c => see(c && c.touchedAt));
+  [st.tasks, st.rewards, st.tags, st.devices, an.views, an.metrics].forEach(list => (_rows(list) || []).forEach(x => {
+    see(x.updatedAt); (_rows(x.checklist) || []).forEach(c => see(c.touchedAt));
   }));
-  (st.deletions || []).forEach(d => see(d && d.at));
+  (_rows(st.deletions) || []).forEach(d => see(d.at));
   see(st.char && st.char.updatedAt); see(st.pause && st.pause.at);
   if(ahead && !_skewReported){   // once per start, not in every round
     _skewReported = true;
@@ -2356,13 +2397,13 @@ async function _syncPicturesFirst(){
 // conflict counted the gains of the other device again in the next round.
 async function _syncMergeIn(remote, stored){
   let base = stored ? stored.base : null, baseIsRemote = false;
-  // One string before merge(), for the self-check, the comparison and the new base.
-  const remoteStr = remote ? stableStringify(remote.state) : null;
+  // Written out before merge(), for the comparison and the new base.
+  const remoteStr = remote ? JSON.stringify(remote.state) : null;
   // FIX 2026-07-12 (#5, Fraser-lite): if remote.rev matches the rev stored
   // with the base but the actual state differs, the base is poisoned/stale.
   // Discard it — degrades to 2-way keep-by-default (tombstones make safe).
   if(remote && stored && stored.lastRev && remote.rev === stored.lastRev){
-    baseIsRemote = remoteStr === stableStringify(base);
+    baseIsRemote = deepEqual(remote.state, base);
     if(!baseIsRemote) base = null;
   }
   await _syncPicturesFirst();
@@ -2397,7 +2438,7 @@ async function _syncMergeIn(remote, stored){
   // This exact string is the single source for BOTH the upload body and the
   // base snapshot, so base ≡ uploaded remote content by construction.
   const m = { json: JSON.stringify(merged), rev: remote ? remote.rev : null, baseOk: true,
-              same: stableStringify(merged) === remoteStr,
+              same: !!remote && deepEqual(merged, JSON.parse(remoteStr)),
               seq: (typeof S !== "undefined" && S && S.__seq) || null };
   // Also when a base of an older version has no save number yet.
   if(remote && !(baseIsRemote && stored.seq)) m.baseOk = await syncBasePut(remoteStr, remote.rev, m.seq);

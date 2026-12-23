@@ -130,7 +130,7 @@ def _detok_events(env):
             continue
         ev = {}
         for sk, v in o.items():
-            if sk in ("u", "d", "i"):
+            if sk in ("uid", "dev", "id"):   # the app never shortens these three
                 ev[sk] = v
                 continue
             # SHORT.get(sk, sk) used to fall back to the raw code as the field
@@ -148,7 +148,9 @@ def _detok_events(env):
             # _detokenizeEvents in app.js. (AGENTS.md §6: mirrors item 5.)
             f = SHORT.get(sk)
             if f is None:
-                if len(sk) <= 3 and sk.isascii() and sk.isalpha() and sk.islower():
+                # src, was and to are long names too; exports made before the app
+                # left them out hold them (_EXPORT_KNOWN_LONG in app.js).
+                if sk not in ("src", "was", "to") and len(sk) <= 3 and sk.isascii() and sk.isalpha() and sk.islower():
                     raise ValueError(
                         f"_detok_events: unknown schema-2 field code {sk!r} -- "
                         "this export was probably written by a newer Questa "

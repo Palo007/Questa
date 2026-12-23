@@ -104,6 +104,16 @@ function shell(savedAt, extra){
      'J4c an edit newer than the tombstone still wins (resurrects), matching sync.js');
 }
 
+// ── J5: short LONG names written by the app itself (src, was, to) are read ──
+{
+  const env = zz => ({ _backup:{schema:2}, FM:{}, S:shell(1000), K:['habitTap'], SRC:[], TID:[], TT:[],
+    E:[Object.assign({uid:'e1', dev:'d1', id:1, t:5, k:0, src:'android-widget', was:9, to:4}, zz)] });
+  let res = null; try{ res = join(write('j5a.json', env({}))); }catch(e){}
+  ok(!!res && res.events.some(e=>e.uid==='e1' && e.src==='android-widget' && e.to===4), 'J5a an export with uid, dev, src, was and to is read');
+  let refused = false; try{ join(write('j5b.json', env({zz:1}))); }catch(e){ refused = true; }
+  ok(refused, 'J5b an unknown short code is still refused');
+}
+
 try{ fs.rmSync(dir, {recursive:true, force:true}); }catch(e){}
 console.log('\njoin-exports-merge: ' + pass + ' passed, ' + fail + ' failed');
 if(fail) process.exit(1);

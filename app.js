@@ -1320,6 +1320,16 @@ function clearAllEvents(){
     tx.oncomplete=()=>resolve(true); tx.onerror=()=>resolve(false); tx.onabort=()=>resolve(false);
   })).catch(()=>false);
 }
+// For the reset: the automatic snapshots and the task pictures of this device. Local only, Dropbox keeps its files.
+async function clearSnapshotsAndPictures(){
+  try{
+    const db=await idbOpen();
+    await new Promise(resolve=>{ const tx=db.transaction("backups","readwrite"); tx.objectStore("backups").clear();
+      tx.oncomplete=tx.onerror=tx.onabort=()=>resolve(); });
+  }catch(e){}
+  try{ await attTx('readwrite', st=>{ st.clear(); }); }catch(e){}
+  Object.keys(ATT_URLS).forEach(k=>{ try{ URL.revokeObjectURL(ATT_URLS[k]); }catch(e){} delete ATT_URLS[k]; });
+}
 function clearSyntheticEvents(){
   return idbOpen().then(db=>new Promise((resolve)=>{
     let removed=0, tx;
@@ -2772,7 +2782,7 @@ let REP=null;                 // active rep-sheet draft: {id, sign, value}
 let _suppressHabitClick=null; // id whose trailing click we must ignore after a long-press
 const REP_LONGPRESS_MS=350;
 function addReps(id, n){
-  const t=S.tasks.find(x=>x.id===id); if(!t) return;
+  const t=S.tasks.find(x=>x.id===id); if(!t){ toast('That task no longer exists'); return; }
   // Reflect bulk reps on the habit's +/− counter (no scoring): positive reps
   // add to cUp, negative reps add to cDown. This is the on-card feedback the
   // reps panel needs; value/XP/gold/HP are intentionally untouched.
@@ -2822,7 +2832,7 @@ function commitReps(){
 }
 function drawRepSheet(){
   const sheet=document.getElementById('sheet'); if(!sheet||!REP) return;
-  const t=S.tasks.find(x=>x.id===REP.id); if(!t){ REP=null; return; }
+  const t=S.tasks.find(x=>x.id===REP.id); if(!t){ closeRepSheet(); toast('That task no longer exists'); return; }   // deleted by a sync: do not leave a dead sheet
   const pos=REP.sign>0;
   
   // Generate quick select buttons from +/- 2 up to +/- 10
@@ -3102,7 +3112,7 @@ function commitYesterCheck(){
   if(credited>0 && typeof save==='function') save();
   runCron();            // finalize the day; corrected dailies are now done, so cron skips them
   render();
-  if(credited>0) toast('Credited '+credited+' daily'+(credited===1?'':'s')+' from yesterday');
+  if(credited>0) toast('Credited '+credited+(credited===1?' daily':' dailies')+' from yesterday');
 }
 // ---- boot gate, layer 1: keep task cards inert until the first sync round settles ----
 // D3 / todo 11, direction C. The first paint stays synchronous and UNGATED and
@@ -3655,7 +3665,7 @@ function colTitle(title, addType, customTabKey){
   if(tabKey) sortActive = sortActiveFunc(tabKey);
   if(tabKey && FILTER[tabKey]){
     const defaultVal = tabKey==='todos'?'active':'all';
-    filterActive = FILTER[tabKey]!==defaultVal || (S.tags && S.tags.length > 0 && S.prefs.tagFilter && S.prefs.tagFilter[tabKey] && S.prefs.tagFilter[tabKey].length > 0);
+    filterActive = FILTER[tabKey]!==defaultVal || (S.tags && S.tags.length > 0 && S.prefs.tagFilter && S.prefs.tagFilter[tabKey] && tagFilterActive(tabKey));
   }
   let h = '<div class="colTitle"><h2>'+title+'</h2>';
   if(tabKey) {
@@ -3717,8 +3727,9 @@ function tagChips(t){ const ids=taskTags(t); if(!ids.length) return '';
 function toggleTagFilter(tab,id){ TAGFILTER[tab]=TAGFILTER[tab]||[]; const i=TAGFILTER[tab].indexOf(id);
   if(i<0) TAGFILTER[tab].push(id); else TAGFILTER[tab].splice(i,1); S.prefs.tagFilter=TAGFILTER; save(); render(); }
 function clearTagFilter(tab){ TAGFILTER[tab]=[]; S.prefs.tagFilter=TAGFILTER; save(); render(); }
-function tagFilterActive(tab){ return ((TAGFILTER[tab]||[]).length>0); }
-function applyTagFilter(list,tab){ const sel=(TAGFILTER[tab]||[]); if(!sel.length) return list;
+// A tag deleted on another device stays in the filter list but has no button any more: it must not hide anything.
+function tagFilterActive(tab){ return (TAGFILTER[tab]||[]).some(id=>id==='none'||tagById(id)); }
+function applyTagFilter(list,tab){ const sel=(TAGFILTER[tab]||[]).filter(id=>id==='none'||tagById(id)); if(!sel.length) return list;
   // 2026-09-18: resolve before counting. "None" means "shows no tag chips", and
   // tagChips() already drops an id with no matching S.tags entry. Keying on the raw
   // array length made a task whose only tags are DANGLING ids (device A deletes a
@@ -3728,7 +3739,7 @@ function applyTagFilter(list,tab){ const sel=(TAGFILTER[tab]||[]); if(!sel.lengt
   return list.filter(t=>{ const tt=taskTags(t).filter(id=>tagById(id)); return sel.some(id=>id==='none'?tt.length===0:tt.indexOf(id)>=0); }); }
 function tagFilterBar(tab){
   if(!FILTEROPEN) return ''; ensureTags(); if(!S.tags.length) return '';
-  const sel=(TAGFILTER[tab]||[]);
+  const sel=(TAGFILTER[tab]||[]).filter(id=>id==='none'||tagById(id));
   const noneActive = sel.indexOf('none') >= 0;
   const noneBtn = '<button class="tagBtn' + (noneActive ? ' on' : '') + '" style="--tc:var(--muted)" onclick="toggleTagFilter(\''+tab+'\',\'none\')">None</button>';
   return '<div class="filterBar tagFilterBar"><span class="sortLbl">Tags</span>'+
@@ -3866,7 +3877,7 @@ function viewRewards(){
     '<div class="check coin" onclick="buyReward(\''+jsq(r.id)+'\')" title="Buy">'+COIN_SVG+'</div>'+
     '<div class="body" onclick="openReward(\''+jsq(r.id)+'\')"><div class="ttl">'+esc(r.title)+'</div>'+
     '<div class="meta"><span class="pill">'+esc(String(r.cost))+' gold</span>'+(r.notes?'<span>📝</span>':'')+'</div></div></div>').join('')
-    : '<div class="empty">No rewards yet. Create one to spend your gold on.</div>';
+    : S.rewards.length ? '<div class="empty">No reward matches the search</div>' : '<div class="empty">No rewards yet. Create one to spend your gold on.</div>';
   return h;
 }
 
@@ -3971,7 +3982,9 @@ function anMatcher(arg){
     keyword: kw
   };
 }
+let _anEvCache=null;   // the list below, kept only while one refresh draws (it asks for it a dozen times)
 function anAllEvents(){
+  if(typeof _anEvCache!=='undefined' && _anEvCache) return _anEvCache;
   const ev=[];
   (S.tasks||[]).forEach(t=>{
     const rpt = t.repsPerTap || repsPerTap(t.title);
@@ -4173,8 +4186,8 @@ function anCompareSeries(from,to){
 function fmtDate(ms){ const d=new Date(ms); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function typeIcon(ty){ return ty==='habit'?'\uD83D\uDD01':ty==='daily'?'\uD83D\uDCC5':ty==='todo'?'\u2705':ty==='reward'?'\uD83C\uDF81':'\u2022'; }
 // Created / updated lifecycle panel for Analytics. Counts respect the date
-// window (from,to); the recent lists are all-time. "Updated" = an edit saved
-// through the item editor (see saveTask/saveReward), not scoring/completion.
+// window (from,to); the recent lists are all-time. "Updated" = updatedAt, which
+// moves with an edit and with scoring/completion too (the merge needs that).
 function anLifecycleHTML(from,to){
   const inWin=ms=>!!ms&&ms>=from&&ms<=to;
   const types=[['habit','Habits'],['daily','Dailies'],['todo','To-Dos']];
@@ -4199,7 +4212,7 @@ function anLifecycleHTML(from,to){
   h+= recentC.length? recentC.map(x=>'<div class="anStreak"><span class="t">'+typeIcon(x.type)+' '+esc(x.title)+'</span><span class="s">'+fmtDate(x.c)+'</span></div>').join('') : '<div class="anNote">No dated items yet.</div>';
   h+='<div class="anSection">Recently updated</div>';
   h+= recentU.length? recentU.map(x=>'<div class="anStreak"><span class="t">'+typeIcon(x.type)+' '+esc(x.title)+'</span><span class="s">'+fmtDate(x.u)+'</span></div>').join('') : '<div class="anNote">No edits recorded yet (updates are tracked from now on).</div>';
-  h+='<div class="anNote">\u201cUpdated\u201d = you opened an item and saved an edit. The new/upd counts respect the date range above; the recent lists are all-time.</div>';
+  h+='<div class="anNote">\u201cUpdated\u201d = you last used or edited the item then (a tap or a tick counts too). The new/upd counts respect the date range above; the recent lists are all-time.</div>';
   return h;
 }
 // tips: optional array of strings aligned to series (after cumulative transform) for hover
@@ -4216,11 +4229,13 @@ function svgSpark(series,cumulative,color,h,tips){
   pts.forEach((v,i)=>{ const x=X(i).toFixed(1),y=Y(v).toFixed(1);
     dLine+=(i?'L':'M')+x+' '+y+' '; dArea+='L'+x+' '+y+' '; });
   dArea+='L'+w+' '+h+' Z';
-  // invisible hover hit-areas only (keep the line clean — no visible points)
-  let dots='';
+  // invisible hit-areas only (keep the line clean — no visible points): one full-height
+  // column per point, as in svgBars, so the tip shows the point under the finger
+  let dots=''; const slot=n===1? w*2 : w/(n-1);
   if(tips && tips.length){
     pts.forEach((v,i)=>{ const x=X(i).toFixed(1), y=Y(v).toFixed(1);
-      dots+='<circle class="spkHit" cx="'+x+'" cy="'+y+'" r="14" fill="transparent" data-tip="'+esc(tips[i]||'')+'"/>'; });
+      const x0=Math.max(0,X(i)-slot/2), x1=Math.min(w,X(i)+slot/2);
+      dots+='<rect class="spkHit" cx="'+x+'" cy="'+y+'" x="'+x0.toFixed(2)+'" y="0" width="'+(x1-x0).toFixed(2)+'" height="'+h+'" fill="transparent" data-tip="'+esc(tips[i]||'')+'"/>'; });
   }
   return '<svg viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none">'+
     '<path d="'+dArea+'" fill="'+color+'" opacity="0.18"/>'+
@@ -4245,18 +4260,26 @@ function svgCompare(cmp){
   const n=cmp.days.length;
   const X=i=> n===1? w/2 : (i/(n-1))*w;
   const Y=v=> h-4-(v/max)*(h-12);
-  let paths='', hits='';
+  let paths='', hits=''; const slot=n===1? w*2 : w/(n-1), cols=cmp.days.map(()=>[]);
   cmp.metrics.forEach((m,mi)=>{
     let run=0,d='';
     cmp.days.forEach((day,i)=>{ run+=(cmp.per[m.id][day]||0); const x=X(i).toFixed(1), y=Y(run).toFixed(1);
       d+=(i?'L':'M')+x+' '+y+' ';
-      hits+='<circle class="spkHit" cx="'+x+'" cy="'+y+'" r="14" fill="transparent" data-tip="'+esc('📈 '+m.name+'\n📅 '+fmtDate(day)+'\n∑ '+run.toLocaleString()+' total')+'"/>'; });
+      cols[i].push({x:x, y:y, tip:esc('📈 '+m.name+'\n📅 '+fmtDate(day)+'\n∑ '+run.toLocaleString()+' total')}); });
     paths+='<path d="'+d+'" fill="none" stroke="'+METRIC_COLORS[mi%METRIC_COLORS.length]+'" stroke-width="2" stroke-linejoin="round"/>';
+  });
+  // each day is one column, shared between the metrics halfway from line to line: the nearest line answers
+  cols.forEach((c,i)=>{
+    const x0=Math.max(0,X(i)-slot/2), x1=Math.min(w,X(i)+slot/2);
+    c.sort((a,b)=>a.y-b.y).forEach((p,k)=>{
+      const y0=k? (+c[k-1].y+ +p.y)/2 : 0, y1=k<c.length-1? (+p.y+ +c[k+1].y)/2 : h;
+      hits+='<rect class="spkHit" cx="'+p.x+'" cy="'+p.y+'" x="'+x0.toFixed(2)+'" y="'+y0.toFixed(2)+'" width="'+(x1-x0).toFixed(2)+'" height="'+(y1-y0).toFixed(2)+'" fill="transparent" data-tip="'+p.tip+'"/>'; });
   });
   return '<svg viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none">'+paths+hits+'</svg>';
 }
-// simple vertical bar chart from [{label,v}]
-function svgBars(data,color){
+// simple vertical bar chart from [{label,v}]; a row may carry its own (tag) color.
+// unit: what v counts ("reps"), for the tip; left out: the bare number
+function svgBars(data,color,unit){
   const w=300,h=90;
   if(!data.length) return '<svg viewBox="0 0 '+w+' '+h+'"><text x="'+(w/2)+'" y="'+(h/2)+'" fill="var(--muted)" font-size="11" text-anchor="middle">No data</text></svg>';
   const max=Math.max(1,...data.map(d=>d.v));
@@ -4266,7 +4289,7 @@ function svgBars(data,color){
   data.forEach((d,i)=>{
     let bh=(d.v/max)*plot; if(d.v>0) bh=Math.max(minBar,bh);   // keep tiny non-zero bars visible
     const x=i*slot+gap/2; const y=base-bh;
-    const tip=esc('📊 '+d.label+'\n🔁 '+d.v.toLocaleString()+' reps');
+    const tip=esc('📊 '+d.label+'\n'+(unit==='reps'?'🔁 ':'')+d.v.toLocaleString()+(unit?' '+unit:''));
     // round only the top corners; bar sits on a common baseline
     const r=Math.min(rad,bh);
     const path='M'+x.toFixed(1)+' '+base.toFixed(1)
@@ -4275,7 +4298,7 @@ function svgBars(data,color){
       +' H'+(x+bw-r).toFixed(1)
       +' Q'+(x+bw).toFixed(1)+' '+y.toFixed(1)+' '+(x+bw).toFixed(1)+' '+(y+r).toFixed(1)
       +' V'+base.toFixed(1)+' Z';
-    bars+='<path class="bar" data-i="'+i+'" d="'+path+'" fill="'+color+'"/>';
+    bars+='<path class="bar" data-i="'+i+'" d="'+path+'" fill="'+(d.color?cssColor(d.color):color)+'"/>';
     // full-height invisible hit-area so the whole column is selectable
     hits+='<rect class="barHit" data-i="'+i+'" x="'+(i*slot).toFixed(1)+'" y="0" width="'+slot.toFixed(1)+'" height="'+h+'" fill="transparent" data-tip="'+tip+'"/>'; });
   // baseline rule
@@ -4389,7 +4412,7 @@ function initAnalytics(){
     };
   });
   bindMetricChips();
-  layout(); save(); refreshAnalytics();
+  layout(); refreshAnalytics();
   const ro = new ResizeObserver(() => {
     if (TAB === 'analytics') layout();
   });
@@ -4506,7 +4529,7 @@ function renderHabitPicker(filter){
     return '<button type="button" class="mPickItem" data-hid="'+esc(String(t.id))+'">'+
       '<span class="mPickName">'+esc(t.title)+'</span>'+
       '<span class="mPickAdd">+ add</span></button>';
-  }).join('');
+  }).join('')+(habits.length>50?'<div class="mEmpty">'+(habits.length-50)+' more, type to search</div>':'');
   list.querySelectorAll('.mPickItem').forEach(el=>{
     el.onclick=()=>{ MEDIT.habits.push({id:el.dataset.hid, reps:''});
       renderHabitPicker(document.getElementById('mFilter').value);
@@ -4523,7 +4546,7 @@ function renderSelectedHabits(){
     const titleNum=t? (t.repsPerTap||repsPerTap(t.title)) : '';
     return '<div class="mSelRow">'+
       '<button type="button" class="mSelRemove" data-hid="'+esc(String(h.id))+'" title="Remove">×</button>'+
-      '<span class="mSelName">'+esc(t?t.title:h.id)+'</span>'+
+      '<span class="mSelName">'+esc(t?t.title:'(deleted habit)')+'</span>'+
       '<span class="mSelReps"><input type="number" min="0" class="mReps" data-hid="'+esc(String(h.id))+'" value="'+esc(String(h.reps===''?'':h.reps))+'" placeholder="'+esc(String(titleNum))+'"><span class="mSelUnit">/tap</span></span>'+
       '</div>';
   }).join('');
@@ -4687,8 +4710,10 @@ function anSnapshotHistoryBucket(v, from, to){
   // every write landed on an uninitialised key (undefined + n = NaN) while the
   // seeded keys stayed 0. Result: a flat all-zero series for every day/week/month
   // Incomplete/Streaks/Tag-count view, and a NaN max that broke heatmap colours.
-  const midnightFrom = localDayKey(from);
   const midnightTo = localDayKey(to);
+  // at most AN_FILL_MAX_DAYS before `to`: an item without a date must not be walked from 1970 (as Android firstDay)
+  const firstDay = ms => Math.max(localDayKey(ms), localDayKey(midnightTo - AN_FILL_MAX_DAYS*DAY));
+  const midnightFrom = firstDay(from);
   const dayMap = {};
   const series = [];
   for (let d = midnightFrom; d <= midnightTo; d = nextLocalDay(d)) dayMap[d] = 0;
@@ -4706,7 +4731,8 @@ function anSnapshotHistoryBucket(v, from, to){
        });
     }
     let curStreak = 0;
-    let walkD = localDayKey(cMs);
+    // the walk before the window only feeds the running streak
+    let walkD = (src === 'streaks' || cMs >= midnightFrom) ? firstDay(cMs) : midnightFrom;
     for (let d = walkD; d <= midnightTo; d = nextLocalDay(d)) {
        if (t.type === 'daily') {
           const due = !t.repeat || t.repeat[new Date(d).getDay()];
@@ -4762,13 +4788,14 @@ function anRowLegend(rows){
   return '<div class="anLegendTags">'+rows.filter(r=>r.color).map(r=>'<span class="anLegTag"><i style="background:'+cssColor(r.color)+'"></i>'+esc(r.label)+'</span>').join('')+'</div>';
 }
 function heatLegend(){ return '<div class="anLegend">Less <i style="background:var(--panel2)"></i><i style="background:#6f4ddb"></i><i style="background:#8a5cff"></i><i style="background:#a98bff"></i><i style="background:#bda8ff"></i> More</div>'; }
-function barsCard(rows){ return '<div class="anCard full">'+svgBars(rows.map(r=>({label:r.label,v:r.v})),'var(--accent)')+'</div>'+anRowLegend(rows); }
+function barsCard(rows,unit){ return '<div class="anCard full">'+svgBars(rows.map(r=>({label:r.label,v:r.v,color:r.color})),'var(--accent)',unit)+'</div>'+anRowLegend(rows); }
 // Render one view to HTML. Chart types degrade gracefully to what the data supports.
 function renderView(v,from,to){
   if(!v) return '';
   if(v.source==='overview') return anOverviewBody(from,to);
   if(v.source==='tagsummary') return anTagSummaryBody(from,to);
   let chart=v.chart;
+  const unit=(v.source==='reps'||v.source==='metric')?'reps':'';
   let bucket;
   if(V_SNAPSHOT.indexOf(v.source)>=0){
     bucket = anSnapshotHistoryBucket(v, from, to);
@@ -4781,15 +4808,18 @@ function renderView(v,from,to){
   }
   if(bucket.kind==='cat'){
     if(chart==='line'||chart==='heatmap') chart='bar';
-    return chart==='list'? anListHTML(bucket.rows) : barsCard(bucket.rows);
+    return chart==='list'? anListHTML(bucket.rows) : barsCard(bucket.rows,unit);
   }
   // day series
   const series=bucket.series;
   if(chart==='heatmap'){ const max=Math.max(1,...Object.values(bucket.dayMap||{0:0})); return anHeatmapHTML(from,to,bucket.dayMap,max)+heatLegend(); }
   if(chart==='list'){ return anListHTML(series.map(sn=>({label:fmtDate(sn.d),v:sn.v})).reverse()); }
-  if(chart==='bar'){ return '<div class="anCard full">'+svgBars(series.map(sn=>({label:fmtDate(sn.d),v:sn.v})),'var(--accent)')+'</div>'; }
-  const tips=series.map(sn=>'📅 '+fmtDate(sn.d)+'\n'+sn.v.toLocaleString());
-  return '<div class="anCard full">'+svgSpark(series,false,'var(--accent)',80,tips)+'</div>';
+  // drawn over time: a day with nothing in it is a 0, from the start of the window on (Android DIV-KT-006)
+  const d0=localDayKey(from);
+  const full=series.length? anFillDays(series[0].d>d0? [{d:d0,v:0}].concat(series) : series,from,to) : series;
+  if(chart==='bar'){ return '<div class="anCard full">'+svgBars(full.map(sn=>({label:fmtDate(sn.d),v:sn.v})),'var(--accent)',unit)+'</div>'; }
+  const tips=full.map(sn=>'📅 '+fmtDate(sn.d)+'\n'+sn.v.toLocaleString());
+  return '<div class="anCard full">'+svgSpark(full,false,'var(--accent)',80,tips)+'</div>';
 }
 // ---- auto sections -----------------------------------------------------
 function anOverviewBody(from,to){
@@ -4925,33 +4955,48 @@ function exportViews(){
 function importViews(ev){
   const f=ev.target.files[0]; ev.target.value=''; if(!f)return;
   const rd=new FileReader();
-  rd.onload=()=>{ try{ const d=JSON.parse(rd.result); const arr=Array.isArray(d)?d:(d.views||[]);
-      if(!Array.isArray(arr)||!arr.length) throw 0;
+  const bad=()=>alertDialog('Error', 'That file does not look like Questa views.');
+  rd.onerror=bad;
+  rd.onload=()=>{ let arr;
+      try{ const d=JSON.parse(rd.result); arr=Array.isArray(d)?d:(d.views||[]);
+        if(!Array.isArray(arr)||!arr.length) throw 0; } catch(e){ bad(); return; }
       const a=anPrefs(); a.views=a.views||[]; let n=0, capped=0;
       // 2026-09-18: honour the same 20-view cap cloneView/newView/saveView enforce.
       // Import was the one path with no check, so a file with 50 views produced a
       // "Custom views (50/20)" header and silently broke the invariant.
-      arr.forEach(v=>{ if(!v||!v.source) return; if(a.views.length>=20){ capped++; return; } a.views.push({id:uid(), name:v.name||'Imported view', source:v.source, group:v.group||'day', chart:v.chart||'line', tags:Array.isArray(v.tags)?v.tags:[], types:Array.isArray(v.types)?v.types:[], metricId:v.metricId||null, createdAt:Date.now(), updatedAt:now()}); n++; });
+      arr.forEach(v=>{ if(!v||!v.source) return; if(a.views.length>=20){ capped++; return; } a.views.push({id:uid(), name:String(v.name||'Imported view'), source:v.source, group:v.group||'day', chart:v.chart||'line', tags:Array.isArray(v.tags)?v.tags:[], types:Array.isArray(v.types)?v.types:[], metricId:v.metricId||null, createdAt:Date.now(), updatedAt:now()}); n++; });
       if(n){ a.activeView=a.views[a.views.length-1].id; }
       save(); refreshAnalytics(); toast('Imported '+n+' view'+(n===1?'':'s')+(capped?(' · '+capped+' skipped (max 20)'):''));
-    } catch(e){ alertDialog('Error', 'That file does not look like Questa views.'); } };
+    };
   rd.readAsText(f);
 }
 function refreshAnalytics(){
-  const p=anPrefs(); const w=anWindow(); const from=w[0], to=w[1];
-  const wf = anWindow(true); // unclamped window for feed
   const body=document.getElementById('anBody'); if(!body)return;
+  _anEvCache=anAllEvents();
+  try{
+  const w=anWindow(); const from=w[0], to=w[1];
+  const wf = anWindow(true); // unclamped window for feed
   const oldDetails = document.querySelector('.anDetails');
   const wasOpen = oldDetails ? oldDetails.hasAttribute('open') : false;
   let h='';
   h+=anViewsUI(from,to);
-  h+='<details class="anDetails"'+(wasOpen?' open':'')+'><summary>🔎 Full activity detail (reps, adherence, streaks, event log)</summary><div class="anDetailWrap">'+anDetailDashboard(from,to)+'</div></details>';
+  h+='<details class="anDetails" ontoggle="anDetailsToggle(this)"'+(wasOpen?' open':'')+'><summary>🔎 Full activity detail (reps, adherence, streaks, event log)</summary><div class="anDetailWrap">'+(wasOpen?anDetailDashboard(from,to):'')+'</div></details>';
   // The event feed moved to the Activity tab (CR-KT-012); link to it for this period.
   h+='<div class="anNote"><span class="evLink" onclick="evOpenActivityRange('+Math.round(wf[0])+','+Math.round(wf[1])+')">See activity for this period &rarr;</span></div>';
   body.innerHTML=h;
   bindHeatTooltips();
   bindTips('.spkPt'); bindTips('.spkHit'); bindTips('.barHit');
   if(VDRAFT){ if(MBUILD) drawMetricEditor(); else drawViewBuilder(); }
+  bindMetricChips();
+  if(MEDIT && !MBUILD) drawMetricEditor();
+  } finally{ _anEvCache=null; }
+}
+// The detail part is built when it is opened (or stays open): closed it was work for nothing on every slider step.
+function anDetailsToggle(el){
+  const wrap=el.querySelector('.anDetailWrap'); if(!el.open || !wrap || wrap.innerHTML) return;
+  _anEvCache=anAllEvents();
+  try{ const w=anWindow(); wrap.innerHTML=anDetailDashboard(w[0],w[1]); } finally{ _anEvCache=null; }
+  bindHeatTooltips('.anDetails '); bindTips('.anDetails .spkHit'); bindTips('.anDetails .barHit');
   bindMetricChips();
   if(MEDIT && !MBUILD) drawMetricEditor();
 }
@@ -5009,7 +5054,7 @@ function anDetailDashboard(from,to){
   const bdMode = days>120 ? 'month' : 'week';
   const bd=anBreakdown(M,from,to,bdMode);
   h+='<div class="anSection">'+esc(mname)+' &mdash; by '+bdMode+'</div>';
-  h+='<div class="anCard full">'+svgBars(bd,'var(--accent)')+'</div>';
+  h+='<div class="anCard full">'+svgBars(bd,'var(--accent)','reps')+'</div>';
   // --- per-year & per-month rollups (all-time) ---
   const yr=anRollup(M,'year');
   h+='<div class="anSection">'+esc(mname)+' &mdash; per-year totals</div>';
@@ -5020,6 +5065,8 @@ function anDetailDashboard(from,to){
   // --- all-metrics comparison ---
   const totals=anAllMetricTotals(from,to);
   const cmp=anCompareSeries(from,to);
+  // placed by date: every day of the window gets its place, also the ones without reps
+  if(cmp.days.length) cmp.days=anFillDays([{d:Math.min(localDayKey(from),cmp.days[0]),v:0}],from,to).map(x=>x.d);
   h+='<div class="anSection">All metrics &mdash; comparison</div>';
   h+='<div class="anCard full"><div class="k">Cumulative (all metrics, this window)</div>'+svgCompare(cmp)+'</div>';
   h+='<div class="anCards">';
@@ -5211,7 +5258,13 @@ function evSetSearch(query){
 }
 function evGoPage(n){
   _evPage=Math.max(0,n);
-  if(_evWin) renderEventDetail(_evWin[0],_evWin[1]);
+  const drawn=_evWin && renderEventDetail(_evWin[0],_evWin[1]);
+  // the buttons are under the list: a new page is read from its top (below the sticky header)
+  if(drawn) drawn.then(()=>{
+    const el=document.getElementById('evFeedContent'), hd=document.querySelector('header'); if(!el) return;
+    const top=el.getBoundingClientRect().top-(hd?hd.getBoundingClientRect().height:0);
+    if(top<0) window.scrollTo(0, window.scrollY+top);
+  });
 }
 
 function getEventCategory(e) {
@@ -5287,7 +5340,7 @@ function renderEventDetail(from,to){
   // includeDiag:true: getEvents drops DIAGNOSTIC_KINDS by default, which made
   // the hideSyncDiag pref a no-op here. Filter by the pref below and report the
   // count in a footer instead (Activity tab, CR-KT-012).
-  getEvents({from:from, to:to, includeDiag:true}).then(all=>{
+  return getEvents({from:from, to:to, includeDiag:true}).then(all=>{
     const cur=document.getElementById('anEventDetail'); if(!cur) return; // tab changed
     if(!all.length){
       cur.innerHTML='<div class="k">From IndexedDB event log</div>'+
@@ -5305,7 +5358,7 @@ function renderEventDetail(from,to){
     // label a row correctly even if the live S.devices name is missing/stale
     // (plan §3A/§3B).
     const devNameFromEvents = {};
-    all.forEach(ev => {
+    sorted.forEach(ev => {
       if(ev && ev.kind==='devicename' && ev.deviceId && ev.deviceName && ev.deviceName.trim() && !devNameFromEvents[ev.deviceId]){
         devNameFromEvents[ev.deviceId] = ev.deviceName.trim();
       }
@@ -5447,13 +5500,8 @@ function renderEventDetail(from,to){
         badgeClass = cat === 'todo' ? 'evBadge-todo' : 'evBadge-daily';
         const fromState = e.done ? 'unchecked' : 'checked';
         const toState   = e.done ? 'checked'   : 'unchecked';
-        let note = '';
-        if (cat === 'daily') {
-          const _t = S.tasks.find(x => x.id === e.taskId);
-          note = ' &middot; <span class="evNote" style="opacity:.7">daily ' + (_t && _t.done ? 'complete' : 'not complete') + '</span>';
-        }
         desc = 'Subtask <code>' + esc(e.subText || '') + '</code> on ' + titleHtml +
-               ' &middot; ' + _evDiffText(fromState, toState) + note;
+               ' &middot; ' + _evDiffText(fromState, toState);
       }
 
       else if (_NEWK[e.kind]) {
@@ -5608,16 +5656,9 @@ function renderEventDetail(from,to){
         const r = e.reps ? Math.abs(e.reps) : 0;
         if (r) rightSide = '<div class="evRewardRow"><span class="evGainXp">' + (e.dir < 0 ? '-' : '+') + r + ' reps</span></div>';
       } else if ((cat === 'daily' && e.kind === 'miss') || (e.kind === 'habitTap' && e.dir === -1)) {
-        let lossVal = null;
-        if (e.dmg !== undefined) {
-          lossVal = e.dmg;
-        } else {
-          const t = S.tasks.find(x => x.id === e.taskId);
-          if (t) {
-            lossVal = missDamage(t);
-          }
-        }
-        const hpLossStr = lossVal !== null ? '-' + (+lossVal).toFixed(1) + ' HP' : 'HP Loss';
+        // an old event without its damage: say so without a number, today's value of the task is not what was lost then
+        const lossVal = e.dmg;
+        const hpLossStr = lossVal != null ? '-' + (+lossVal).toFixed(1) + ' HP' : 'HP Loss';
         rightSide = '<div class="evRewardRow"><span class="evLossHp">' + hpLossStr + '</span></div>';
       }
 
@@ -6374,6 +6415,7 @@ function selectEl(el,touch){
   if(_selEl) _selEl.classList.remove('sel');
   clearSelVisuals();
   _selEl=el; el.classList.add('sel');
+  let mark=el;   // the tip stands at the point, not at the full-height column around it
   const svg=el.ownerSVGElement;
   if(svg){
     svg.classList.add('hasSel');
@@ -6386,14 +6428,14 @@ function selectEl(el,touch){
       ring.setAttribute('cx',cx); ring.setAttribute('cy',cy); ring.setAttribute('r','4');
       ring.setAttribute('fill','#fff'); ring.setAttribute('stroke','var(--accent)'); ring.setAttribute('stroke-width','2');
       ring.setAttribute('vector-effect','non-scaling-stroke');
-      svg.appendChild(ring);
+      svg.appendChild(ring); mark=ring;
     } else if(el.classList.contains('barHit')){
       // highlight the matching visible bar (same index)
       const bar=svg.querySelector('.bar[data-i="'+el.dataset.i+'"]');
       if(bar) bar.classList.add('sel');
     }
   }
-  const r=el.getBoundingClientRect();
+  const r=mark.getBoundingClientRect();
   // anchor tooltip above the datum (touch) / beside it (mouse)
   showTip(el.dataset.tip, r.left+r.width/2, touch? r.top : r.top+r.height/2, true);
 }
@@ -6438,9 +6480,9 @@ function bindTips(selector){
 // Heatmap cells: tap selects & pins a tooltip, but we must NOT capture touchmove
 // (no preventDefault) so the browser can natively pan the .anHeat container
 // horizontally. The slide-to-preview behavior from bindTips() would kill scrolling.
-function bindHeatTooltips(){
+function bindHeatTooltips(within){
   bindGlobalDismiss();
-  document.querySelectorAll('.anHeatCell[data-tip]').forEach(el=>{
+  document.querySelectorAll((within||'')+'.anHeatCell[data-tip]').forEach(el=>{
     const hover=e=>{ if(_selEl) return; clearTimeout(_tipTimer);
       const x=e.clientX, y=e.clientY, delay=tipDelayMs();
       if(delay<=0) showTip(el.dataset.tip,x,y,false);
@@ -6449,12 +6491,9 @@ function bindHeatTooltips(){
     el.addEventListener('mouseenter',hover);
     el.addEventListener('mousemove',hover);
     el.addEventListener('mouseleave',()=>{ if(!_selEl) hideTip(); });
-    el.addEventListener('click',e=>{ e.stopPropagation(); selectEl(el,false); });
-    // touch: a tap (no significant move) selects; a drag is left for native pan-x scroll
-    let sx=0, sy=0;
-    el.addEventListener('touchstart',e=>{ const t=e.touches&&e.touches[0]; if(!t)return; sx=t.clientX; sy=t.clientY; },{passive:true});
-    el.addEventListener('touchend',e=>{ const t=e.changedTouches&&e.changedTouches[0]; if(!t)return;
-      if(Math.abs(t.clientX-sx)<10 && Math.abs(t.clientY-sy)<10) selectEl(el,true); },{passive:true});
+    // a tap ends in a click as well, and a drag (native pan-x scroll) does not: one handler for
+    // finger and mouse. A second one on touchend pinned the tip and the click took it away again.
+    el.addEventListener('click',e=>{ e.stopPropagation(); selectEl(el, e.pointerType==='touch'); });
   });
 }
 function toggle(id, ev){
@@ -7141,14 +7180,18 @@ function saveTask(){
       if((orig.difficulty||'')!==(EDIT.difficulty||'')) _ch.push({field:'difficulty',from:orig.difficulty||'',to:EDIT.difficulty||''});
       const _oc=(orig&&orig.checklist)||[], _ec=(EDIT&&EDIT.checklist)||[];
       const _items=[];
-      for(let _i=0;_i<Math.max(_oc.length,_ec.length);_i++){
-        const _o=_oc[_i], _e=_ec[_i];
-        if(_o&&_e){
+      // by id, not by place: taking one out or moving one is not a change of all those after it
+      const _left=_oc.slice();
+      _ec.forEach((_e,_i)=>{
+        let _k=_e.id==null?-1:_left.findIndex(_x=>_x&&_x.id===_e.id);
+        if(_k<0&&_left[_i]&&(_e.id==null||_left[_i].id==null)) _k=_i;   // old subtasks without an id
+        const _o=_k<0?null:_left[_k]; if(_o) _left[_k]=null;
+        if(_o){
           if((_o.text||'')!==(_e.text||'')) _items.push({type:'changed',from:_o.text||'',to:_e.text||''});
           else if((!!_o.done)!==(!!_e.done)) _items.push({type:'toggled',to:_e.text||'',done:!!_e.done});
-        } else if(!_o&&_e){ _items.push({type:'added',to:_e.text||''}); }
-        else if(_o&&!_e){ _items.push({type:'removed',from:_o.text||''}); }
-      }
+        } else _items.push({type:'added',to:_e.text||''});
+      });
+      _left.forEach(_o=>{ if(_o) _items.push({type:'removed',from:_o.text||''}); });
       if(_items.length) _ch.push({field:'checklist',items:_items});
       if(JSON.stringify(orig.repeat||[])!==JSON.stringify(EDIT.repeat||[])) _ch.push({field:'schedule'});
       if(JSON.stringify(orig.reminders||[])!==JSON.stringify(EDIT.reminders||[])) _ch.push({field:'reminders'});
@@ -7863,6 +7906,7 @@ function resetEverything() {
     applyCardThick();
     closeSheet();
     render();
+    if(typeof clearSnapshotsAndPictures==='function') await clearSnapshotsAndPictures();   // last: until here a failure left them for a restore
   }).catch(e => {
     // 2026-09-18 (round 2): the async body had no .catch, so its rejection was
     // unobserved. The destructive steps run FIRST — the remote /events files are

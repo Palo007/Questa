@@ -1,6 +1,6 @@
 // snapshot-gfs.test.js -- tests for the Grandfather-Father-Son snapshot mechanism
-// in app.js. Exercises: snapshotBoundaryKeys, migrate GFS markers, writeSnapshot
-// tier, takeSnapshot promotion, rotateSnapshots GFS logic, chain integrity, and
+// in app.js. Exercises: snapshotBoundaryKeys, migrate GFS markers (kept for older
+// versions), full or delta in takeSnapshot, rotateSnapshots GFS logic, chain integrity, and
 // a regression test that FAILS against the OLD rotateSnapshots.
 //
 // Run: node tests/snapshot-gfs.test.js   (also run by `node tests/run.js`)
@@ -252,10 +252,7 @@ function makeDelta(ts) {
 // ─── Test suite ─────────────────────────────────────────────────────────────
 // DESIGN NOTES (why this file is shaped this way):
 //   * takeSnapshot() reads the WALL CLOCK (Date.now()) internally and it is not
-//     injectable. So promotion tests must be DATE-INDEPENDENT: instead of picking
-//     "yesterday" (which crosses an ISO-week/month boundary on some weekdays and
-//     silently changes the expected tier), we seed S.prefs.gfs so that EXACTLY ONE
-//     boundary key mismatches today's — forcing a single, known tier every run.
+//     injectable. So its tests must not depend on the date of the run.
 //   * ALL IndexedDB-touching tests run in ONE strictly-sequential promise chain.
 //     The in-memory shim shares a single backing store and open() wipes it, so any
 //     two overlapping tests would clobber each other. (A prior version leaked an
@@ -304,91 +301,35 @@ function run() {
   // Everything below touches the shared in-memory IDB → ONE sequential chain.
   var chain = Promise.resolve();
 
-  // ── T4: writeSnapshot tier field (W1.3) ───────────────────────────────
-  chain = chain.then(function() {
-    resetIDB();
-    return ctx.writeSnapshot('full', 'weekly').then(function(fullId) {
-      assert('writeSnapshot("full","weekly") returns id', fullId !== null && fullId !== undefined);
-      return ctx.listSnapshots();
-    }).then(function(snaps) {
-      var rec = snaps.find(function(s) { return s.tier === 'weekly'; });
-      assertEq('full record has tier "weekly"', rec && rec.tier, 'weekly');
-      return ctx.writeSnapshot('delta');
-    }).then(function(deltaId) {
-      return ctx.listSnapshots().then(function(snaps2) {
-        var deltaRec = snaps2.find(function(s) { return s.id === deltaId; });
-        assertEq('delta record has tier null (not undefined)', deltaRec && deltaRec.tier, null);
-      });
-    });
-  });
-
-  // ── T5: takeSnapshot promotion — one differing boundary → one known tier ──
-  // T5a: only the DAY marker mismatches → tier "daily"; a second same-day call → delta.
+  // ── T4: takeSnapshot — the first snapshot of a day is full, the others are deltas ──
+  // The store decides, not prefs.gfs: the markers say "done today" here and are ignored.
   chain = chain.then(function() {
     resetIDB();
     ctx.S = ctx.migrate(ctx.S);
-    var k = ctx.snapshotBoundaryKeys(now);
-    ctx.S.prefs.gfs = { daily: -1, weekly: k.week, monthly: k.month };
-    return ctx.takeSnapshot().then(function(id) {
-      assert('takeSnapshot writes a snapshot on daily boundary cross', id !== null);
-      return ctx.listSnapshots().then(function(snaps) {
-        var rec = snaps.find(function(s) { return s.id === id; });
-        assertEq('daily-only boundary → tier "daily"', rec && rec.tier, 'daily');
-        assertEq('GFS daily marker advanced to today', ctx.S.prefs.gfs.daily, k.day);
-        return ctx.takeSnapshot().then(function(id2) {
-          return ctx.listSnapshots().then(function(snaps2) {
-            var rec2 = snaps2.find(function(s) { return s.id === id2; });
-            assertEq('same-day second takeSnapshot → delta', rec2 && rec2.type, 'delta');
-            assertEq('same-day delta has tier null', rec2 && rec2.tier, null);
-          });
-        });
-      });
+    var k = ctx.snapshotBoundaryKeys(now), seen = JSON.stringify({ daily: k.day, weekly: k.week, monthly: k.month });
+    ctx.S.prefs.gfs = JSON.parse(seen);
+    function typeOf(id) { return ctx.listSnapshots().then(function(l) { return (l.find(function(s) { return s.id === id; }) || {}).type; }); }
+    return seedBackup(makeFull(now - DAY)).then(ctx.takeSnapshot).then(typeOf).then(function(t) {
+      assertEq('first snapshot of the day is full', t, 'full');
+      return ctx.takeSnapshot();
+    }).then(typeOf).then(function(t) {
+      assertEq('same-day second takeSnapshot → delta', t, 'delta');
+      assertEq('the old markers are left alone', JSON.stringify(ctx.S.prefs.gfs), seen);
     });
   });
 
-  // T5b: only the WEEK marker mismatches → tier "weekly".
+  // ── T6: a failed write does not use up the full snapshot of the day (W2.1 F2) ──
   chain = chain.then(function() {
     resetIDB();
-    ctx.S = ctx.migrate(ctx.S);
-    var k = ctx.snapshotBoundaryKeys(now);
-    ctx.S.prefs.gfs = { daily: k.day, weekly: -1, monthly: k.month };
-    return ctx.takeSnapshot().then(function(id) {
-      return ctx.listSnapshots().then(function(snaps) {
-        var rec = snaps.find(function(s) { return s.id === id; });
-        assertEq('week-only boundary → tier "weekly"', rec && rec.tier, 'weekly');
-      });
-    });
-  });
-
-  // T5c: the MONTH marker mismatches → tier "monthly" (checked first, highest tier).
-  chain = chain.then(function() {
-    resetIDB();
-    ctx.S = ctx.migrate(ctx.S);
-    var k = ctx.snapshotBoundaryKeys(now);
-    ctx.S.prefs.gfs = { daily: k.day, weekly: k.week, monthly: -1 };
-    return ctx.takeSnapshot().then(function(id) {
-      return ctx.listSnapshots().then(function(snaps) {
-        var rec = snaps.find(function(s) { return s.id === id; });
-        assertEq('month boundary → tier "monthly"', rec && rec.tier, 'monthly');
-      });
-    });
-  });
-
-  // ── T6: takeSnapshot failure doesn't advance markers (W2.1 F2) ──
-  chain = chain.then(function() {
-    resetIDB();
-    ctx.S = ctx.migrate(ctx.S);
-    var k = ctx.snapshotBoundaryKeys(now);
-    ctx.S.prefs.gfs = { daily: -1, weekly: k.week, monthly: k.month }; // daily boundary pending
     var orig = ctx.writeSnapshot;
     ctx.writeSnapshot = function() { return Promise.resolve(null); }; // simulate IDB failure
     return ctx.takeSnapshot().then(function(id) {
       assert('takeSnapshot returns null on writeSnapshot failure', id === null);
-      assertEq('GFS markers NOT advanced after failure', ctx.S.prefs.gfs.daily, -1);
       ctx.writeSnapshot = orig; // restore
-      return ctx.takeSnapshot().then(function(id2) {
-        assert('takeSnapshot succeeds after writeSnapshot restored', id2 !== null);
-        assertEq('GFS marker advanced only after a successful write', ctx.S.prefs.gfs.daily, k.day);
+      return ctx.takeSnapshot();
+    }).then(function(id2) {
+      return ctx.listSnapshots().then(function(l) {
+        assert('the next one is stored and is full', l.length === 1 && l[0].id === id2 && l[0].type === 'full');
       });
     });
   });

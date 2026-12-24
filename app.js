@@ -255,9 +255,7 @@ function migrate(s){ const f=freshState();
   if(!Array.isArray(out.prefs.pausedDays)) out.prefs.pausedDays = [];
   delete out.events;
   delete out._backup;   // describes an imported file, not this state
-  // GFS (grandfather-father-son) snapshot rotation counters — ensure prefs.gfs
-  // is a {daily, weekly, monthly} numeric object; coerce any legacy/non-numeric
-  // values to 0 so downstream rotation logic can rely on number semantics.
+  // Snapshot markers: no longer used here, kept for older versions that read this state.
   out.prefs.gfs = (out.prefs.gfs && typeof out.prefs.gfs==="object") ? out.prefs.gfs : {daily:0, weekly:0, monthly:0};
   out.prefs.gfs.daily   = Number(out.prefs.gfs.daily)   || 0;
   out.prefs.gfs.weekly  = Number(out.prefs.gfs.weekly)  || 0;
@@ -636,18 +634,16 @@ function reconcileDurableState(){
 }
 function _reconcileOnce(){
   return _idbReadState().then(function(raw){
-    if(typeof logEvent==="function") logEvent({kind:'lifecycle', detail:'reconcile:read', found: !!raw});
     var idbS = null;
     try{ if(raw) idbS = migrate(JSON.parse(raw)); }catch(e){}
     if(!idbS){ _mirrorRead = true; return; }
     var idbSeq = Number(idbS.__seq) || 0;
     var liveSeq = Number(S.__seq) || 0;
-    if(typeof logEvent==="function") logEvent({kind:'lifecycle', detail:'reconcile:compare', idbSeq:idbSeq, liveSeq:liveSeq});
     // Compared with the state S comes from, not with S: an early save has a higher number.
     var newer = _stateIsNewer(idbS, _mirrorKnown), saved = liveSeq !== _loadedSeq;
     if(newer && saved && _mirrorLate){
       // Read only now, and S was used meanwhile. Keep both: S stays, the other becomes a snapshot.
-      return writeSnapshot("delta", null, idbS).then(function(id){
+      return writeSnapshot("delta", idbS).then(function(id){
         if(!id) return;   // not kept, so it is not written over either
         _mirrorRead = true;
         _mirrorKnown = _stampOf(idbS);
@@ -663,7 +659,7 @@ function _reconcileOnce(){
       if(typeof _adoptStateStamps==='function') _adoptStateStamps();   // 2026-09-18 round 2 — see _adoptStateStamps
       if(saved || _loadBad){   // localStorage holds the other state: repair it
         S.__seq = Math.max(top, idbSeq);
-        if(saved) writeSnapshot("delta", null, early);
+        if(saved) writeSnapshot("delta", early);
         save();
       }
       if(typeof logEvent==="function") logEvent({kind:'lifecycle', detail:'reconcile:idb-won', idbSeq:idbSeq, liveSeq:liveSeq});
@@ -1783,6 +1779,8 @@ async function computeHashWith(str, algo){
 }
 
 // --- Backup snapshot read/list (Tier-1 core write/verify) --------------------
+// All snapshots, newest first, without their payload: on a phone that is many megabytes, and
+// this runs while the app goes to the background. readSnapshot(id) has the payload.
 async function listSnapshots(){
   try{
     const db = await idbOpen();
@@ -1793,13 +1791,15 @@ async function listSnapshots(){
       const req = store.openCursor();
       req.onsuccess = ()=>{ const c=req.result;
         if(!c){ resolve(out.sort((a,b)=>b.ts-a.ts)); return; }
-        out.push(c.value); c.continue(); };
+        const v = c.value;
+        out.push({ id:v.id, ts:v.ts, type:v.type, verified:v.verified, counts:v.counts, size:(v.payload||"").length });
+        c.continue(); };
       req.onerror = ()=>reject(req.error);
     });
   }catch(e){ console.error("listSnapshots failed:",e); return []; }
 }
 // F6 (2026-08-18): decide whether the startup snapshot is worth writing.
-// Fires when ANY of: state changed this session; OR no snapshot exists at all;
+// Fires when ANY of: state changed since the last snapshot; OR no snapshot exists at all;
 // OR the newest snapshot is older than 12 h. Matches docs/BACKUP-USER-GUIDE.md:30-34.
 // The "no snapshots" clause is NOT about fresh installs — it is the once-per-session
 // backstop for browsers where visibilitychange/pagehide never fire before the page is
@@ -1914,7 +1914,10 @@ async function readSnapshot(id){
     });
   }catch(e){ console.error("readSnapshot failed:",e); return null; }
 }
-async function writeSnapshot(type, tier, state){   // state: another one than S
+// The newest full snapshot. One dated in the future (the clock was ahead) does not count, or
+// the deltas after it would hold no events; an unverified one cannot be restored.
+function _lastFull(snaps){ const t = Date.now(); return snaps.find(s => s.type === "full" && s.verified && s.ts <= t); }
+async function writeSnapshot(type, state){   // state: another one than S
   const S0 = state || S;
   try{
     const db = await idbOpen();
@@ -1923,8 +1926,7 @@ async function writeSnapshot(type, tier, state){   // state: another one than S
       events = await getEvents({includeDiag:true, strict:true});
     } else {
       try{
-        const snapshots = await listSnapshots();
-        const lastBaseline = snapshots.find(s => s.type === "full");
+        const lastBaseline = _lastFull(await listSnapshots());
         const since = lastBaseline ? lastBaseline.ts : 0;
         events = await getEvents({from: since, includeDiag:true, strict:true});
       }catch(e){
@@ -1968,8 +1970,7 @@ async function writeSnapshot(type, tier, state){   // state: another one than S
         views: ((S0.prefs&&S0.prefs.an&&S0.prefs.an.views)||[]).length,
         events: events.length
       },
-      verified: false,
-      tier: tier || null
+      verified: false
     };
     const tx = db.transaction("backups","readwrite");
     const store = tx.objectStore("backups");
@@ -1981,12 +1982,7 @@ async function writeSnapshot(type, tier, state){   // state: another one than S
     // 2026-09-18 (round 2): distinguish COMMIT from abort. This used to resolve the
     // same way on oncomplete, onerror and onabort, so an add that succeeded at
     // request level but failed at commit (quota) still reached `return id` below.
-    // takeSnapshot's guard -- "advance markers ONLY if the write actually succeeded
-    // (writeSnapshot returns the new id, or null on failure)... a transient IDB
-    // error must NOT permanently skip a tier" -- was therefore defeated: the tier
-    // marker advanced with no baseline written, that GFS slot was consumed until
-    // the next boundary, and rotateSnapshots then pruned older baselines against a
-    // keep-set assuming the new one existed.
+    // The caller then rotated older baselines away for one that was never stored.
     const _committed = await new Promise(r=>{ tx.oncomplete=()=>r(true); tx.onerror=()=>r(false); tx.onabort=()=>r(false); });
     if(!_committed){ console.error("writeSnapshot: transaction did not commit", id); return null; }
     // Write-then-verify: read back, recompute hash, mark verified or delete
@@ -2020,27 +2016,23 @@ async function writeSnapshot(type, tier, state){   // state: another one than S
   }catch(e){ console.error("writeSnapshot failed:",e); return null; }
 }
 
-// takeSnapshot: write a single full (GFS tier if boundary crossed) or delta,
-// then rotate. Uses snapshotBoundaryKeys (W1.1), S.prefs.gfs markers (W1.2),
-// and writeSnapshot(type, tier) (W1.3).
+// The first snapshot of a day is a full one (all events), the others hold the events since then.
+// The store itself says whether today has one: a marker in S came along with a restored backup.
 async function takeSnapshot(){
-  const k = snapshotBoundaryKeys(Date.now());
-  const g = S.prefs.gfs || (S.prefs.gfs = {daily:0, weekly:0, monthly:0});
-  let tier = null;
-  if(g.monthly !== k.month) tier = "monthly";
-  else if(g.weekly !== k.week) tier = "weekly";
-  else if(g.daily  !== k.day)  tier = "daily";
-  // Advance markers ONLY if the write actually succeeded (writeSnapshot returns
-  // the new id, or null on failure). Otherwise the boundary cross is "consumed"
-  // without a baseline full and that daily/weekly/monthly slot is silently skipped
-  // until the next boundary -- a transient IDB error must NOT permanently skip a tier.
-  const id = tier ? await writeSnapshot("full", tier) : await writeSnapshot("delta");
-  if(id){
-    try { g.daily = k.day; g.weekly = k.week; g.monthly = k.month; save(); }
-    catch(e) { /* markers not persisted; next call may re-promote -- acceptable */ }
-    await rotateSnapshots();
-  }
+  const day = ts => snapshotBoundaryKeys(ts).day;
+  const last = _lastFull(await listSnapshots());
+  const id = await writeSnapshot(last && day(last.ts) === day(Date.now()) ? "delta" : "full");
+  if(id) await rotateSnapshots();
   return id;
+}
+// One snapshot of what changed since the last one (always: also without a change). Closing the
+// app fires two events: the second call gets the promise of the first. IS_DIRTY is cleared
+// before the write, so an edit made meanwhile stays marked.
+function flushSnapshot(always){
+  if(_flushPromise || !(IS_DIRTY || always)) return _flushPromise;
+  IS_DIRTY = false;
+  _flushPromise = takeSnapshot().catch(()=>null).then(id => { if(!id) IS_DIRTY = true; _flushPromise = null; });
+  return _flushPromise;
 }
 
 // Grandfather-father-son rotation: keep 7 daily, 4 weekly, 6 monthly baselines.
@@ -2071,10 +2063,7 @@ async function rotateSnapshots(){
     // 2026-09-18 (round 2): with no fulls at all, dailyKeptFulls is empty, the floor
     // stays Infinity and `s.ts >= Infinity` matches NOTHING -- so every delta except
     // the single newest (kept by the snaps[0] seed above) was deleted on every
-    // rotation. That state is reachable: restore a backup onto a device whose
-    // backups store is empty and S.prefs.gfs already marks today/this week/this
-    // month as done, so takeSnapshot picks tier=null and writes only deltas until
-    // the next month boundary. There is no "no fulls -> keep everything" guard.
+    // rotation.
     if(!dailyKeptFulls.length){ for(const s of deltas) keep.add(s.id); }
     else for(const s of deltas){ if(s.ts >= oldestDailyFullTs) keep.add(s.id); }
     // Chain integrity: a kept delta must keep its baseline full (ts <= delta.ts)
@@ -5765,22 +5754,19 @@ window.addEventListener('scroll',()=>{ if(_scrollT)return; _scrollT=setTimeout((
 // visibilitychange(hidden) and pagehide -- that is the normal mobile sequence,
 // not an edge case -- so one user action ran flushState twice: two save()
 // round trips (each a full JSON.stringify(S) plus a localStorage write and an
-// IndexedDB mirror), two saveScroll() writes, and two 'lifecycle' rows in the
-// diagnostic ring, which made the ring's own history read as if the user had
-// backgrounded twice. Coalesce repeats inside a short window. This cannot lose
+// IndexedDB mirror) and two saveScroll() writes.
+// Coalesce repeats inside a short window. This cannot lose
 // a write: the second call is redundant precisely because the first one
 // already flushed the same state microseconds earlier, and a genuinely later
 // flush (a real second backgrounding, or a beforeunload after some work) is
 // always outside the window. The sibling pair at the bottom of this file fires
-// takeSnapshot(), not flushState, and is already deduplicated by IS_DIRTY --
-// do not conflate the two.
+// flushSnapshot(), not flushState -- do not conflate the two.
 var _lastFlushAt = 0;
 var FLUSH_COALESCE_MS = 400;
 function flushState(){
   var _t = Date.now();
   if((_t - _lastFlushAt) < FLUSH_COALESCE_MS) return;
   _lastFlushAt = _t;
-  if(typeof logEvent==="function") logEvent({kind:'lifecycle', detail:'flushState', visibilityState:(typeof document!=="undefined"?document.visibilityState:'?')});
   if(_scrollT){ clearTimeout(_scrollT); _scrollT=null; }
   saveScroll();
   save();
@@ -7531,9 +7517,7 @@ function openSettings(){
     h+='<div class="small" style="color:#f74e52;margin-top:6px">This device’s clock is ahead of your other devices. Edits made here may lose to them until you correct the clock in your device settings.</div>';
   }
   h+='<div class="resetRow"><button class="btn resetMini" onclick="resetEverything()">Reset everything</button><div class="appVersion" onclick="tapVersionDebug()">'+APP_VERSION+'</div></div>';
-  if(IS_DIRTY){
-    _flushPromise = takeSnapshot().then(id => { if(id) IS_DIRTY=false; }).finally(()=>{ _flushPromise=null; });
-  }
+  flushSnapshot();
   sheet.innerHTML=h;
   if(_dnFocused){
     const _newDn = document.getElementById('setDeviceName');
@@ -9592,7 +9576,7 @@ function openRestorePicker(){
       verified.forEach(s => {
         const d = new Date(s.ts);
         const dateStr = d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
-        const sizeKB = (s.payload ? (s.payload.length / 1024).toFixed(1) : '?');
+        const sizeKB = (s.size ? (s.size / 1024).toFixed(1) : '?');
         const typeLabel = s.type === 'full' ? 'Full' : 'Tasks and recent events';
         const items = s.counts ? ' &middot; ' + (s.counts.events||0) + ' events' : '';
         h += '<div style="padding:8px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px">' +
@@ -9813,18 +9797,8 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{ switchTab(b.d
 })();
 
 // Tier 1 backup: snapshot on visibility change if dirty
-document.addEventListener('visibilitychange', () => {
-  if(typeof logEvent==="function") logEvent({kind:'lifecycle', detail:'tier1:visibilitychange', hidden:document.hidden, dirty:IS_DIRTY});
-  if(document.hidden && IS_DIRTY){
-    _flushPromise = takeSnapshot().then(id => { if(id) IS_DIRTY=false; }).finally(()=>{ _flushPromise=null; });
-  }
-});
-window.addEventListener('pagehide', () => {
-  if(typeof logEvent==="function") logEvent({kind:'lifecycle', detail:'tier1:pagehide', dirty:IS_DIRTY});
-  if(IS_DIRTY){
-    _flushPromise = takeSnapshot().then(id => { if(id) IS_DIRTY=false; }).finally(()=>{ _flushPromise=null; });
-  }
-});
+document.addEventListener('visibilitychange', () => { if(document.hidden) flushSnapshot(); });
+window.addEventListener('pagehide', () => { flushSnapshot(); });
 
 document.getElementById('scrim').onclick=e=>{ if(e.target.id==='scrim'){ closeSheet(); closeRepSheet(); } };
 // Long-press on a habit's +/− button opens the bulk reps sheet (no scoring).
@@ -10104,7 +10078,6 @@ setTimeout(()=>{
   if(_flushPromise) return;
   // F6 (2026-08-18): a no-op open no longer writes a snapshot. See _shouldStartupSnapshot().
   _shouldStartupSnapshot().then(go=>{
-    if(!go) return;
-    if(!_flushPromise){ _flushPromise = takeSnapshot().catch(()=>{}).finally(()=>{ _flushPromise=null; }); }
+    if(go) flushSnapshot(true);
   }).catch(()=>{});
 }, 5000);

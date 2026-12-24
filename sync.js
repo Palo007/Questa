@@ -1437,6 +1437,28 @@ function _skewDiagFlush(){
 // sites (tasks, rewards, tags, an.views, an.metrics), and a silently shifted argument
 // there is precisely how the inverted-polarity bugs got in. If a `staleRemote` guard is
 // ever written, the value is already threaded through and waiting.
+// F48: the order both devices agree on. "Local order first" gave every device its own order, so
+// they uploaded in turns for ever. This side's order counts only if this side moved something
+// since the base; else the remote order. What only the other list has goes behind the entry it
+// follows there, at the top if it is first (new tasks are added at the top).
+function _mergeOrder(baseArr, localArr, remoteArr, resultMap){
+  const ids = a => [...new Set((a || []).map(x => x.id))];
+  const b = ids(baseArr), l = ids(localArr), r = ids(remoteArr);
+  const inBase = new Set(b), inLocal = new Set(l);
+  const before = b.filter(id => inLocal.has(id)), now = l.filter(id => inBase.has(id));
+  const moved = now.some((id, i) => id !== before[i]);
+  const main = (moved ? l : r).filter(id => resultMap.has(id)), inMain = new Set(main);
+  const top = [], behind = new Map();
+  let list = top;
+  (moved ? r : l).forEach(id => {
+    if(inMain.has(id)){ if(!behind.has(id)) behind.set(id, []); list = behind.get(id); }
+    else if(resultMap.has(id)) list.push(id);
+  });
+  const out = new Set(top);
+  main.forEach(id => { out.add(id); (behind.get(id) || []).forEach(x => out.add(x)); });
+  resultMap.forEach((v, id) => out.add(id));   // only in the base
+  return [...out].map(id => resultMap.get(id));
+}
 function mergeCollection(baseArr, localArr, remoteArr, remoteSavedAt, localSavedAt, tombstoneMap, remoteDeviceId){
   // Resolved ONCE per call, never per record: syncDeviceId() reads localStorage and
   // lazily PERSISTS a new id when none exists, so calling it inside the per-task loop
@@ -1683,14 +1705,7 @@ function mergeCollection(baseArr, localArr, remoteArr, remoteSavedAt, localSaved
     });
   }
 
-  // Preserve LOCAL order; append remote-only entities at the end (plain end —
-  // acceptable per plan §3.4, same-type-group placement skipped as optional).
-  const out = [];
-  const placed = new Set();
-  (localArr || []).forEach(x => { if(resultMap.has(x.id) && !placed.has(x.id)){ out.push(resultMap.get(x.id)); placed.add(x.id); } });
-  (remoteArr || []).forEach(x => { if(resultMap.has(x.id) && !placed.has(x.id)){ out.push(resultMap.get(x.id)); placed.add(x.id); } });
-  resultMap.forEach((v, id) => { if(!placed.has(id)){ out.push(v); placed.add(id); } });
-  return out;
+  return _mergeOrder(baseArr, localArr, remoteArr, resultMap);
 }
 
 // Devices merge: a device name is a single scalar the user sets. The generic
@@ -1779,12 +1794,7 @@ function mergeDevices(baseArr, localArr, remoteArr, localDeviceId, remoteDeviceI
     }
     if(winner) resultMap.set(id, winner);
   });
-  const out = [];
-  const placed = new Set();
-  (localArr || []).forEach(x => { if(resultMap.has(x.id) && !placed.has(x.id)){ out.push(resultMap.get(x.id)); placed.add(x.id); } });
-  (remoteArr || []).forEach(x => { if(resultMap.has(x.id) && !placed.has(x.id)){ out.push(resultMap.get(x.id)); placed.add(x.id); } });
-  resultMap.forEach((v, id) => { if(!placed.has(id)){ out.push(v); placed.add(id); } });
-  return cleanDevices(out);
+  return cleanDevices(_mergeOrder(baseArr, localArr, remoteArr, resultMap));
 }
 
 // ---- K3 (2026-09-11) earnings accumulate helpers ---------------------------

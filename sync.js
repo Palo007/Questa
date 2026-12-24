@@ -215,6 +215,7 @@ async function syncHandleRedirect(){
       // in any bookmark or PWA shortcut made from there, and in the Referer of every
       // later outbound request, across every future reload.
       try{ history.replaceState(null, "", location.pathname); }catch(e){}
+      if(typeof toast === "function") toast("Dropbox was not connected");
     }
     return;
   }
@@ -287,6 +288,7 @@ async function syncHandleRedirect(){
 }
 
 // ---- 2.7 syncToken() — valid access token, refreshing as needed -----------
+const SYNC_LOST_TEXT = "Dropbox connection lost — connect again in Settings";
 async function syncToken(forceRefresh){
   const cfg = syncCfg();
   if(!cfg.refreshToken) throw new Error("not connected");
@@ -304,11 +306,15 @@ async function syncToken(forceRefresh){
     body: body.toString()
   });
   const data = await res.json().catch(() => ({}));
+  // F51: disconnected or connected anew meanwhile: this answer belongs to the old login.
+  if(syncCfg().refreshToken !== cfg.refreshToken) throw new Error("the Dropbox connection changed");
   if(!res.ok || !data.access_token){
     if(data && data.error === "invalid_grant"){
-      syncCfgSave({ enabled: false, lastError: "reconnect required" });
+      syncCfgSave({ enabled: false, lastError: SYNC_LOST_TEXT });
+      if(typeof toast === "function") toast(SYNC_LOST_TEXT);
+      throw new Error(SYNC_LOST_TEXT);
     }
-    throw new Error((data && (data.error_description || data.error)) || ("refresh failed: " + res.status));
+    throw new HttpError((data && (data.error_description || data.error)) || ("refresh failed: " + res.status), res.status, _retryAfterMs(res));
   }
   const patched = syncCfgSave({
     accessToken: data.access_token,
@@ -418,6 +424,10 @@ async function dbxDownload(path, _retriedAuth, _freshTok){
   catch(e){ throw new Error("remote corrupt"); }
   if(!wrapper || typeof wrapper !== "object" || typeof wrapper.state !== "object"){
     throw new Error("remote corrupt");
+  }
+  // F96: this version would delete everything it does not know. Also a force push stops here.
+  if((Number(wrapper.schema) || 1) > 1){
+    const e = new Error("Dropbox data was written by a newer Questa. Update this device."); e.newer = true; throw e;
   }
   return { state: wrapper.state, savedAt: wrapper.savedAt || 0, deviceId: wrapper.deviceId || null, rev: meta.rev || null };
 }
@@ -2058,7 +2068,8 @@ function _mergeInner(base, local, remote, remoteSavedAt, localSavedAt, localDevi
   // Passed into every id-keyed mergeCollection so deletion is tombstone-driven.
   const mergedDeletions = (function(){
     const acc = new Map();
-    [].concat(base.deletions||[], remote.deletions||[], local.deletions||[]).forEach(d=>{
+    // Dropbox first: with the order of the own base two devices uploaded the same marks in turns, for ever.
+    [].concat(remote.deletions||[], local.deletions||[], base.deletions||[]).forEach(d=>{
       if(!d || d.id==null) return;
       const at = Number(d.at)||0;
       const prev = acc.get(d.id);
@@ -2282,6 +2293,7 @@ function syncNow(){
     _syncRerunQueued = true;
     return _syncInFlight;
   }
+  clearTimeout(_syncDebounceTimer); _syncDebounceTimer = null;   // F112: this round takes the edit along
   return _syncRun(() => {
     // T4: clear conflict log throttle at the start of each sync round
     _conflictLogThrottle.clear();
@@ -2305,9 +2317,25 @@ function syncNow(){
 // after it: a force push started in between waited for the lock, and the lock for the force push.
 // It is always cleared, also when the round or the lock request itself fails.
 let _syncForceWaiting = 0;
+// F104: a round that failed for a reason that passes (no network, Dropbox busy) is repeated by itself. It used
+// to wait for the next edit or return to the app. While Dropbox asks to wait, only a tap on "Sync now" goes out.
+let _syncRetryTimer = null, _syncRetryCount = 0, _syncNotBefore = 0;
+function _syncRetryLater(e){
+  if(!(e && (e.name === "TypeError" || e.name === "TimeoutError" || e.name === "AbortError" || e.status === 429 || e.status >= 500))) return;
+  const asked = Number(e.retryAfterMs) || 0;
+  if(asked) _syncNotBefore = Date.now() + asked;
+  clearTimeout(_syncRetryTimer);
+  _syncRetryTimer = setTimeout(() => { _syncNotBefore = 0; syncNow(); }, Math.max(asked, [30000, 120000, 600000][Math.min(_syncRetryCount++, 2)]));
+}
+function _syncAuto(){ return Date.now() < _syncNotBefore ? Promise.resolve() : syncNow(); }
 function _syncRun(run, errPrefix, after){
+  const login = syncCfg().refreshToken;
   _syncInFlight = _withSyncLock(run)
-    .catch(e => { syncCfgSave({ lastError: errPrefix + _syncErrText(e) }); })
+    .then(() => { _syncRetryCount = 0; }, e => {
+      if(syncCfg().refreshToken !== login) return;   // F51: nothing to say about a login that is gone
+      syncCfgSave({ lastError: errPrefix + _syncErrText(e) });
+      if(!errPrefix) _syncRetryLater(e);   // a force action is not followed by a merge
+    })
     .then(() => {
       _syncInFlight = null;
       try{ if(after) after(); }
@@ -2508,35 +2536,45 @@ async function _pushWithConflictRetry(mergedJson, knownRev, attempt, seq){
 function syncForcePush(){ return _syncForce("force push", () => _syncForcePushAttempt(0)); }
 
 async function _syncForcePushAttempt(attempt){
+  let remote = null, damaged = false;
+  try{ remote = await dbxDownload(STATE_PATH); }
+  catch(e){ if(!e || e.message !== "remote corrupt") throw e; damaged = true; }   // F6: this is the way out of a damaged file
+  const was = remote && remote.state;
+  if(was && typeof ratchetHlc === "function") ratchetHlc(_maxOrderingTs(was));
+  _syncStampForced(was || {});
+  if(typeof save === "function") save();
+  const local = syncSubset(), seq = (typeof S !== "undefined" && S && S.__seq) || null;
+  await syncUploadPendingAttachments(local); // CR-KT-015: blobs before the state that names them
+  let up;
   try{
-    const local = syncSubset(), seq = (typeof S !== "undefined" && S && S.__seq) || null;
-    // Look up whatever rev is currently on the remote so the upload can use
-    // mode:update against it — we still overwrite its CONTENT unconditionally
-    // with `local`, this is only so the write itself succeeds instead of
-    // bouncing off Dropbox's own conflict check.
-    let rev = null;
-    try{
-      const remote = await dbxDownload(STATE_PATH);
-      rev = remote ? remote.rev : null;
-    }catch(e){ /* proceed with rev=null; an add-mode upload 409s harmlessly into the retry below if something actually exists */ }
-    await syncUploadPendingAttachments(local); // CR-KT-015: blobs before the state that names them
-    const up = await dbxUpload(STATE_PATH, wrap(local), rev);
-    // 2026-09-18: syncBasePut returns false (never throws) when the IDB write fails.
-    // Discarding it and writing lastError:null reported success while the PREVIOUS
-    // base survived — and a stale base resurrects, on the very next merge, exactly
-    // the records the user just force-pushed away. Surface it like the two
-    // _pushWithConflictRetry call sites already do.
-    const baseOk = await syncBasePut(local, up.rev || null, seq);
-    syncCfgSave({ lastRev: up.rev || null, lastSyncAt: Date.now(),
-                  lastError: baseOk ? null : "base snapshot write failed — sync degraded" });
+    up = damaged ? await dbxUploadText(STATE_PATH, JSON.stringify(wrap(local))) : await dbxUpload(STATE_PATH, wrap(local), remote ? remote.rev : null);
   }catch(e){
-    if(e instanceof ConflictError && attempt < SYNC_CONFLICT_RETRY_LIMIT){
-      // remote changed again between our rev lookup and our upload — the
-      // overwrite is still what was asked for, just retry with a fresh rev.
-      return _syncForcePushAttempt(attempt + 1);
-    }
-    syncCfgSave({ lastError: "force push failed: " + _syncErrText(e) });
+    // Changed again since the download: the overwrite is still what was asked for.
+    if(e instanceof ConflictError && attempt < SYNC_CONFLICT_RETRY_LIMIT) return _syncForcePushAttempt(attempt + 1);
+    throw e;
   }
+  // syncBasePut returns false when the write fails. The old base would bring back, at the next
+  // merge, what was just pushed away, so it is told.
+  const baseOk = await syncBasePut(local, up.rev || null, seq);
+  syncCfgSave({ lastRev: up.rev || null, lastSyncAt: Date.now(),
+                lastError: baseOk ? null : "base snapshot write failed — sync degraded" });
+}
+// F73: a forced state has to hold. Other devices have newer stamps for what was pushed away, and their next
+// ordinary sync brought it back. So what differs from Dropbox (`was`) counts as edited now, and what only
+// Dropbox has as deleted now. An edit another device makes after this still wins.
+function _syncStampForced(was){
+  if(typeof S === "undefined" || !S) return;
+  const mine = syncSubset(), an = (S.prefs && S.prefs.an) || {}, wasAn = was.an || {};
+  const list = (live, sent, old) => {
+    const there = new Map((_rows(old) || []).map(x => [x.id, x])), here = new Set();
+    (sent || []).forEach((x, i) => { here.add(x.id); if(!deepEqual(x, there.get(x.id))) live[i].updatedAt = now(); });
+    there.forEach((x, id) => { if(!here.has(id)) delMark(id); });
+  };
+  ["tasks", "rewards", "tags"].forEach(k => list(S[k], mine[k], was[k]));
+  ["views", "metrics"].forEach(k => list(an[k], mine.an[k], wasAn[k]));
+  if(!deepEqual(mine.char, was.char)) S.char.updatedAt = now();
+  const p = was.pause || {};
+  if(mine.pause.paused !== !!p.paused || !deepEqual(mine.pause.pausedDays, p.pausedDays || [])) S.prefs.pausedAt = now();
 }
 
 // ---- 3.56 syncForcePull() — overwrite THIS device with remote's data ------
@@ -2549,42 +2587,38 @@ async function _syncForcePushAttempt(attempt){
 function syncForcePull(){ return _syncForce("force pull", () => _syncForcePullAttempt()); }
 
 async function _syncForcePullAttempt(){
-  try{
-    const remote = await dbxDownload(STATE_PATH);
-    if(!remote){
-      syncCfgSave({ lastError: "nothing in Dropbox yet to pull" });
-      return;
+  const remote = await dbxDownload(STATE_PATH);
+  if(!remote){
+    syncCfgSave({ lastError: "nothing in Dropbox yet to pull" });
+    return;
+  }
+  if(!remote.state || !Array.isArray(remote.state.tasks)){
+    syncCfgSave({ lastError: "remote corrupt — force pull aborted, local data untouched" });
+    return;
+  }
+  // 2026-09-18: ratchet the HLC before applying, exactly as _syncNowAttempt does on
+  // its pull. Force pull is the path most likely to import a peer's higher stamps
+  // wholesale; without the ratchet the next local edit was stamped BELOW the value
+  // it just imported and lost the following both-changed merge tiebreak.
+  if(typeof ratchetHlc === 'function'){ try{ ratchetHlc(_maxOrderingTs(remote.state)); }catch(e){} }
+  syncApply(remote.state);           // local becomes remote's content, unconditionally
+  // 2026-09-18: same discarded-boolean bug as force push above — a failed base write
+  // left the OLD base in place, which then resurrects the data the force pull
+  // deliberately discarded on the next ordinary merge.
+  const baseOk = await syncBasePut(remote.state, remote.rev, (typeof S !== "undefined" && S && S.__seq) || null);
+  syncCfgSave({ lastRev: remote.rev || null, lastSyncAt: Date.now(),
+                lastError: baseOk ? null : "base snapshot write failed — sync degraded" });
+  // W6.15: a force pull only reconciled state, silently leaving the event
+  // store behind -- same bug class as the clearAllEvents() gap just fixed on
+  // the restore/import paths. Pull events too, bypassing both the rev cache
+  // and the 60s throttle ({force:true}, added in W6.13) so this reconciles in
+  // one shot. State reconciliation has already succeeded above, so a failure
+  // here must not fail/roll back the force pull -- catch and diagnose only.
+  if(typeof syncEventsPull === "function"){
+    try{ await syncEventsPull({force:true}); }
+    catch(e){
+      if(typeof _qDiagPush === "function") _qDiagPush('forcePullEventsFailed', { error: (e && e.message) || String(e) });
     }
-    if(!remote.state || !Array.isArray(remote.state.tasks)){
-      syncCfgSave({ lastError: "remote corrupt — force pull aborted, local data untouched" });
-      return;
-    }
-    // 2026-09-18: ratchet the HLC before applying, exactly as _syncNowAttempt does on
-    // its pull. Force pull is the path most likely to import a peer's higher stamps
-    // wholesale; without the ratchet the next local edit was stamped BELOW the value
-    // it just imported and lost the following both-changed merge tiebreak.
-    if(typeof ratchetHlc === 'function'){ try{ ratchetHlc(_maxOrderingTs(remote.state)); }catch(e){} }
-    syncApply(remote.state);           // local becomes remote's content, unconditionally
-    // 2026-09-18: same discarded-boolean bug as force push above — a failed base write
-    // left the OLD base in place, which then resurrects the data the force pull
-    // deliberately discarded on the next ordinary merge.
-    const baseOk = await syncBasePut(remote.state, remote.rev, (typeof S !== "undefined" && S && S.__seq) || null);
-    syncCfgSave({ lastRev: remote.rev || null, lastSyncAt: Date.now(),
-                  lastError: baseOk ? null : "base snapshot write failed — sync degraded" });
-    // W6.15: a force pull only reconciled state, silently leaving the event
-    // store behind -- same bug class as the clearAllEvents() gap just fixed on
-    // the restore/import paths. Pull events too, bypassing both the rev cache
-    // and the 60s throttle ({force:true}, added in W6.13) so this reconciles in
-    // one shot. State reconciliation has already succeeded above, so a failure
-    // here must not fail/roll back the force pull -- catch and diagnose only.
-    if(typeof syncEventsPull === "function"){
-      try{ await syncEventsPull({force:true}); }
-      catch(e){
-        if(typeof _qDiagPush === "function") _qDiagPush('forcePullEventsFailed', { error: (e && e.message) || String(e) });
-      }
-    }
-  }catch(e){
-    syncCfgSave({ lastError: "force pull failed: " + _syncErrText(e) });
   }
 }
 
@@ -3741,13 +3775,14 @@ function syncEventsSync(){
   if(typeof navigator !== "undefined" && navigator.onLine === false) return;
   _evtSyncInFlight = true;
   let err = null;
+  const login = cfg.refreshToken;
   _evtConsumePurge()
     // The one alarm for a lost event log: it stays in the sync status, a toast alone is easily missed.
     .then(() => syncEventsPush()).then(blocked => { if(blocked) syncCfgSave({ lastError: blocked }); })
     .catch(e => { err = e; })
     .then(() => syncEventsPull())   // a blocked upload (Dropbox full, say) is no reason not to load
     .catch(e => { err = err || e; })
-    .then(() => { if(err) syncCfgSave({ lastError: "event sync failed: " + (err.message || String(err)) }); })
+    .then(() => { if(err && syncCfg().refreshToken === login) syncCfgSave({ lastError: "event sync failed: " + (err.message || String(err)) }); })
     .catch(() => {})
     .then(() => { _evtSyncInFlight = false; });
 }
@@ -3757,7 +3792,7 @@ let _syncDebounceTimer = null;
 function scheduleSync(){
   if(SYNC_APPLYING) return; // this save() call came from syncApply itself — don't loop
   if(_syncDebounceTimer) clearTimeout(_syncDebounceTimer);
-  _syncDebounceTimer = setTimeout(() => { _syncDebounceTimer = null; syncNow(); }, SYNC_DEBOUNCE_MS);
+  _syncDebounceTimer = setTimeout(() => { _syncDebounceTimer = null; _syncAuto(); }, SYNC_DEBOUNCE_MS);
 }
 
 // ---- 4.x Settings UI helpers (used by app.js's openSettings()) ------------
@@ -3828,7 +3863,7 @@ async function confirmForcePush(){
     try{ const c = await countEvents(); if(typeof c === "number" && !isNaN(c)) n = c; }
     catch(e){ n = null; }
   }
-  let text = "This replaces the data in Dropbox with what's on THIS device. Anything saved on other devices that hasn't synced yet will be permanently lost. This cannot be undone.";
+  let text = "This replaces the data in Dropbox with what's on THIS device. Your other devices take it over at their next sync: tasks that are missing here are deleted there too. This cannot be undone.";
   if(n !== null){
     text += " This device has " + n + " local event" + (n === 1 ? "" : "s") + ".";
     // Advisory only, not a hard gate: below this, THIS device's own event
@@ -4063,11 +4098,11 @@ function syncInit(){
       }
     }catch(e){ /* best-effort */ }
   })();
-  window.addEventListener("online", () => syncNow());
+  window.addEventListener("online", () => _syncAuto());
   // 2026-09-18 (round 2): both arms of the old `if` called syncNow() identically,
   // so the branch was provably dead and its comment described behaviour the code
   // did not have. Collapsed to the one call that was actually happening.
-  document.addEventListener("visibilitychange", () => { syncNow(); });
+  document.addEventListener("visibilitychange", () => { _syncAuto(); });
   setTimeout(() => {
     // F2 / D3 todo 14: tell app.js the first sync round settled, so its boot
     // day-rollover decision runs on POST-sync state instead of pre-sync state

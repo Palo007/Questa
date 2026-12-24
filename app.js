@@ -7312,6 +7312,7 @@ function openSettings(){
   if(typeof syncCfg==="function"){
     const scfg=syncCfg();
     if(!scfg.enabled){
+      if(scfg.lastError) h+='<div class="settingsRow" style="color:#f74e52">'+esc(scfg.lastError)+'</div>';   // F103
       h+='<div class="settingsRow" style="display:flex;gap:8px;">'+
              '<button class="btn ghost" style="flex:1;" onclick="syncConnect()">Connect Dropbox</button>'+
              '<button class="btn danger" style="flex:1;" onclick="confirmConnectForForcePush()">Connect &amp; Force Push</button>'+
@@ -7457,6 +7458,7 @@ function syncStatusFrom(cfg, editAt, nowMs){
     unsynced: enabled && edit > 0 && (last == null || edit > last),
     stale: enabled && (last == null || ageMs > SYNC_STALE_MS),
     longOffline: enabled && last != null && ageMs > LONG_OFFLINE_MS,
+    lost: !enabled && !!cfg.refreshToken && !!cfg.lastError,   // F103: Dropbox ended the connection; Disconnect leaves no token
     error: (enabled && cfg.lastError) ? String(cfg.lastError) : null
   };
 }
@@ -7495,7 +7497,8 @@ function updateSyncBadge(st){
   var nowMs = Date.now();
   st = st || readSyncStatus(nowMs);
   var mode = '', tip = '', text = '';
-  if(st.enabled){
+  if(st.lost){ mode = 'err'; tip = 'Dropbox connection lost. Tap to see details.'; }
+  else if(st.enabled){
     if(st.unsynced && st.error){ mode = 'err'; tip = 'Sync problem. Tap to see details.'; }
     else if(st.unsynced){ mode = 'unsynced'; tip = 'Not synced yet. Your latest changes are only on this device.'; }
     else if(st.stale){ mode = 'stale'; text = staleSyncLabel(st.lastSyncAt, nowMs); tip = text; }

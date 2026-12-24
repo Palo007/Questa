@@ -111,7 +111,7 @@ function open(p, c, opt){
   if(opt.id) tab.ev('syncCfgSave({deviceId:' + JSON.stringify(opt.id) + ',enabled:' + (opt.enabled !== false) + ',refreshToken:"t"})');
   // Same results and errors as the real dbx* functions give.
   tab.ev(`syncToken=async()=>'t';
-    dbxDownload=async p=>{const f=__c.files.get(p);if(!f)return null;const w=JSON.parse(f.text);return{state:w.state,savedAt:w.savedAt||0,deviceId:w.deviceId||null,rev:f.rev}};
+    dbxDownload=async p=>{const f=__c.files.get(p);if(!f)return null;let w;try{w=JSON.parse(f.text)}catch(e){throw new Error('remote corrupt')}return{state:w.state,savedAt:w.savedAt||0,deviceId:w.deviceId||null,rev:f.rev}};
     dbxDownloadRaw=async p=>{const f=__c.files.get(p);return f?{text:f.text,rev:f.rev}:null};
     dbxUpload=async(p,w,rev)=>{const f=__c.files.get(p);if((f&&f.rev!==rev)||(!f&&rev))throw new ConflictError('upload conflict: rev');const r='r'+(++__c.rev);__c.files.set(p,{text:JSON.stringify(w),rev:r});return{rev:r}};
     dbxUploadText=async(p,t)=>{const r='r'+(++__c.rev);__c.files.set(p,{text:t,rev:r});return{rev:r}};

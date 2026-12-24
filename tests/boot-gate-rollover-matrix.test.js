@@ -62,6 +62,8 @@ const P = {
   dueOn:         grab(() => extractLine(appSrc, /^function isDailyDueOn\(/, 'isDailyDueOn'), 'isDailyDueOn'),
   dueToday:      grab(() => extractLine(appSrc, /^function isDailyDueToday\(/, 'isDailyDueToday'), 'isDailyDueToday'),
   localDay:      grab(() => extractFunction(appSrc, /^function localDayDateAtOffset\(/, 'localDayDateAtOffset'), 'localDayDateAtOffset'),
+  cronDay:       grab(() => extractFunction(appSrc, /^function cronDay\(nowMs\)\{/, 'cronDay'), 'cronDay'),
+  doneForYesterday: grab(() => extractFunction(appSrc, /^function doneForYesterday\(t, nowMs\)\{/, 'doneForYesterday'), 'doneForYesterday'),
 };
 
 if (Object.keys(P).some(k => P[k] === null)) {
@@ -159,7 +161,7 @@ function bootEnv(opts) {
   const code = [
     P.pendingDecl, P.timeoutConst, P.bootState,
     P.blocksInput, P.banner, P.cfgForBoot, P.shouldDefer, P.dueOn, P.dueToday,
-    P.localDay, P.missed, P.resetDailies, P.runCron, P.startDay, P.runner, P.firstRound, P.bootStartDay,
+    P.localDay, P.cronDay, P.doneForYesterday, P.missed, P.resetDailies, P.runCron, P.startDay, P.runner, P.firstRound, P.bootStartDay,
   ].join('\n');
   vm.runInContext(code, sb);
   // Wrap by-name callee so the once-only runner's calls land in __order and

@@ -180,6 +180,9 @@ console.log('\n-- 3. paused runCron clears weekly/monthly habit tallies --');
     extractFunction(appSrc, /^function isDailyDueOn\(t, dow\)\{/, 'isDailyDueOn'),
     extractFunction(appSrc, /^function periodBoundaryCrossed\(freq, lastStamp, now\)\{/, 'periodBoundaryCrossed'),
     extractFunction(appSrc, /^function _resetDailies\(\)\{/, '_resetDailies'),
+    extractFunction(appSrc, /^function localDayDateAtOffset\(baseMs, dayOffset\)\{/, 'localDayDateAtOffset'),
+    extractFunction(appSrc, /^function cronDay\(nowMs\)\{/, 'cronDay'),
+    extractFunction(appSrc, /^function doneForYesterday\(t, nowMs\)\{/, 'doneForYesterday'),
     extractFunction(appSrc, /^function runCron\(\)\{/, 'runCron'),
     'return { runCron, dayStamp, periodBoundaryCrossed };'
   ].join('\n');

@@ -76,6 +76,8 @@ const saveFn = extractFunction(appSrc, /^function save\(\)\{/, 'save') + '\n' +
   extractFunction(appSrc, /^function _adoptStoredIfNewer\(\)\{/, '_adoptStoredIfNewer');
 const dayStampFn = extractFunction(appSrc, /^function dayStamp\(d\)\{/, 'dayStamp');
 const localDayFn = extractFunction(appSrc, /^function localDayDateAtOffset\(baseMs, dayOffset\)\{/, 'localDayDateAtOffset');
+const cronDayFn = extractFunction(appSrc, /^function cronDay\(nowMs\)\{/, 'cronDay');
+const doneForYesterdayFn = extractFunction(appSrc, /^function doneForYesterday\(t, nowMs\)\{/, 'doneForYesterday');
 const clampFn = extractFunction(appSrc, /^function clamp\(v,a,b\)\{/, 'clamp');
 const valueDeltaFn = extractFunction(appSrc, /^function valueDelta\(value\)\{/, 'valueDelta');
 const missDamageFn = extractFunction(appSrc, /^function missDamage\(task\)\{/, 'missDamage');
@@ -113,6 +115,8 @@ const code = [
   saveFn,
   dayStampFn,
   localDayFn,
+  cronDayFn,
+  doneForYesterdayFn,
   clampFn,
   valueDeltaFn,
   missDamageFn,

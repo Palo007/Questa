@@ -51,6 +51,8 @@ const code = [
   extractFunction(appSrc, /^function now\(\)\{/, 'now'),
   extractFunction(appSrc, /^function dayStamp\(d\)\{/, 'dayStamp'),
   extractFunction(appSrc, /^function localDayDateAtOffset\(baseMs, dayOffset\)\{/, 'localDayDateAtOffset'),
+  extractFunction(appSrc, /^function cronDay\(nowMs\)\{/, 'cronDay'),
+  extractFunction(appSrc, /^function doneForYesterday\(t, nowMs\)\{/, 'doneForYesterday'),
   extractFunction(appSrc, /^function clamp\(v,a,b\)\{/, 'clamp'),
   extractFunction(appSrc, /^function xpToLevel\(lvl\)\{/, 'xpToLevel'),
   extractFunction(appSrc, /^function valueDelta\(value\)\{/, 'valueDelta'),

@@ -37,6 +37,8 @@ const gainXpFn = extractFunction(appSrc, /^function gainXp\(xp\)\{/, 'gainXp');
 const isDailyDueOnFn = extractFunction(appSrc, /^function isDailyDueOn\(t, dow\)\{/, 'isDailyDueOn');
 const dayStampFn = extractFunction(appSrc, /^function dayStamp\(d\)\{/, 'dayStamp');
 const localDayFn = extractFunction(appSrc, /^function localDayDateAtOffset\(baseMs, dayOffset\)\{/, 'localDayDateAtOffset');
+const cronDayFn = extractFunction(appSrc, /^function cronDay\(nowMs\)\{/, 'cronDay');
+const doneForYesterdayFn = extractFunction(appSrc, /^function doneForYesterday\(t, nowMs\)\{/, 'doneForYesterday');
 // K2 (2026-09-11): now() heals a future-poisoned HLC before stamping, so the slice
 // needs _hlcHeal and the tolerance constant it reads. Lockstep with app.js (§4).
 const nowFn = extractFunction(appSrc, /^function now\(\)\{/, 'now');
@@ -67,6 +69,8 @@ const code = [
   isDailyDueOnFn,
   dayStampFn,
   localDayFn,
+  cronDayFn,
+  doneForYesterdayFn,
   hlcTolLine,
   hlcHealFn,
   nowFn,

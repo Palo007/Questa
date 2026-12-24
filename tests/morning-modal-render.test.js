@@ -39,6 +39,8 @@ const jsqFnSrc = extractFunction(appSrc, /^function jsq\(s\)\{/, 'jsq');
 const isDailyDueOnFn = extractFunction(appSrc, /^function isDailyDueOn\(t, dow\)\{/, 'isDailyDueOn');
 const dayStampFn = extractFunction(appSrc, /^function dayStamp\(d\)\{/, 'dayStamp');
 const localDayFn = extractFunction(appSrc, /^function localDayDateAtOffset\(baseMs, dayOffset\)\{/, 'localDayDateAtOffset');
+const cronDayFn = extractFunction(appSrc, /^function cronDay\(nowMs\)\{/, 'cronDay');
+const doneForYesterdayFn = extractFunction(appSrc, /^function doneForYesterday\(t, nowMs\)\{/, 'doneForYesterday');
 const nowFn = extractFunction(appSrc, /^function now\(\)\{/, 'now');
 const hlcTolLine = extractLine(appSrc, /^const HLC_RATCHET_TOLERANCE_MS\s*=/, 'HLC_RATCHET_TOLERANCE_MS');
 const hlcHealFn = extractFunction(appSrc, /^function _hlcHeal\(\)\{/, '_hlcHeal');
@@ -82,6 +84,8 @@ const code = [
   isDailyDueOnFn,
   dayStampFn,
   localDayFn,
+  cronDayFn,
+  doneForYesterdayFn,
   hlcTolLine,
   hlcHealFn,
   nowFn,

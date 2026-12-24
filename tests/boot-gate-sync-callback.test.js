@@ -95,6 +95,8 @@ function makeAppSide() {
     extractLine(appSrc, /^function isDailyDueOn\(/, 'isDailyDueOn'),
     extractLine(appSrc, /^function isDailyDueToday\(/, 'isDailyDueToday'),
     extractFunction(appSrc, /^function localDayDateAtOffset\(baseMs, dayOffset\)\{/, 'localDayDateAtOffset'),
+    extractFunction(appSrc, /^function cronDay\(nowMs\)\{/, 'cronDay'),
+    extractFunction(appSrc, /^function doneForYesterday\(t, nowMs\)\{/, 'doneForYesterday'),
     extractFunction(appSrc, /^function missedYesterdayDailies\(\)\{/, 'missedYesterdayDailies'),
     extractFunction(appSrc, /^function _resetDailies\(\)\{/, '_resetDailies'),
     extractFunction(appSrc, /^function runCron\(\)\{/, 'runCron'),

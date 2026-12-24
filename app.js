@@ -2853,6 +2853,19 @@ function periodBoundaryCrossed(freq, lastStamp, now){
   return true; // daily (or unknown) -> reset every cron
 }
 // ── Yesterday's check-in (RYA) ─────────────────────────────────────────────
+// F43: a clock that was wrong once leaves a lastCron far in the future, and no new day would
+// start until then. More than one day ahead counts as yesterday; one day ahead is a flight west.
+function cronDay(nowMs){
+  const l = S.lastCron || 0;
+  return l > dayStamp(new Date(localDayDateAtOffset(nowMs, 1))) ? dayStamp(new Date(localDayDateAtOffset(nowMs, -1))) : l;
+}
+// F37: a tick counts for yesterday only if it is of yesterday or today (or tomorrow: a flight
+// west), not one left from days ago. A tick without a day (old data) counts, as before.
+function doneForYesterday(t, nowMs){
+  const day = t.doneDay || (t.doneAt ? dayStamp(new Date(t.doneAt)) : 0);
+  if(!day) return !!t.done;
+  return day >= dayStamp(new Date(localDayDateAtOffset(nowMs, -1))) && day <= dayStamp(new Date(localDayDateAtOffset(nowMs, 1)));
+}
 // Dailies that were due yesterday and are still unticked. Computed with the
 // same scheduledYesterday test runCron() uses, so the two stay in sync.
 function missedYesterdayDailies(){
@@ -2862,13 +2875,13 @@ function missedYesterdayDailies(){
   // damage, while pausedDays only records days cron has already processed.
   if(S.prefs && S.prefs.paused) return [];
   const _now = new Date(); // single clock snapshot for this operation
-  if(dayStamp(_now) <= S.lastCron) return []; // already crossed today
+  if(dayStamp(_now) <= cronDay(_now.getTime())) return []; // already crossed today
   const _yStamp=dayStamp(new Date(localDayDateAtOffset(_now.getTime(), -1))); if((S.prefs.pausedDays||[]).includes(_yStamp)) return [];
   const dow = _now.getDay();
   return S.tasks.filter(t=>{
     if(t.type!=='daily') return false;
     const scheduledYesterday = !t.repeat || t.repeat[(dow+6)%7];
-    return scheduledYesterday && !t.done;
+    return scheduledYesterday && !(t.done && doneForYesterday(t, _now.getTime()));
   });
 }
 // Credit a daily the user forgot to tick yesterday. Mirrors completeTask()'s
@@ -2883,7 +2896,7 @@ function creditYesterday(t){
   const _yMs = localDayDateAtOffset(_nowMs, -1); // LOCAL calendar yesterday at noon
   const _yStamp = dayStamp(new Date(_yMs));
   // F54: credited on another device already. The new day took the tick off, doneDay stays.
-  if(t.done || (t.doneDay||0) >= _yStamp) return false;
+  if(doneForYesterday(t, _nowMs)) return false;
   if(t.type==='daily' && !isDailyDueOn(t, (new Date(_nowMs).getDay()+6)%7)) return false; // only credit dailies actually due yesterday; missedYesterdayDailies already filters, this is defense-in-depth
   const r = completionReward(t);
   const delta = valueDelta(t.value);
@@ -2912,7 +2925,7 @@ function creditYesterday(t){
             late:true, checklist:cl.map(c=>({id:c.id||null,text:c.text,done:true}))});
   t._gr.st = S.prefs.paused ? 0 : 1; // F32, as in completeTask
   // F54: the day was closed meanwhile (by a sync), so no new day takes this tick off again.
-  if(dayStamp(new Date(_nowMs)) <= S.lastCron){ t.done = false; cl.forEach(c=>{ c.done = false; }); }
+  if(dayStamp(new Date(_nowMs)) <= cronDay(_nowMs)){ t.done = false; cl.forEach(c=>{ c.done = false; }); }
   return true;
 }
 // Render the blocking check-in modal listing yesterday's unfinished dailies.
@@ -2935,13 +2948,12 @@ function closeYesterCheck(){
 // here stay; the list shows what is still open, and the question goes when nothing is.
 function refreshYesterCheck(){
   if(!_yesterDay) return;
-  const today = dayStamp(new Date());
+  const nowMs = Date.now(), today = dayStamp(new Date(nowMs));
   let left = [];
   if(today === _yesterDay){
-    if(today > S.lastCron) left = missedYesterdayDailies();
+    if(today > cronDay(nowMs)) left = missedYesterdayDailies();
     else if(_yesterMissed.some(t=>_yesterTick[t.id])){ // the other device closed the day: keep what is ticked here
-      const y = dayStamp(new Date(localDayDateAtOffset(Date.now(), -1)));
-      left = _yesterMissed.map(t=>S.tasks.find(x=>x.id===t.id)).filter(t=>t && !t.done && (t.doneDay||0) < y);
+      left = _yesterMissed.map(t=>S.tasks.find(x=>x.id===t.id)).filter(t=>t && !doneForYesterday(t, nowMs));
     }
   }
   if(!left.length){ closeYesterCheck(); startDay(); return; }
@@ -3231,16 +3243,16 @@ function runCron(){
   // day returned cron ran a second time for it and applied miss damage + zeroed
   // the streak. sync.js:1374-1390 hardened mergedLastCron against exactly this;
   // runCron was never hardened. Regression test: tests/cron-day-rewind.test.js.
-  if(today <= S.lastCron) return;
+  const _prevCron = cronDay(_now.getTime());
+  if(today <= _prevCron) return;
   if(S.prefs.paused){
-    // 2026-09-18 (round 2): capture the PREVIOUS stamp before overwriting it. The
+    // 2026-09-18 (round 2): _prevCron is the stamp from BEFORE this line. The
     // loop below used to read S.lastCron after this line had already set it to
     // today, so periodBoundaryCrossed was always called as (freq, today, today):
     // false for 'weekly' and 'monthly', true only via the 'daily' fall-through.
     // A weekly or monthly habit therefore never cleared its +/- tallies for the
     // whole pause window, and cResetOn was never stamped, so sync.js's
     // _accumCounter had no reset marker for those periods either.
-    const _prevCron = S.lastCron;
     S.lastCron = today;
     S.prefs.pausedDays=((S.prefs.pausedDays||[]).concat([today])).filter((v,i,a)=>a.indexOf(v)===i).slice(-7);
     // 2026-09-18: habit +/- tallies are "this reset period" counters, not streak
@@ -3267,10 +3279,10 @@ function runCron(){
     // the reset side's whole post-reset count was discarded. A frozen day stamp
     // makes the reset observable per side. Still no updatedAt bump: cron is a
     // deterministic day-boundary transform, not a user edit.
-    if(t.type==='habit'){ if(periodBoundaryCrossed(t.resetFreq||'daily', S.lastCron, _now)){ t.cUp=0; t.cDown=0; t.cResetOn=today; } return; } // F3 (2026-07-11): cron no longer bumps updatedAt — see .omo/plans/2026-07-11-cron-merge-recency.md §3.1.4
+    if(t.type==='habit'){ if(periodBoundaryCrossed(t.resetFreq||'daily', _prevCron, _now)){ t.cUp=0; t.cDown=0; t.cResetOn=today; } return; } // F3 (2026-07-11): cron no longer bumps updatedAt — see .omo/plans/2026-07-11-cron-merge-recency.md §3.1.4
     if(t.type!=='daily') return;
     const scheduledYesterday = isDailyDueOn(t, (dow+6)%7);  // intentional YESTERDAY test — do NOT use isDailyDueToday
-    if(scheduledYesterday && !t.done && !_cov){
+    if(scheduledYesterday && !(t.done && doneForYesterday(t, _now.getTime())) && !_cov){
       const dmg = missDamage(t);
       totalDmg += dmg;
       t.value = clamp(t.value - valueDelta(t.value), -47.27, 99);

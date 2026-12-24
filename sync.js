@@ -2065,7 +2065,8 @@ function _mergeInner(base, local, remote, remoteSavedAt, localSavedAt, localDevi
   // Passed into every id-keyed mergeCollection so deletion is tombstone-driven.
   const mergedDeletions = (function(){
     const acc = new Map();
-    [].concat(base.deletions||[], remote.deletions||[], local.deletions||[]).forEach(d=>{
+    // Dropbox first: with the order of the own base two devices uploaded the same marks in turns, for ever.
+    [].concat(remote.deletions||[], local.deletions||[], base.deletions||[]).forEach(d=>{
       if(!d || d.id==null) return;
       const at = Number(d.at)||0;
       const prev = acc.get(d.id);
@@ -2526,35 +2527,45 @@ async function _pushWithConflictRetry(mergedJson, knownRev, attempt, seq){
 function syncForcePush(){ return _syncForce("force push", () => _syncForcePushAttempt(0)); }
 
 async function _syncForcePushAttempt(attempt){
+  let remote = null, damaged = false;
+  try{ remote = await dbxDownload(STATE_PATH); }
+  catch(e){ if(!e || e.message !== "remote corrupt") throw e; damaged = true; }   // F6: this is the way out of a damaged file
+  const was = remote && remote.state;
+  if(was && typeof ratchetHlc === "function") ratchetHlc(_maxOrderingTs(was));
+  _syncStampForced(was || {});
+  if(typeof save === "function") save();
+  const local = syncSubset(), seq = (typeof S !== "undefined" && S && S.__seq) || null;
+  await syncUploadPendingAttachments(local); // CR-KT-015: blobs before the state that names them
+  let up;
   try{
-    const local = syncSubset(), seq = (typeof S !== "undefined" && S && S.__seq) || null;
-    // Look up whatever rev is currently on the remote so the upload can use
-    // mode:update against it — we still overwrite its CONTENT unconditionally
-    // with `local`, this is only so the write itself succeeds instead of
-    // bouncing off Dropbox's own conflict check.
-    let rev = null;
-    try{
-      const remote = await dbxDownload(STATE_PATH);
-      rev = remote ? remote.rev : null;
-    }catch(e){ if(e && e.newer) throw e; /* proceed with rev=null; an add-mode upload 409s harmlessly into the retry below if something actually exists */ }
-    await syncUploadPendingAttachments(local); // CR-KT-015: blobs before the state that names them
-    const up = await dbxUpload(STATE_PATH, wrap(local), rev);
-    // 2026-09-18: syncBasePut returns false (never throws) when the IDB write fails.
-    // Discarding it and writing lastError:null reported success while the PREVIOUS
-    // base survived — and a stale base resurrects, on the very next merge, exactly
-    // the records the user just force-pushed away. Surface it like the two
-    // _pushWithConflictRetry call sites already do.
-    const baseOk = await syncBasePut(local, up.rev || null, seq);
-    syncCfgSave({ lastRev: up.rev || null, lastSyncAt: Date.now(),
-                  lastError: baseOk ? null : "base snapshot write failed — sync degraded" });
+    up = damaged ? await dbxUploadText(STATE_PATH, JSON.stringify(wrap(local))) : await dbxUpload(STATE_PATH, wrap(local), remote ? remote.rev : null);
   }catch(e){
-    if(e instanceof ConflictError && attempt < SYNC_CONFLICT_RETRY_LIMIT){
-      // remote changed again between our rev lookup and our upload — the
-      // overwrite is still what was asked for, just retry with a fresh rev.
-      return _syncForcePushAttempt(attempt + 1);
-    }
+    // Changed again since the download: the overwrite is still what was asked for.
+    if(e instanceof ConflictError && attempt < SYNC_CONFLICT_RETRY_LIMIT) return _syncForcePushAttempt(attempt + 1);
     throw e;
   }
+  // syncBasePut returns false when the write fails. The old base would bring back, at the next
+  // merge, what was just pushed away, so it is told.
+  const baseOk = await syncBasePut(local, up.rev || null, seq);
+  syncCfgSave({ lastRev: up.rev || null, lastSyncAt: Date.now(),
+                lastError: baseOk ? null : "base snapshot write failed — sync degraded" });
+}
+// F73: a forced state has to hold. Other devices have newer stamps for what was pushed away, and their next
+// ordinary sync brought it back. So what differs from Dropbox (`was`) counts as edited now, and what only
+// Dropbox has as deleted now. An edit another device makes after this still wins.
+function _syncStampForced(was){
+  if(typeof S === "undefined" || !S) return;
+  const mine = syncSubset(), an = (S.prefs && S.prefs.an) || {}, wasAn = was.an || {};
+  const list = (live, sent, old) => {
+    const there = new Map((_rows(old) || []).map(x => [x.id, x])), here = new Set();
+    (sent || []).forEach((x, i) => { here.add(x.id); if(!deepEqual(x, there.get(x.id))) live[i].updatedAt = now(); });
+    there.forEach((x, id) => { if(!here.has(id)) delMark(id); });
+  };
+  ["tasks", "rewards", "tags"].forEach(k => list(S[k], mine[k], was[k]));
+  ["views", "metrics"].forEach(k => list(an[k], mine.an[k], wasAn[k]));
+  if(!deepEqual(mine.char, was.char)) S.char.updatedAt = now();
+  const p = was.pause || {};
+  if(mine.pause.paused !== !!p.paused || !deepEqual(mine.pause.pausedDays, p.pausedDays || [])) S.prefs.pausedAt = now();
 }
 
 // ---- 3.56 syncForcePull() — overwrite THIS device with remote's data ------
@@ -3843,7 +3854,7 @@ async function confirmForcePush(){
     try{ const c = await countEvents(); if(typeof c === "number" && !isNaN(c)) n = c; }
     catch(e){ n = null; }
   }
-  let text = "This replaces the data in Dropbox with what's on THIS device. Anything saved on other devices that hasn't synced yet will be permanently lost. This cannot be undone.";
+  let text = "This replaces the data in Dropbox with what's on THIS device. Your other devices take it over at their next sync: tasks that are missing here are deleted there too. This cannot be undone.";
   if(n !== null){
     text += " This device has " + n + " local event" + (n === 1 ? "" : "s") + ".";
     // Advisory only, not a hard gate: below this, THIS device's own event

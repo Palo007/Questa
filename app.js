@@ -179,7 +179,7 @@ function load(){
       const o = JSON.parse(raw);
       if(!o || typeof o !== "object" || Array.isArray(o)) throw new Error("not a saved state");
       out = migrate(o);
-      ['tasks','rewards','tags'].forEach(k=>{ if(k in o && _rows(o[k]) !== o[k]) throw new Error("damaged " + k); });
+      ['tasks','rewards','tags'].forEach(k=>{ if(k in o && _goodRows(o[k]) !== o[k]) throw new Error("damaged " + k); });
     }
     catch(e){
       // One key, so that repeated starts do not fill the storage; other damage replaces it.
@@ -194,7 +194,7 @@ function load(){
   return out || freshState();
 }
 // The list without rows that are no objects; the same list when nothing is wrong with it.
-function _rows(a){
+function _goodRows(a){
   if(!Array.isArray(a)) return [];
   const ok = x => !!x && typeof x === "object";
   return a.every(ok) ? a : a.filter(ok);
@@ -248,10 +248,10 @@ function migrate(s){ const f=freshState();
   // array carried in from a legacy save or an import file so it can't bloat the
   // localStorage blob or be mistaken for a live source.
   // Damaged rows are dropped: one null row used to stop the start of the app.
-  ['tasks','rewards','tags','devices','deletions','charHistory'].forEach(k=>{ out[k]=_rows(out[k]); });
+  ['tasks','rewards','tags','devices','deletions','charHistory'].forEach(k=>{ out[k]=_goodRows(out[k]); });
   if(!Array.isArray(out.history)) out.history=[];
   if(!Array.isArray(out.monthlyBackups)) out.monthlyBackups=[];
-  if(out.prefs.an) ['views','metrics'].forEach(k=>{ if(out.prefs.an[k]) out.prefs.an[k]=_rows(out.prefs.an[k]); });
+  if(out.prefs.an) ['views','metrics'].forEach(k=>{ if(out.prefs.an[k]) out.prefs.an[k]=_goodRows(out.prefs.an[k]); });
   if(!Array.isArray(out.prefs.pausedDays)) out.prefs.pausedDays = [];
   delete out.events;
   delete out._backup;   // describes an imported file, not this state
@@ -5668,8 +5668,8 @@ function anHeatmapHTML(from,to,inten,maxI){
   return '<div class="anHeat">'+cols+'</div>';
 }
 
-function saveView(){ _view.tab = TAB; try{ localStorage.setItem(VIEW_KEY, JSON.stringify(_view)); }catch(e){} }
-function saveScroll(){ _view.scroll[TAB]=window.scrollY||window.pageYOffset||0; saveView(); }
+function savePlace(){ _view.tab = TAB; try{ localStorage.setItem(VIEW_KEY, JSON.stringify(_view)); }catch(e){} }
+function saveScroll(){ _view.scroll[TAB]=window.scrollY||window.pageYOffset||0; savePlace(); }
 function restoreScroll(){
   const y=_view.scroll[TAB]||0;
   // wait a frame so the freshly-rendered content has height
@@ -9690,7 +9690,7 @@ function switchTab(tab,dir){
   if(!tab||tab===TAB) return;
   saveScroll();
   TAB=tab;
-  saveView();
+  savePlace();
   if(typeof scheduleSync==='function') scheduleSync();   // changes from other devices; debounced
   if(dir){
     const v=document.getElementById('view');

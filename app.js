@@ -171,19 +171,32 @@ function ratchetHlc(maxRemoteTs){ var p=Date.now(); if(maxRemoteTs > p + HLC_RAT
 // and the very next save() wrote that empty state over the recoverable bytes.
 // Keep the original blob under a recovery key and make the failure visible.
 function load(){
-  let raw = null;
+  let raw = null, out = null;
   try{ raw = localStorage.getItem(STORE_KEY); }catch(e){ raw = null; }
   if(raw){
-    try{ return migrate(JSON.parse(raw)); }
+    try{
+      const o = JSON.parse(raw);
+      if(!o || typeof o !== "object" || Array.isArray(o)) throw new Error("not a saved state");
+      out = migrate(o);
+      ['tasks','rewards','tags'].forEach(k=>{ if(k in o && _rows(o[k]) !== o[k]) throw new Error("damaged " + k); });
+    }
     catch(e){
-      const key = STORE_KEY + ".corrupt." + Date.now();
-      try{ localStorage.setItem(key, raw); }catch(_){ /* nothing else we can do */ }
-      LOAD_FAILED = { key: key, error: String((e && e.message) || e) };
+      // One key, so that repeated starts do not fill the storage; other damage replaces it.
+      const key = STORE_KEY + ".corrupt.1";
+      let kept = false;
+      try{ if(localStorage.getItem(key) !== raw) localStorage.setItem(key, raw); kept = true; }catch(_){ /* nothing else we can do */ }
+      LOAD_FAILED = { key: kept ? key : null, partial: !!out, error: String((e && e.message) || e) };
       try{ if(typeof _qDiagPush === "function") _qDiagPush('loadFailed', LOAD_FAILED); }catch(_){}
       try{ if(typeof console !== "undefined") console.error("load() failed; stored state kept at " + key, e); }catch(_){}
     }
   }
-  return freshState();
+  return out || freshState();
+}
+// The list without rows that are no objects; the same list when nothing is wrong with it.
+function _rows(a){
+  if(!Array.isArray(a)) return [];
+  const ok = x => !!x && typeof x === "object";
+  return a.every(ok) ? a : a.filter(ok);
 }
 // Tombstone recorder (2026-07-12): deletion is a first-class, syncable fact.
 // Every removal of a synced id-keyed entity (task/reward/tag/view/metric)
@@ -233,10 +246,11 @@ function migrate(s){ const f=freshState();
   // SPLIT: events live in IndexedDB, never in localStorage/S. Drop any events
   // array carried in from a legacy save or an import file so it can't bloat the
   // localStorage blob or be mistaken for a live source.
-  if(!Array.isArray(out.tags)) out.tags=[];
-  if(!Array.isArray(out.devices)) out.devices=[];
+  // Damaged rows are dropped: one null row used to stop the start of the app.
+  ['tasks','rewards','tags','devices','deletions','charHistory'].forEach(k=>{ out[k]=_rows(out[k]); });
+  if(!Array.isArray(out.history)) out.history=[];
   if(!Array.isArray(out.monthlyBackups)) out.monthlyBackups=[];
-  if(!Array.isArray(out.deletions)) out.deletions=[];
+  if(out.prefs.an) ['views','metrics'].forEach(k=>{ if(out.prefs.an[k]) out.prefs.an[k]=_rows(out.prefs.an[k]); });
   if(!Array.isArray(out.prefs.pausedDays)) out.prefs.pausedDays = [];
   delete out.events;
   delete out._backup;   // describes an imported file, not this state
@@ -313,10 +327,23 @@ var _prevCharSig = _charSig(S && S.char);
 // same treatment: the adopted state may carry a higher __hlcLast than this tab has.
 function _adoptStateStamps(){
   try{ _prevCharSig = _charSig(S && S.char); }catch(e){}
+  try{ _mirrorKnown = _stampOf(S); }catch(e){}
   try{ if(S && S.__hlcLast) lastIssued = Math.max(lastIssued, S.__hlcLast); }catch(e){}
 }
 /* BEGIN_DURABLE_STATE_HELPERS */
 let _stateWritePromise = null;
+// F69: nothing is written over the IndexedDB copy of S before that copy was read. It can be
+// one step newer than localStorage; an early save (a reminder at the start) destroyed it.
+let _mirrorRead = false;         // the copy was read, or there is none
+let _mirrorLate = false;         // the first try failed: no answer, blocked, broken
+let _mirrorUsed = false;         // S was taken from it
+let _reconcilePromise = null;
+// The state S comes from: load()'s, or the last one adopted. A damaged one counts as older.
+let _mirrorKnown = _stampOf(S);
+const _loadBad = typeof LOAD_FAILED !== "undefined" && !!LOAD_FAILED;
+if(_loadBad) _mirrorKnown.__savedAt = 0;
+const _loadedSeq = _mirrorKnown.__seq;
+function _stampOf(s){ return { __seq: Number(s && s.__seq) || 0, __savedAt: Number(s && s.__savedAt) || 0 }; }
 // D5 2026-09-26 (PWA-06, PWA-04): device-only durability readouts set by save().
 // None of these live in S, so syncSubset() never copies them and the export token
 // map (_EXPORT_FIELD_MAP) is untouched -- an older build can still import a backup.
@@ -513,6 +540,11 @@ if(typeof window!=='undefined'){
 }
 // ---- durable IDB mirror of S (Phase A, 2026-07-11 persistence-loss fix) ----
 function _idbWriteState(json){
+  if(json === null) _mirrorKnown = { __seq: Infinity, __savedAt: 0 };   // reset: an old copy must not come back
+  else if(!_mirrorRead) return reconcileDurableState().then(function(){
+    if(!_mirrorRead) throw new Error("the backup store could not be read yet");
+    return _idbWriteState(JSON.stringify(S));   // S may be the copy that was just read
+  });
   return idbOpen().then(function(db){
     return new Promise(function(resolve, reject){
       try{
@@ -525,17 +557,16 @@ function _idbWriteState(json){
     });
   });
 }
+// Rejects when the store cannot be read: that is not the same as "there is no copy".
 function _idbReadState(){
   return idbOpen().then(function(db){
-    return new Promise(function(resolve){
-      try{
-        var tx = db.transaction("state", "readonly");
-        var req = tx.objectStore("state").get("S");
-        req.onsuccess = function(){ resolve(req.result || null); };
-        req.onerror = function(){ resolve(null); };
-      }catch(e){ resolve(null); }
+    return new Promise(function(resolve, reject){
+      var tx = db.transaction("state", "readonly");
+      var req = tx.objectStore("state").get("S");
+      req.onsuccess = function(){ resolve(req.result || null); };
+      req.onerror = tx.onabort = function(){ reject(req.error || tx.error || new Error("state read failed")); };
     });
-  }).catch(function(){ return null; });
+  });
 }
 // Reconciles the synchronous localStorage-based boot (load(), already run
 // above) against the durable IDB mirror. MUST resolve before syncInit()'s
@@ -562,22 +593,47 @@ function _stateIsNewer(cand, cur){
   var la = Number(cur && cur.__savedAt) || 0;
   return ca > la;
 }
+// One run for all callers. Always resolves; if the store could not be read, the next save
+// tries again, and until then nothing is written to it.
 function reconcileDurableState(){
+  if(_mirrorRead) return Promise.resolve();
+  if(!_reconcilePromise) _reconcilePromise = _reconcileOnce().then(function(){ _reconcilePromise = null; });
+  return _reconcilePromise;
+}
+function _reconcileOnce(){
   return _idbReadState().then(function(raw){
     if(typeof logEvent==="function") logEvent({kind:'lifecycle', detail:'reconcile:read', found: !!raw});
-    if(!raw) return;
-    var idbS;
-    try{ idbS = migrate(JSON.parse(raw)); }catch(e){ return; }
+    var idbS = null;
+    try{ if(raw) idbS = migrate(JSON.parse(raw)); }catch(e){}
+    if(!idbS){ _mirrorRead = true; return; }
     var idbSeq = Number(idbS.__seq) || 0;
     var liveSeq = Number(S.__seq) || 0;
     if(typeof logEvent==="function") logEvent({kind:'lifecycle', detail:'reconcile:compare', idbSeq:idbSeq, liveSeq:liveSeq});
-    if(_stateIsNewer(idbS, S)){   // item 15: __seq, then __savedAt
+    // Compared with the state S comes from, not with S: an early save has a higher number.
+    var newer = _stateIsNewer(idbS, _mirrorKnown), saved = liveSeq !== _loadedSeq;
+    if(newer && saved && _mirrorLate){
+      // Read only now, and S was used meanwhile. Keep both: S stays, the other becomes a snapshot.
+      return writeSnapshot("delta", null, idbS).then(function(id){
+        if(!id) return;   // not kept, so it is not written over either
+        _mirrorRead = true;
+        alertDialog("A second copy of your data was found", "The backup store of this device answered late and holds changes that are not in what you see now. That copy was kept: Settings, Restore Snapshot, the newest entry.");
+      });
+    }
+    _mirrorRead = true;
+    if(newer){
+      var top = _topSeq(), early = S;
       S = idbS;
+      _mirrorUsed = true;
       if(typeof _adoptStateStamps==='function') _adoptStateStamps();   // 2026-09-18 round 2 — see _adoptStateStamps
+      if(saved || _loadBad){   // localStorage holds the other state: repair it
+        S.__seq = Math.max(top, idbSeq);
+        if(saved) writeSnapshot("delta", null, early);
+        save();
+      }
       if(typeof logEvent==="function") logEvent({kind:'lifecycle', detail:'reconcile:idb-won', idbSeq:idbSeq, liveSeq:liveSeq});
       if(typeof render==="function") render();
     }
-  }).catch(function(){ /* best-effort; boot proceeds on the localStorage copy */ });
+  }).catch(function(){ /* boot proceeds on the localStorage copy */ }).then(function(){ if(!_mirrorRead) _mirrorLate = true; });
 }
 /* END_DURABLE_STATE_HELPERS */
 // --- TEMP debug overlay (2026-07-11 recency-guard on-device diagnosis) -----
@@ -1033,14 +1089,22 @@ function idbOpen(){
     // `reconcileDurableState().then(syncInit).catch(syncInit)` never ran EITHER arm
     // (.catch does not fire on a pending promise), so Dropbox sync was simply dead.
     // Reject instead, and clear the cache so a later call can retry.
-    req.onblocked = ()=>{ _idbPromise = null; reject(new Error("IndexedDB blocked by another tab — close other Questa tabs and reload")); };
+    let late = false;
+    const giveUp = msg => { if(late) return; late = true; _idbPromise = null; reject(new Error(msg)); };
+    req.onblocked = ()=>giveUp("IndexedDB blocked by another tab — close other Questa tabs and reload");
+    // F98: some browsers never answer at all. Then sync never started and "Sync now" hung.
+    const limit = setTimeout(()=>giveUp("IndexedDB did not answer"), 5000);
     req.onsuccess = ()=>{
       const db=req.result;
+      clearTimeout(limit);
+      if(late && _idbPromise){ try{ db.close(); }catch(e){} return; }   // a later try is under way
+      if(late) _idbPromise = Promise.resolve(db);
+      if(typeof _mirrorLate !== "undefined" && _mirrorLate) setTimeout(reconcileDurableState, 0);   // take a newer copy before the next edit
       // Let a NEWER version in another tab upgrade instead of blocking it forever.
       try{ db.onversionchange = ()=>{ try{ db.close(); }catch(e){} _idbPromise = null; }; }catch(e){}
       resolve(db); schedulePrune(db);
     };
-    req.onerror = ()=>{ _idbPromise = null; reject(req.error || new Error("IndexedDB open failed")); };
+    req.onerror = ()=>{ clearTimeout(limit); if(!late) _idbPromise = null; reject(req.error || new Error("IndexedDB open failed")); };
   });
   return _idbPromise;
 }
@@ -1829,7 +1893,8 @@ async function readSnapshot(id){
     });
   }catch(e){ console.error("readSnapshot failed:",e); return null; }
 }
-async function writeSnapshot(type, tier){
+async function writeSnapshot(type, tier, state){   // state: another one than S
+  const S0 = state || S;
   try{
     const db = await idbOpen();
     let events = [];
@@ -1857,18 +1922,18 @@ async function writeSnapshot(type, tier){
     // user's avatar on screen. (2) If parking FAILS for any reason, the inline
     // copy stays. A fatter snapshot is a cost; a snapshot that silently lost the
     // avatar is data loss.
-    let _snapState = S;
+    let _snapState = S0;
     let _avatarRef = null;
-    const _face = (S && S.char && typeof S.char.faceImg === "string") ? S.char.faceImg : "";
+    const _face = (S0 && S0.char && typeof S0.char.faceImg === "string") ? S0.char.faceImg : "";
     if(_face && _face.length > AVATAR_INLINE_MAX){
       try{
         const _h = await computeHash(_face);
         if(_h && await avatarPut(_h, _face)){
           _avatarRef = _h;
-          _snapState = Object.assign({}, S, { char: Object.assign({}, S.char) });
+          _snapState = Object.assign({}, S0, { char: Object.assign({}, S0.char) });
           delete _snapState.char.faceImg;
         }
-      }catch(e){ _avatarRef = null; _snapState = S; }
+      }catch(e){ _avatarRef = null; _snapState = S0; }
     }
     const payload = JSON.stringify({stateSnapshot: _snapState, events, avatarRef: _avatarRef});
     const hash = await computeHash(payload);
@@ -1877,9 +1942,9 @@ async function writeSnapshot(type, tier){
       appVersion: typeof APP_VERSION!=="undefined"?APP_VERSION:"unknown",
       ts: Date.now(),
       counts: {
-        tasks: (S.tasks||[]).length, rewards: (S.rewards||[]).length,
-        tags: (S.tags||[]).length,
-        views: ((S.prefs&&S.prefs.an&&S.prefs.an.views)||[]).length,
+        tasks: (S0.tasks||[]).length, rewards: (S0.rewards||[]).length,
+        tags: (S0.tags||[]).length,
+        views: ((S0.prefs&&S0.prefs.an&&S0.prefs.an.views)||[]).length,
         events: events.length
       },
       verified: false,
@@ -9788,11 +9853,12 @@ applyCardThick();
 // 2026-09-18 (round 2): if load() could not read the stored state, say so. The
 // original bytes are kept under LOAD_FAILED.key so they can still be recovered by
 // hand; without this the user just saw a brand-new empty character.
-if(LOAD_FAILED){
-  setTimeout(function(){
-    try{ toast('Saved data could not be read. The original is kept in this browser as "' + LOAD_FAILED.key + '". Restore a backup before adding anything.'); }catch(e){}
-  }, 600);
-}
+if(LOAD_FAILED) reconcileDurableState().then(function(){
+  try{
+    toastLong(_mirrorUsed ? 'The saved data was damaged. The second copy on this device was used.'
+      : 'Saved data could not be read' + (LOAD_FAILED.partial ? ' completely' : '') + '.' + (LOAD_FAILED.key ? ' The original is kept in this browser as "' + LOAD_FAILED.key + '".' : '') + ' Restore a backup before adding anything.');
+  }catch(e){}
+});
 // mark this session as having native AlarmManager reminders ready, from the
 // ?nr=1 query param the Android launcher appends to the start URL; strip only
 // that param so ?tab=/?code= survive for the handlers below.
@@ -9853,7 +9919,9 @@ function onSwUpdateTap(){
   p.then(go, go);
 }
 function registerServiceWorker(){
-  if(!('serviceWorker' in navigator)){ startReminderScheduler(); return; }
+  // F69: a due reminder saves, so the second copy of the state is read first.
+  var startReminders=function(){ if(typeof reconcileDurableState==="function") reconcileDurableState().then(startReminderScheduler); else startReminderScheduler(); };
+  if(!('serviceWorker' in navigator)){ startReminders(); return; }
   var sw=navigator.serviceWorker;
   var hadController=!!sw.controller, shown=false;
   try{
@@ -9868,10 +9936,10 @@ function registerServiceWorker(){
     });
   }catch(e){}
   sw.register('sw.js', { updateViaCache: 'none' })
-    .then(function(){ startReminderScheduler(); })
+    .then(startReminders)
     .catch(function(err){
       try{ if(typeof logEvent==="function") logEvent({kind:'lifecycle', detail:'swRegisterFail', error:String(err && err.message || err).slice(0,200)}); }catch(e){}
-      startReminderScheduler();
+      startReminders();
     });
 }
 // A TWA or installed PWA kept in memory never navigates, so the browser never

@@ -69,6 +69,7 @@ const code = [
   extractFunction(appSrc, /^function periodBoundaryCrossed\(freq, lastStamp, now\)\{/, 'periodBoundaryCrossed'),
   extractFunction(appSrc, /^function _resetDailies\(\)\{/, '_resetDailies'),
   extractFunction(appSrc, /^function runCron\(\)\{/, 'runCron'),
+  extractFunction(appSrc, /^function loseXp\(xp\)\{/, 'loseXp'),
   extractFunction(appSrc, /^function reverseGrant\(t\)\{/, 'reverseGrant'),
   extractFunction(appSrc, /^function unlogToday\(t\)\{/, 'unlogToday'),
   extractFunction(appSrc, /^function uncompleteDaily\(t\)\{/, 'uncompleteDaily'),

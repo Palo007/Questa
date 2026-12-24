@@ -2440,6 +2440,12 @@ function gainXp(xp){
     need = xpToLevel(S.char.lvl);
   }
 }
+// The mirror of gainXp (F60): XP taken back also takes back the level it gave; HP stay.
+function loseXp(xp){
+  S.char.xp -= xp;
+  while(S.char.xp < 0 && S.char.lvl > 1){ S.char.lvl--; S.char.xp += xpToLevel(S.char.lvl); }
+  S.char.xp = Math.max(0, S.char.xp);
+}
 function takeDamage(amount){ S.char.hp = +(S.char.hp - amount).toFixed(2); if(S.char.hp <= 0){ death(); } }
 function death(){
   S.char.lvl = Math.max(1, S.char.lvl - 1);
@@ -2521,6 +2527,8 @@ function completeTask(t, ev){
     logEvent({kind:'complete', taskType:'daily', taskId:t.id, taskTitle:t.title,
               streak:t.streak, reward:Object.assign({},t._gr), repeat:(t.repeat||[]).slice(),
               checklist:cl.map(c=>({id:c.id||null,text:c.text,done:!!c.done}))}); }
+  // F32: did this tick raise the streak? Set after the copies above, so it stays in _gr.
+  if(t.type==='daily') t._gr.st = S.prefs.paused ? 0 : 1;
   if(t.type==='todo'){ t.completedAt = Date.now();
     logHistory(t,{value:t.value,completed:true,reward:Object.assign({},t._gr)});
     logEvent({kind:'complete', taskType:'todo', taskId:t.id, taskTitle:t.title,
@@ -2530,7 +2538,7 @@ function completeTask(t, ev){
 }
 function reverseGrant(t){
   const g = t._gr || { xp:0, gold:0, mp:0, delta:valueDelta(t.value) };
-  S.char.xp = Math.max(0, S.char.xp - g.xp);
+  loseXp(g.xp);
   S.char.gold = +Math.max(0, S.char.gold - g.gold).toFixed(2);
   S.char.mp = Math.max(0, S.char.mp - g.mp);
   t.value = clamp(t.value - g.delta, -47.27, 99);
@@ -2569,7 +2577,10 @@ function uncompleteDaily(t){
   // 2026-09-18: gate the decrement on paused exactly like completeTask gates the
   // increment (app.js completeTask / creditYesterday). Without this, ticking and
   // un-ticking a daily while paused bled one streak day per cycle.
-  if(t.type==='daily' && t.streak && !(S.prefs && S.prefs.paused)){ t.streak = Math.max(0, t.streak - 1); }
+  // F32: the tick remembers whether it raised the streak (_gr.st); pause may have changed
+  // since. Without the mark (a tick of an older version) today's pause decides, as before.
+  const _raised = (_gr && _gr.st!=null) ? !!_gr.st : !(S.prefs && S.prefs.paused);
+  if(t.type==='daily' && t.streak && _raised){ t.streak = Math.max(0, t.streak - 1); }
   t.updatedAt = now(); // F1 (2026-07-11): unchecking is an edit — without this it loses every both-changed merge tiebreak
   try{ logEvent(Object.assign({kind:'uncomplete', taskType:t.type, taskId:t.id, taskTitle:t.title}, _gr?{clawback:{xp:_gr.xp,gold:_gr.gold,mp:_gr.mp}}:{})); }catch(e){}
   save(); render();
@@ -2894,6 +2905,7 @@ function creditYesterday(t){
   logEvent({kind:'complete', taskType:'daily', taskId:t.id, taskTitle:t.title,
             streak:t.streak, reward:Object.assign({},t._gr), repeat:(t.repeat||[]).slice(),
             late:true, checklist:cl.map(c=>({id:c.id||null,text:c.text,done:true}))});
+  t._gr.st = S.prefs.paused ? 0 : 1; // F32, as in completeTask
   return true;
 }
 // Render the blocking check-in modal listing yesterday's unfinished dailies.

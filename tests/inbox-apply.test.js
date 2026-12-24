@@ -34,6 +34,7 @@ function grab(fn, label) {
 const parts = {
   quickLogTargetOk: grab(() => extractFunction(appSrc, /^function quickLogTargetOk\(t, dir\)\{/, 'quickLogTargetOk'), 'quickLogTargetOk()'),
   localDayKey: grab(() => extractFunction(appSrc, /^function localDayKey\(ms\)\{/, 'localDayKey'), 'localDayKey()'),
+  dayStamp: grab(() => extractFunction(appSrc, /^function dayStamp\(d\)\{/, 'dayStamp'), 'dayStamp()'),
   logHistory: grab(() => extractFunction(appSrc, /^function logHistory\(t, patch, atMs\)\{/, 'logHistory'), 'logHistory()'),
   scoreHabit: grab(() => extractFunction(appSrc, /^function scoreHabit\(/, 'scoreHabit'), 'scoreHabit()'),
   applyInboxLog: grab(() => extractFunction(appSrc, /^function applyInboxLog\(rec, nowMs\)\{/, 'applyInboxLog'), 'applyInboxLog()'),
@@ -89,6 +90,7 @@ function makeSandbox() {
   const code = [
     parts.quickLogTargetOk,
     parts.localDayKey,
+    parts.dayStamp,
     parts.logHistory,
     parts.scoreHabit,
     parts.applyInboxLog || '/* applyInboxLog missing */',

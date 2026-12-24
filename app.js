@@ -2468,7 +2468,10 @@ function death(){
 function logHistory(t, patch, atMs){
   t.history = t.history || [];
   const now = (typeof atMs === 'number' && atMs > 0) ? atMs : Date.now();
-  const dayOf = ms => Math.floor(ms/86400000);
+  // The LOCAL day, as the merge and the charts count it. By the UTC day an evening tick and
+  // the next morning's shared one point in America, and a tick at 00:30 in Europe replaced
+  // yesterday's.
+  const dayOf = ms => dayStamp(new Date(ms));
   const last = t.history[t.history.length-1];
   if(last && dayOf(last.date)===dayOf(now)){
     last.date = now;

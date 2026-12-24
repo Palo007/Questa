@@ -121,5 +121,12 @@ async function each(name, n, tasks, act, look, want){
     check('F41 without a base "paused" wins a tie (order ' + order.join('') + ')', [quiet, paused(a) === paused(b), MIXED || paused(a)], [true, true, true]);
   }
 
+  // F53: ticked while the clock was three days ahead, the clock is right again
+  const wrongDay = async (D, w) => { D[0].skew = 3 * 864e5; tick(D[0], 'd'); D[0].skew = 0; await w.sync(); await w.sync(); w.T += 864e5; };
+  await each('F53 the next new day ends a tick with a future date', 2, [daily('d')],
+    async (D, w) => { await wrongDay(D, w); cron(D[1]); }, done, false);
+  await each('F53 ... and it does not win against the tick of today', 2, [daily('d')],
+    async (D, w) => { await wrongDay(D, w); cron(D[1]); tick(D[1], 'd'); note(D[0], 'd', 'n'); }, d => task(d, 'd').doneDay, 20261202);
+
   process.exit(failed ? 1 : 0);
 })();

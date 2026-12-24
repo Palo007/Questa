@@ -1054,9 +1054,13 @@ function doneDayOf(x){
   const d = Number(x.doneDay) || 0;
   return d || dayStampOf(x.doneAt || 0);
 }
+// F53: a day later than tomorrow comes from a wrong clock and decides nothing (tomorrow is
+// possible in another time zone).
+function _dayIsWrong(day){ return day > dayStampOf(Date.now() + 86400000); }
 function dailyEventDay(x){
   if(!x) return 0;
-  return Math.max(doneDayOf(x), x.missedOn || 0);
+  const done = doneDayOf(x), missed = x.missedOn || 0;
+  return Math.max(_dayIsWrong(done) ? 0 : done, _dayIsWrong(missed) ? 0 : missed);
 }
 // Both-changed-both-present tiebreak for type==='daily' entries only (called
 // from mergeCollection below). Pure function of (l, r) -- no S/base access --
@@ -1168,7 +1172,8 @@ function _isCronEchoReset(l, r){
   // the same record is current. A completion recorded 26h ago on a device 13h ahead
   // has doneDay == TODAY but dayStampOf(doneAt) == TODAY-1: normalizeDailyResets kept
   // it while this guard declined, and the echo erased it.
-  return doneDayOf(r) >= dayStampOf(Date.now()); // completion still current HERE
+  const day = doneDayOf(r);
+  return day >= dayStampOf(Date.now()) && !_dayIsWrong(day); // completion still current HERE
 }
 
 // ---- F4 (2026-07-11) subtask-granular merge --------------------------------

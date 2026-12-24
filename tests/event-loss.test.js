@@ -13,7 +13,7 @@ function setup(n){
     s.getEvents = async o => s.events.filter(e => e.ts >= (o.from || 0) && e.ts <= (o.to || Infinity)).map(copy);
     s.evtInsertNew = async l => { l.forEach(e => s.events.push(copy(e))); return { added: l.length, ok: true }; };
     s.dbxListFolder = async () => Object.keys(w.files).sort().map(name => ({ name, rev: 'r' + w.revs[name] }));
-    s.dbxUploadText = async (p, t) => { if(w.failUp) throw err(s, 507); const f = p.split('/').pop(); w.files[f] = t; w.revs[f] = (w.revs[f] || 0) + 1; };
+    s.dbxUploadText = async (p, t) => { if(w.failUp) throw err(s, 507); const f = p.split('/').pop(); w.files[f] = t; w.revs[f] = (w.revs[f] || 0) + 1; return { rev: 'r' + w.revs[f] }; };
     s.dbxDownloadRaw = async p => { const f = p.split('/').pop(); w.down.push(f); if(w.failDown[f]) throw err(s, w.failDown[f]);
       return f in w.files ? { text: w.files[f], rev: 'r' + w.revs[f] } : null; };
     s.dbxDelete = async p => { if(w.failDelete) throw err(s, 500); delete w.files[p.split('/').pop()]; };
@@ -95,6 +95,23 @@ const F0 = 'dev0-' + MONTH + '.json';
     ok('the history reaches another account with the second round, not a day later', w.up(F0) === 'a,b,c', w.up(F0));
     let ups = 0; const up = a.dbxUploadText; a.dbxUploadText = (p, t) => { ups++; return up(p, t); };
     for(let i = 0; i < 4; i++) await a.round(); ok('then it is quiet', ups === 0, ups); }
+  { // the account is changed to another one and back; revs differ between accounts
+    const w = setup(1), a = w.devs[0]; a.dbxRevokeGrant = async () => true; let ups = 0;
+    const up = a.dbxUploadText; a.dbxUploadText = (p, t) => { ups++; return up(p, t); };
+    const go = (files, revs, token) => { a.syncDisconnect(); w.files = files; w.revs = revs; a.cfg({ enabled: true, refreshToken: token, accessToken: 'x', tokenExp: w.T + 1e12 }); };
+    a.tapped('a', 'b', 'c'); await a.round(); const X = [w.files, w.revs];
+    go({}, { [F0]: 40 }, 'y'); a.tapped('d'); await a.round(); await a.round(); ok('the other account gets all', w.up(F0) === 'a,b,c,d', w.up(F0));
+    go(...X, 'x'); w.failDown[F0] = 500; for(let i = 0; i < 3; i++) await a.round();
+    ok('back on the first: its file is not replaced unread', w.up(F0) === 'a,b,c', w.up(F0));
+    w.failDown = {}; a.cfg({ evtFullPushAt: 1 }); await a.round(); await a.round();
+    ok('back on the first: it gets the events of the time between', w.up(F0) === 'a,b,c,d', w.up(F0));
+    ups = 0; w.down = []; for(let i = 0; i < 4; i++) await a.round(); w.T += 864e5 + 1; await a.round(); await a.round();
+    ok('then it is quiet, the next day too', !ups && !w.down.length, [ups, w.down]); }
+  { const w = setup(1), a = w.devs[0]; a.tapped('a', 'b'); await a.round();
+    const f = a.cfg().evtFileCounts; delete f[F0].rev; a.cfg({ evtFileCounts: f });   // as an older version stored it
+    let ups = 0; const up = a.dbxUploadText; a.dbxUploadText = (p, t) => { ups++; return up(p, t); }; w.down = [];
+    for(let i = 0; i < 4; i++) await a.round(); w.T += 864e5 + 1; await a.round(); await a.round();
+    ok('counts of an older version: nothing goes up again', !ups && !w.down.length, [ups, w.down]); }
   { // resetEverything() of app.js, with a device whose delete in Dropbox fails
     const src = require('fs').readFileSync(process.env.QUESTA_APP_JS || require('path').join(__dirname, '../app.js'), 'utf8');
     const store = {}; let cfg = { refreshToken: 'x', evtFileCounts: { [F0]: { count: 3 } }, evtPushBlocked: { [F0]: {} } };

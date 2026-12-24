@@ -73,6 +73,7 @@ const closeOptFn = extractFunction(appSrc, /^function closeOpt\(\)\{/, 'closeOpt
 const setPauseFn = extractFunction(appSrc, /^function setPause\(n\)\{/, 'setPause');
 const ensureUiPrefsFn = extractFunction(appSrc, /^function ensureUiPrefs\(\)\{/, 'ensureUiPrefs');
 const saveFn = extractFunction(appSrc, /^function save\(\)\{/, 'save') + '\n' +
+  extractFunction(appSrc, /^function _charStamp\(\)\{/, '_charStamp') + '\n' +
   extractFunction(appSrc, /^function _adoptStoredIfNewer\(\)\{/, '_adoptStoredIfNewer');
 const dayStampFn = extractFunction(appSrc, /^function dayStamp\(d\)\{/, 'dayStamp');
 const localDayFn = extractFunction(appSrc, /^function localDayDateAtOffset\(baseMs, dayOffset\)\{/, 'localDayDateAtOffset');

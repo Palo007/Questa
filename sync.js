@@ -73,7 +73,7 @@ function syncCfgDefaults(){
     evtFullScanAt: 0,     // periodic full re-scan watermark (ignores evtFileRevs/evtBadRevs)
     evtBadRevs: {},        // filename -> {rev, at} for corrupt/failed payloads (slower retry, never pins)
     evtFullPushAt: 0,        // periodic full re-push watermark (ignores evtLastUploadTs)
-    evtFileCounts: {},       // filename -> {count, hash} of last successfully uploaded month
+    evtFileCounts: {},       // filename -> {count, hash, uids, rev} of last successfully uploaded month
     evtPushBlocked: {}       // filename -> {at, local, known} for blocked pushes
   };
 }
@@ -2341,7 +2341,7 @@ async function _syncForcePushAttempt(attempt){
 // lost, the push counts as failed and may hold in part, until it is repeated.)
 function _syncForcedState(was){
   const out = syncSubset(), wasAn = was.an || {}, gone = new Map(out.deletions.map(d => [d && d.id, d]));
-  const mark = id => { const at = now(), d = gone.get(id); if(d) d.at = Math.max(at, Number(d.at) || 0); else { const n = { id, at }; gone.set(id, n); out.deletions.push(n); } };
+  const mark = (id, min) => { const at = Math.max(now(), min || 0), d = gone.get(id); if(d) d.at = Math.max(at, Number(d.at) || 0); else { const n = { id, at }; gone.set(id, n); out.deletions.push(n); } };
   const list = (rows, old) => {
     const there = new Map((_rows(old) || []).map(x => [x.id, x])), here = new Set();
     rows.forEach(x => { here.add(x.id); if(!deepEqual(x, there.get(x.id))) x.updatedAt = now(); });
@@ -2349,11 +2349,14 @@ function _syncForcedState(was){
   };
   ["tasks", "rewards", "tags"].forEach(k => list(out[k], was[k]));
   ["views", "metrics"].forEach(k => list(out.an[k], wasAn[k]));
-  if(!deepEqual(out.char, was.char)){
-    // A fresh character yields to a real one in merge(), unless the real one is marked as deleted.
-    if(was.char && _charUntouched(out.char) && !_charUntouched(was.char)) mark(CHAR_MARK);
-    out.char.updatedAt = now();
-  }
+  const fresh = _charUntouched(out.char), changed = !deepEqual(out.char, was.char);
+  // A fresh character yields to a real one in merge(), unless the real one is marked as deleted.
+  // Its stamp can be ahead of the clock here (_charStamp in app.js), the mark must not be older.
+  if(changed && was.char && fresh && !_charUntouched(was.char)) mark(CHAR_MARK, Number(was.char.updatedAt));
+  // The other way round: a real character that is pushed must be newer than the mark of an earlier fresh start,
+  // also when Dropbox has the same one already (from an older app version). now() can be behind the mark.
+  const goneAt = Math.max(0, ...out.deletions.concat(_rows(was.deletions) || []).map(d => d && d.id === CHAR_MARK && Number(d.at) || 0));
+  if(changed || (!fresh && goneAt && goneAt >= (Number(out.char.updatedAt) || 0))) out.char.updatedAt = Math.max(now(), goneAt + 1);
   const p = was.pause || {};
   if(out.pause.paused !== !!p.paused || !deepEqual(out.pause.pausedDays, p.pausedDays || [])) out.pause.at = now();
   return out;
@@ -3209,8 +3212,13 @@ async function syncEventsPush(opts){
     // F68: events this device uploaded once are gone here. An upload would delete them in Dropbox too,
     // so they come back from there first. With force always: the file is the only one who knows.
     let complete = false;
-    if(forcePush || (_evtLost(known, recs) && r.from >= Date.now() - ageLimit)){
+    const other = !!(known && known.other);   // not the file these counts are of, see syncEventsPull
+    if(forcePush || other || (_evtLost(known, recs) && r.from >= Date.now() - ageLimit)){
       complete = await _evtRestoreOwn(fname, recs, myDev, ageLimit, forcePush);
+      if(other && !complete && !forcePush){   // it could not be read: not overwritten blindly
+        anyBlocked = true; pushBlocked[fname] = { at: Date.now(), local: recs.length, known: known.count };
+        continue;
+      }
       if(complete){
         const all = await getEvents({ from: r.from, to: r.to, includeDiag: true, strict: true });
         if(all == null) throw new Error("event log could not be read");
@@ -3266,14 +3274,14 @@ async function syncEventsPush(opts){
     // F115: the file in Dropbox has exactly these events. The hash of last resort is too short to trust.
     const newHash = await uidHash(recs);
     recs.forEach(e => { if(e.ts > maxTs) maxTs = e.ts; });
-    if(!forcePush && known && known.hash === newHash && String(newHash).indexOf("fallback-") !== 0){ delete pushBlocked[fname]; continue; }
+    if(!forcePush && known && !known.other && known.hash === newHash && String(newHash).indexOf("fallback-") !== 0){ delete pushBlocked[fname]; continue; }
     // Upload the month
-    await dbxUploadText(EVENTS_DIR + "/" + fname, JSON.stringify(recs));
+    const up = await dbxUploadText(EVENTS_DIR + "/" + fname, JSON.stringify(recs));
     // Update the file counts with new count and hash
     // F8 (2026-08-18): a plain ARRAY, never a Set — this is persisted through
     // JSON.stringify by syncCfgSave(), and JSON.stringify(new Set([...])) yields {}.
     const newUids = recs.map(e => e.uid).filter(Boolean);
-    fileCounts[fname] = { count: recs.length, hash: newHash, uids: newUids };
+    fileCounts[fname] = { count: recs.length, hash: newHash, uids: newUids, rev: (up && up.rev) || undefined };
     // Clear any previous block for this file
     delete pushBlocked[fname];
   }
@@ -3425,9 +3433,16 @@ async function syncEventsPull(opts){
   if(isFullScan && typeof _qDiagPush === "function") _qDiagPush('evtFullScan', { entries: entries.length });
   // F115: an own file that is gone from Dropbox (or another account) goes up again. The next round is a
   // full upload for that, which sends only what is missing.
-  const fileCounts = Object.assign({}, cfg.evtFileCounts || {}), listed = new Set(entries.map(e => e.name));
+  const fileCounts = Object.assign({}, cfg.evtFileCounts || {}), listed = new Map(entries.map(e => [e.name, e.rev]));
   let gone = false;
-  Object.keys(fileCounts).forEach(n => { if(!listed.has(n)){ delete fileCounts[n]; gone = true; } });
+  Object.keys(fileCounts).forEach(n => {
+    const k = fileCounts[n], rev = listed.get(n);
+    if(!listed.has(n)){ delete fileCounts[n]; gone = true; }
+    else if(!k || !rev || k.rev === rev) return;
+    else if(!k.rev) fileCounts[n] = Object.assign({}, k, { rev });   // counted by an older version: taken as right, or all goes up again
+    // Not the file this device uploaded last (the account was changed and back): the next round compares, once.
+    else { fileCounts[n] = Object.assign({}, k, { rev, other: true }); gone = true; }
+  });
   const revs = Object.assign({}, cfg.evtFileRevs || {});
   const badRevs = Object.assign({}, cfg.evtBadRevs || {});
   let failed = null;

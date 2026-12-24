@@ -386,13 +386,19 @@ function checkStorageWarning(){
 // that is cheap to read on every save without parsing the full stored blob;
 // the full parse only happens in the rare case where another tab has already
 // written a higher seq.
+// The new stamp of the character after a change. The deletion mark of a fresh start that was pushed by force
+// (sync.js CHAR_MARK) can come from a clock that was ahead: with now() alone all later progress counts as deleted.
+function _charStamp(){
+  var d = (S.deletions||[]).find(function(x){ return x && x.id==="char"; });
+  return Math.max(now(), d ? (Number(d.at)||0) + 1 : 0);
+}
 function save(){
   var applying = (typeof syncIsApplying==="function" && syncIsApplying());
   // Stamp char.updatedAt only on a genuine user-driven char change (not while
   // sync is applying a merged state, which already carries its own updatedAt).
   if(!applying && S && S.char){
     var sig = _charSig(S.char);
-    if(_prevCharSig !== null && sig !== _prevCharSig){ S.char.updatedAt = now(); }
+    if(_prevCharSig !== null && sig !== _prevCharSig){ S.char.updatedAt = _charStamp(); }
     _prevCharSig = sig;
   } else if(S && S.char){
     _prevCharSig = _charSig(S.char);
@@ -8469,7 +8475,7 @@ function _ioStampImported(prev, keys, mode){
     // Merge: the same, the first sync decides between it and the one in Dropbox.
     _adoptStateStamps();
     // 'char' is the mark of a fresh start that was pushed by force (sync.js CHAR_MARK).
-    if(wins || gone.char>=(S.char.updatedAt||0)) S.char.updatedAt = now();
+    if(wins || gone.char>=(S.char.updatedAt||0)) S.char.updatedAt = _charStamp();
   }
 }
 // Added to the question before a restore: sync changes what Replace means.

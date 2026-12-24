@@ -23,6 +23,15 @@ async function wrongByB(B){
   B.S.char.gold = 999; B.S.char.updatedAt = B.ev('now()'); B.S.prefs.paused = true; B.S.prefs.pausedAt = B.ev('now()');
   B.ev('save()'); await sync(B);
 }
+const lvls = (c, A, B) => [state(c), A.S, B.S].map(s => s.char.lvl).join(), xps = (c, A, B) => [state(c), A.S, B.S].map(s => s.char.xp).join();
+// Both have level 9, then A starts again and pushes that with a clock that is `ahead`. `old` is a backup with level 9.
+async function freshAhead(ahead = 600000){
+  const p = await pair(), { c, A, B, clock } = p; Object.assign(A.S.char, { lvl: 9, xp: 50 }); A.ev('save()'); await sync(A); await sync(B); await sync(A);
+  const old = await A.backup(), old9 = state(c).char; clock.v = ahead;
+  A.ev('S.char=freshState().char'); A.ev('save()'); await A.ev('syncForcePush()'); await wait(10); await sync(B);
+  check('level 1 on both', lvls(c, A, B) === '1,1,1', lvls(c, A, B));
+  return Object.assign(p, { old, old9 });
+}
 run([
 ['F73: the pushed state holds on both devices', async () => {
   const { c, A, B } = await pair(); await wrongByB(B); const want = plain(A.S);
@@ -53,6 +62,39 @@ run([
   check('level 1 everywhere', [state(c), A.S, B.S].every(s => s.char.lvl === 1 && s.char.gold === 0), [state(c).char, A.S.char, B.S.char]);
   Object.assign(B.S.char, { xp: 7, updatedAt: B.ev('now()') }); B.ev('save()'); await sync(B); await sync(A);
   check('and new progress counts', A.S.char.xp === 7 && state(c).char.xp === 7, A.S.char);
+}],
+['a fresh start pushed by a clock that is ahead: later progress stays', async () => {
+  const { c, A, B, clock } = await freshAhead();
+  B.S.char.xp = 7; B.ev('save()'); await sync(B); await sync(A); await sync(B);
+  check('7 xp everywhere', xps(c, A, B) === '7,7,7', xps(c, A, B));
+  clock.v = 0; A.S.char.xp = 12; A.ev('save()'); await sync(A); await sync(B); await sync(A);
+  check('also on A, once its clock is right', xps(c, A, B) === '12,12,12', xps(c, A, B));
+  B.S.char.xp = 20; B.ev('save()'); await sync(B); await sync(A); await sync(B);
+  check('and with the next change', xps(c, A, B) === '20,20,20', xps(c, A, B));
+}],
+['the same: another fresh start still replaces that progress', async () => {
+  const { c, A, B, clock } = await freshAhead(); clock.v = 0;
+  B.S.char.xp = 7; B.ev('save()'); await sync(B); await sync(A);
+  A.ev('S.char=freshState().char'); A.ev('save()'); await A.ev('syncForcePush()'); await wait(10);
+  await sync(B); await sync(A); await sync(B);
+  check('0 xp everywhere', xps(c, A, B) === '0,0,0', xps(c, A, B));
+}],
+['the same: a backup and a forced push of the old character hold', async () => {
+  const { c, A, B, clock, old } = await freshAhead(); clock.v = 0;
+  await B.apply(old, ['char'], 'replace'); await sync(B); await sync(A); await sync(B);
+  check('the imported level 9 stays', lvls(c, A, B) === '9,9,9', lvls(c, A, B));
+  const x = await freshAhead(); x.clock.v = 0;
+  x.B.sb.__old = x.old9; x.B.ev("S.char=Object.assign({},__old,{updatedAt:5});_adoptStateStamps();save()"); await x.B.ev('syncForcePush()'); await wait(10);
+  await sync(x.B); await sync(x.A); await sync(x.B);
+  check('the pushed level 9 stays', lvls(x.c, x.A, x.B) === '9,9,9', lvls(x.c, x.A, x.B));
+}],
+['a forced push of the old character holds, also when Dropbox has it already', async () => {
+  const { c, A, B, old9, clock } = await freshAhead(1500);
+  // a device with an older app version put level 9 back, the mark stayed
+  const f = c.files.get('/state.json'), w = JSON.parse(f.text); w.state.char = old9; c.files.set('/state.json', { text: JSON.stringify(w), rev: 'old-app' });
+  await B.ev('syncForcePull()'); await wait(10); check('B took level 9', B.S.char.lvl === 9);
+  await B.ev('syncForcePush()'); await wait(10); await sync(A); await sync(B); await sync(A);
+  check('level 9 everywhere', lvls(c, A, B) === '9,9,9', lvls(c, A, B));
 }],
 ['a failed force push changes nothing here, and nothing later', async () => {
   const { c, A, B } = await pair(); await wrongByB(B); const before = A.ev('JSON.stringify(syncSubset())');

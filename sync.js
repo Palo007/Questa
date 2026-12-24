@@ -3951,7 +3951,7 @@ function confirmForcePull(){
   }
   confirmDialog(
     'Force pull — overwrite this device?',
-    "This replaces what's on THIS device with whatever is in Dropbox. Anything on this device that hasn't synced yet will be lost. To go back, use Restore Snapshot in Settings: it holds the copies saved on this device.\n\nNote: normal sync now protects newer edits on each device, so a Force Push from another device will NOT overwrite a newer change you made here. If you want this device to show ONLY the exact state that is in Dropbox, use this Force Pull; to make EVERY device match Dropbox exactly, run Force Pull on each device (or do a full app reset — clear the app's site data / reinstall — which wipes all local data and re-pulls from Dropbox)."
+    "This replaces what's on THIS device with whatever is in Dropbox. Anything on this device that hasn't synced yet will be lost. To go back, use Restore Snapshot in Settings: it holds the copies saved on this device.\n\nNote: a Force Push from another device reaches this one at its next normal sync, so you rarely need this. Only what was changed here after that push stays."
   ).then(async ok=>{
     if(!ok) return;
     if(_syncInFlight){   // F10: this can take a while, and what the user does meanwhile would be lost

@@ -1115,14 +1115,8 @@ function resolveDailyConflict(l, r, localDeviceId, remoteDeviceId, b){
 function normalizeDailyResets(tasks, mergedLastCron){
   if(!Array.isArray(tasks)) return tasks;
   return tasks.map(t=>{
-    if(!t || t.type!=='daily') return t;
-    if(!t.done){
-      // F52: a subtask ticked before the new day is over too; the app clears it at its own new
-      // day, which does not run any more once lastCron came from the other device.
-      const old = c => !!(c && c.done && c.touchedAt) && dayStampOf(c.touchedAt) < (mergedLastCron || 0);
-      if(!Array.isArray(t.checklist) || !t.checklist.some(old)) return t;
-      return Object.assign({}, t, { checklist: t.checklist.map(c => old(c) ? Object.assign({}, c, {done:false}) : c) });
-    }
+    // Known limit: an old subtask tick can survive here. Its day is unknown (touchedAt is only a time), so clearing it lost ticks of today in other time zones.
+    if(!t || t.type!=='daily' || !t.done) return t;
     // 2026-09-18: doneDayOf, not dayStampOf(doneAt) — same cross-timezone frame
     // problem as resolveDailyConflict. mergedLastCron is a frozen local day stamp,
     // so the value it is compared against must be frozen too, or a device one zone
@@ -1594,13 +1588,16 @@ function mergeCollection(baseArr, localArr, remoteArr, remoteSavedAt, localSaved
     // can't arbitrate completion-vs-reset conflicts for dailies any more; hand
     // those off to resolveDailyConflict (doneAt/missedOn channel). Every other
     // type (todos, habits, rewards, tags, an.views/metrics) is unaffected.
-    let winner, missed = null;
+    let winner, missed = null, unticked = null;
     if((l && l.type==='daily') || (r && r.type==='daily')){
       winner = resolveDailyConflict(l, r, _localDev, remoteDeviceId, b);
+      // An un-tick decides only what belongs to the tick: a newer copy keeps its note, title, ...
+      const kept = winner === l ? r : l;
+      if(_isUntick(b, winner, kept) && _ua(kept) > _ua(winner)){ unticked = winner; winner = kept; }
       // Won only by the miss that a new day wrote (no edit): the newer copy of the user counts,
       // with the result of that new day (see runCron).
       const other = winner === l ? r : l, day = dailyEventDay(winner);
-      if(!winner.done && day > dailyEventDay(other) && winner.missedOn === day && _ua(other) > _ua(winner)){ missed = winner; winner = other; }
+      if(!unticked && !winner.done && day > dailyEventDay(other) && winner.missedOn === day && _ua(other) > _ua(winner)){ missed = winner; winner = other; }
     } else {
       const lu = (l && l.updatedAt) || 0;
       const ru = (r && r.updatedAt) || 0;
@@ -1626,6 +1623,11 @@ function mergeCollection(baseArr, localArr, remoteArr, remoteSavedAt, localSaved
     // and swapped winnerDev/loserDev. tests/conflict-attribution.test.js T5 missed it
     // because its fixture is a checklist-less todo, so identity happened to survive.
     const _winIsLocal = (winner === l);
+    if(unticked){
+      winner = Object.assign({}, winner, { done: false, streak: unticked.streak, value: unticked.value, history: unticked.history, _gr: null });
+      delete winner.doneAt; delete winner.doneDay; delete winner._histCreated;
+      if(unticked.missedOn) winner.missedOn = unticked.missedOn; else delete winner.missedOn;
+    }
     if(missed) winner = Object.assign({}, winner, { done: false, missedOn: missed.missedOn, streak: missed.streak, value: missed.value, history: missed.history });
     // F4 (2026-07-11): the whole-object winner above still discards the
     // OTHER side's checklist wholesale. Splice in a per-subtask merge
@@ -1961,9 +1963,10 @@ function _accumCounters(b, l, r, winner, localDeviceId, remoteDeviceId){
 
 // One row per LOCAL day for S.charHistory ({date:<ms>, lvl, xp, hp, ...}; S.history is always
 // empty). A row is one observation: it wins or loses as a whole, never mixed from two rows.
-// F36: the later row counts, because a death lowers level and XP. If only one side changed the
-// day since the base its row counts, or an app with the old rule (higher level) and this one
-// would upload in turns. A row missing on one side is no deletion; a malformed row is skipped.
+// F36: the later row counts, because a death lowers level and XP. If only the other side changed
+// the day since the base its row counts, or an app with the old rule (higher level) and this one
+// would upload in turns. Not so for the own side: its older row comes from storage that fell back.
+// A row missing on one side is no deletion; a malformed row is skipped.
 function mergeDayArray(localArr, remoteArr, baseArr){
   const later = (a, b) => (a.date || 0) !== (b.date || 0) ? (a.date || 0) > (b.date || 0)
     : stableStringify(a) > stableStringify(b);
@@ -1979,7 +1982,7 @@ function mergeDayArray(localArr, remoteArr, baseArr){
   const base = byDay(baseArr), out = byDay(localArr);
   byDay(remoteArr).forEach((r, day) => {
     const l = out.get(day), b = base.get(day);
-    if(!l || (b && deepEqual(l, b)) || (!(b && deepEqual(r, b)) && later(r, l))) out.set(day, r);
+    if(!l || (b && deepEqual(l, b)) || later(r, l)) out.set(day, r);
   });
   return [...out.values()].map(x => Object.assign({}, x)).sort((a, b) => (a.date || 0) - (b.date || 0));
 }
@@ -2090,9 +2093,15 @@ function _mergeInner(base, local, remote, remoteSavedAt, localSavedAt, localDevi
       // branch on the paused boolean or on pausedDays. Do not clamp the raw pair.
       const lAtc = _clampFuture(lAt), rAtc = _clampFuture(rAt);
       // F41: who changed it since the base decides, so a wrong clock cannot make both sides keep
-      // their own value. Without a base: the newer `at`; on a tie "paused", it costs no streak.
+      // their own value. But a later `at` of the other side wins (paused and back is a change too),
+      // and a local state from before the base (storage fell back, see GUARD 3) changed nothing.
+      // Without a base: the newer `at`; on a tie "paused", it costs no streak.
       const known = [baseP, localP, remoteP].every(p => typeof p.paused === 'boolean');
-      const paused = known ? (localP.paused === baseP.paused ? remoteP : localP).paused
+      const back = localSavedAt != null && (Number(baseP.at) || 0) >= Number(localSavedAt);
+      const localWins = !back && localP.paused !== baseP.paused;
+      const first = localWins ? localP : remoteP, other = localWins ? remoteP : localP;
+      const later = !back && (Number(other.at) || 0) !== (Number(baseP.at) || 0) && _clampFuture(other.at) > _clampFuture(first.at);
+      const paused = known ? (later ? other : first).paused
         : lAtc === rAtc ? !!(localP.paused || remoteP.paused) : !!(lAtc > rAtc ? localP : remoteP).paused;
       const _union = [].concat(baseP.pausedDays || [], localP.pausedDays || [], remoteP.pausedDays || [])
         .filter(v => typeof v === "number" && isFinite(v));

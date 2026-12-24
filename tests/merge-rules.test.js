@@ -67,6 +67,11 @@ async function each(name, n, tasks, act, look, want){
     async (D, w) => { await ticked(D, w); note(D[0], 'd', 'n'); untick(D[1], 'd'); }, done, false);
   await each('F64 ... or after it', 2, [daily('d')],
     async (D, w) => { await ticked(D, w); untick(D[1], 'd'); note(D[0], 'd', 'n'); }, done, false);
+  await each('F64 ... and the note written after the un-tick stays too', 2, [daily('d')],
+    async (D, w) => { await ticked(D, w); untick(D[1], 'd'); note(D[0], 'd', 'n'); },
+    d => { const t = task(d, 'd'); return [t.done, t.notes, t.streak, 'doneAt' in t, 'doneDay' in t]; }, [false, 'n', 0, false, false]);
+  await each('F64 ... also when the new day of the other device came before the note', 2, [daily('d')],
+    async (D, w) => { await ticked(D, w); untick(D[1], 'd'); w.T += 864e5; cron(D[0]); note(D[0], 'd', 'n'); }, d => [done(d), task(d, 'd').notes, task(d, 'd').streak], [false, 'n', 0]);
   await each('F64 un-ticked on both, then ticked again on one: the tick stays', 2, [daily('d')],
     async (D, w) => { await ticked(D, w); untick(D[0], 'd'); untick(D[1], 'd'); tick(D[0], 'd'); }, d => [done(d), task(d, 'd').streak], [true, 1]);
   await each('F64 a tick stays although the other device changed the daily after it', 2, [daily('d')],
@@ -90,12 +95,29 @@ async function each(name, n, tasks, act, look, want){
   for(const n of [2, 3]) await each('F48 (' + n + ') the list of devices settles too', n, four,
     async D => { D.forEach((d, i) => { d.S.devices = D.slice(i).concat(D.slice(0, i)).map((x, k) => ({ id: 'dev' + (i + k) % n, name: 'n', updatedAt: 5 })); d.save(); }); }, d => names(d).split(',').length, n);
 
-  // F52
+  // F52: a subtask ticked today stays, whatever day its time is in the zone of the other device.
+  // Known limit instead: one ticked yesterday and synced after the other device's new day stays too.
   const subs = d => task(d, 'd').checklist.filter(c => c.done).map(c => c.id).join('');
-  await each('F52 subtasks ticked yesterday do not come back after the new day of the other device', 2, [daily('d')],
-    async (D, w) => { sub(D[0], 'd', 'a'); w.T += 864e5; cron(D[1]); sub(D[1], 'd', 'b'); await D[1].sync(); }, subs, 'b');
-  await each('F52 a daily done today keeps the subtasks', 2, [daily('d')],
-    async (D, w) => { w.T += 864e5; D.forEach(cron); await w.sync(); sub(D[0], 'd', 'a'); tick(D[0], 'd'); note(D[1], 'd', 'n'); }, subs, 'a');
+  await each('F52 a subtask ticked just after midnight stays, the other device is one zone behind', 2, [daily('d')],
+    async (D, w) => { const [a, b] = D; a.tz = 1; b.tz = 0;
+      w.T = Date.UTC(2026, 11, 1, 23, 30); cron(a); sub(a, 'd', 'a'); await a.sync();
+      w.T = Date.UTC(2026, 11, 2, 7); await b.sync(); cron(b); }, subs, 'a');
+  await each('F52 ... also after a flight to a zone where it is still the day before', 2, [daily('d')],
+    async (D, w) => { D.forEach(d => { d.tz = 9; }); w.T = Date.UTC(2026, 11, 1, 23); D.forEach(cron); await w.sync(); await w.sync();
+      D.forEach(d => { d.tz = -8; }); w.T += 2 * 36e5; sub(D[0], 'd', 'a'); }, subs, 'a');
+  for(const order of [[0, 1], [1, 0]]){
+    const w = await start(2, [daily('d')]), [a, b] = w.devs, by = order.map(i => w.devs[i]);
+    a.tz = -8; b.tz = 9;
+    w.T = Date.UTC(2026, 11, 2, 14); w.devs.forEach(cron); await w.sync(); await w.sync();
+    sub(a, 'd', 'a'); w.T = Date.UTC(2026, 11, 2, 16); cron(b); await b.sync(); await w.sync(...by); await w.sync(...by);
+    check('F52 ... and stays while the other device is a day ahead (order ' + order.join('') + ')', subs(a), 'a');
+  }
+  for(const order of [[0, 1], [1, 0]]){   // the last new day lies in the future, no new day runs until then
+    const w = await start(2, [daily('d')]), [a, b] = w.devs, by = order.map(i => w.devs[i]), seen = [];
+    a.skew = 10 * 864e5; cron(a); a.skew = 0;
+    for(let k = 0; k < 4; k++){ w.T += 864e5; w.devs.forEach(cron); sub(b, 'd', 'a'); await w.sync(...by); await w.sync(...by); seen.push(subs(b)); }
+    check('F52 ... and after a clock was once ten days ahead (order ' + order.join('') + ')', seen, ['a', 'a', 'a', 'a']);
+  }
 
   // F4: D[1] is 18 hours ahead and starts its new day, for D[0] the daily is still done today.
   // Until D[0] has its new day too, both really show different things.
@@ -114,8 +136,16 @@ async function each(name, n, tasks, act, look, want){
   const paused = d => !!d.S.prefs.paused;
   for(const n of [2, 3]) await each('F41 the pause ends everywhere although it was started with a clock 10 minutes ahead (' + n + ')', n, null,
     async (D, w) => { D[0].skew = 6e5; pause(D[0], true); await w.sync(); await w.sync(); pause(D[1], false); }, paused, false);
-  await each('F41 a pause on one side stays, a change and back on the other is none', 2, null,
-    async D => { pause(D[0], true); pause(D[1], true); pause(D[1], false); }, paused, true);
+  // Was `true` until 2026-12-24 ("there and back is no change"). But the user ended the pause last,
+  // and the base alone cannot tell this from "nothing done": `at` can, so the later one counts.
+  await each('F41 paused on both, then ended on one: the pause is over', 2, null,
+    async D => { pause(D[0], true); pause(D[1], true); pause(D[1], false); }, paused, false);
+  await each('F41 ... and the other way round: ended on both, then paused on one', 2, null,
+    async (D, w) => { pause(D[0], true); await w.sync(); await w.sync(); pause(D[0], false); pause(D[1], false); pause(D[1], true); }, paused, true);
+  await each('F41 the answer to the upload of a pause got lost, the other device uploads, then the pause ends', 2, null,
+    async D => { pause(D[0], true); D[0].fail = 2; await D[0].sync(); add(D[1], 'x'); await D[1].sync(); pause(D[0], false); }, paused, false);
+  for(const on of [true, false]) await each('F41 the storage falls back to before pause ' + on, 2, null,
+    async (D, w) => { pause(D[0], !on); await w.sync(); await w.sync(); const old = copy(D[0].S); w.T += 60000; pause(D[0], on); await w.sync(); await w.sync(); D[0].S = old; }, paused, on);
   for(const order of [[0, 1], [1, 0]]){   // first sync ever: no base, the same time on both sides
     const w = world(2), [a, b] = w.devs; a.S.prefs = { paused: true, pausedAt: 5 }; b.S.prefs = { paused: false, pausedAt: 5 };
     const quiet = await settle(w, order.map(i => w.devs[i]));
@@ -137,6 +167,10 @@ async function each(name, n, tasks, act, look, want){
       async (D, w) => { snap(D[0], 5, 9); await w.sync(); await w.sync(); snap(D[n - 1], 4, 50); }, row, '4,50');
     await each('F36 two rows of the same time (' + n + ')', n, null, async (D, w) => { const at = w.T; snap(D[0], 5, 8, at); snap(D[n - 1], 5, 9, at); }, row, '5,9');
   }
+
+  for(const n of [2, 3]) await each('F36 the storage falls back to before the last row of the day (' + n + ')', n, null, async (D, w) => {
+    snap(D[0], 5, 9); await w.sync(); await w.sync(); const old = copy(D[0].S);
+    snap(D[0], 4, 50); await w.sync(); await w.sync(); D[0].S = old; }, row, '4,50');
 
   // F49: the round of D[1] merges twice, because D[0] changes the daily in between
   if(!MIXED){
@@ -169,7 +203,7 @@ async function each(name, n, tasks, act, look, want){
     // more than 2 minutes apart is a wrong clock for the app, which cannot order things then
     D.forEach(d => { d.skew = (rnd(111) - 55) * 1000; });
     for(let phase = 0; phase < 4 && !problems.length; phase++){
-      const by = {}, want = {}, gone = new Set(), lost = new Set(), paused0 = !!D[0].S.prefs.paused, mark = (what, i, v) => { (by[what] = by[what] || new Set()).add(i); want[what] = v; };
+      const by = {}, want = {}, gone = new Set(), lost = new Set(), mark = (what, i, v) => { (by[what] = by[what] || new Set()).add(i); want[what] = v; };
       steps.push('--- phase ' + phase);
       for(let k = 0; k < 14; k++){
         const i = rnd(D.length), d = D[i], op = rnd(13), pick = d.S.tasks.filter(t => t.type !== 'habit'), t = pick[rnd(pick.length)];
@@ -192,14 +226,13 @@ async function each(name, n, tasks, act, look, want){
       if(D.some(d => D[0].stableStringify(JSON.parse(all(d))) !== D[0].stableStringify(JSON.parse(all(D[0]))))) bad('not equal');
       if(!MIXED) for(const t of S.tasks) if(t.type === 'daily'){
         if(t.done && t.doneDay < S.lastCron) bad(t.id + ' done on an old day');
-        if(!t.done && (t.checklist || []).some(c => c.done && D[0].dayStampOf(c.touchedAt) < S.lastCron)) bad(t.id + ' old subtask tick');
       }
       if(!MIXED) for(const k in want) if(by[k].size === 1){
         const v = want[k], t = task(D[0], k), ids = S.tasks.map(x => x.id);
         // The answer to its upload got lost and others uploaded on top: the base of this device does not
         // have its own last change, so a second one (tick and un-tick, add and drag) can look like none.
         const blind = [...by[k]].some(i => lost.has(i));
-        if(k === 'pause'){ if(v !== paused0 && !!S.prefs.paused !== v) bad('pause lost'); }   // there and back is no change (F41)
+        if(k === 'pause'){ if(!!S.prefs.paused !== v) bad('pause lost'); }
         else if(k === 'order'){ if(blind) continue; const both = v.filter(x => ids.includes(x) && !gone.has(x));   // a deleted task that comes back has lost its place
           if(ids.filter(x => both.includes(x)).join() !== both.join()) bad('drag lost: ' + ids + ' / ' + v); }
         else if(v === 'gone' ? !!t : !t) bad(k + (t ? ' came back' : ' lost'));

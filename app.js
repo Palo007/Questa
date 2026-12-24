@@ -1098,20 +1098,6 @@ function logEvent(ev){
   }
   idbOpen().then(db=>attempt(db, false)).catch(()=>{ /* IDB unavailable (e.g. private mode) — silently skip logging */ });
 }
-// android-inbox-step1 (D3): does the events store already hold a record with this
-// uid? The inbox consumer (sync.js syncInboxConsume) asks this before applying a
-// phone log, so a retry or a crash-recovery pass never credits the same tap twice.
-// REJECTS on any IDB failure on purpose: "unknown" must never read as "absent",
-// because absent means "apply it", and a wrong apply is a double count.
-function evtHasUid(uid){
-  return idbOpen().then(db=>new Promise((resolve, reject)=>{
-    try{
-      const req = db.transaction(EVENTS_STORE, "readonly").objectStore(EVENTS_STORE).index("uid").count(uid);
-      req.onsuccess = ()=>resolve((req.result||0) > 0);
-      req.onerror = ()=>reject(req.error || new Error("evtHasUid failed"));
-    }catch(e){ reject(e); }
-  }));
-}
 /* BEGIN_EVENTS_HELPERS */
 // Async read API: resolve to events in [from,to] (ms, inclusive) optionally
 // filtered by kind and/or taskId. Uses the ts index range so we never load the
@@ -2260,17 +2246,6 @@ function findMissedReminderSlots(tasks, lastCheckMs, nowMs, includeToday) {
   return out;
 }
 /* END_REMINDER_HELPERS */
-// Phase 1C todo 15/16: on Android, native AlarmManager (ReminderSync/ReminderReceiver)
-// owns reminders so the phone still fires them while Questa is closed. The web
-// app must not also fire, or the user gets two notifications for the same slot.
-// Flag lives in sessionStorage, NOT localStorage: localStorage is shared with
-// plain desktop/mobile Chrome on the same profile and would wrongly mute
-// reminders there too. Set once at boot when the Android launcher's start URL
-// carries ?nr=1, meaning native alarms are ready (see parseNativeRemindersParam
-// and the boot code near the ?tab= deep-link handler).
-function nativeRemindersActive(){
-  try{ return sessionStorage.getItem('questa.nativeReminders') === '1'; }catch(e){ return false; }
-}
 let _schedulerInterval = null;
 function startReminderScheduler() {
   if (_schedulerInterval) clearInterval(_schedulerInterval);
@@ -2347,7 +2322,7 @@ function runReminderPass() {
   try { lastCheck = parseInt(localStorage.getItem('questa.reminderLastCheck') || '', 10); } catch (e) {}
   // S3 review: bad task data must not stop the stamp or today's checkReminders().
   try {
-    if (S.prefs && S.prefs.notificationsEnabled && !nativeRemindersActive()) {
+    if (S.prefs && S.prefs.notificationsEnabled) {
       // With permission granted, today's passed slots go out through the existing
       // same-day "Missed at" path in checkReminders(); without it they would vanish.
       const includeToday = (typeof Notification === 'undefined' || Notification.permission !== 'granted');
@@ -2625,19 +2600,6 @@ function parseTabParam(search){
     return (typeof TABS!=='undefined' && TABS && TABS.indexOf(String(tab))!==-1) ? String(tab) : null;
   }catch(e){ return null; }
 }
-// The Android launcher appends ?nr=1 to the start URL only when native alarms
-// are ready. Strips just that param so other deep-link params (?tab=, ?code=)
-// survive for the handlers that read location.search afterward.
-function parseNativeRemindersParam(search){
-  try{
-    var q=(typeof search==='string')?search:'';
-    var sp=new URLSearchParams(q.charAt(0)==='?'?q.slice(1):q);
-    var active = sp.get('nr')==='1';
-    if(active) sp.delete('nr');
-    var cleaned = sp.toString();
-    return { active: active, cleanedSearch: cleaned ? ('?'+cleaned) : '' };
-  }catch(e){ return { active:false, cleanedSearch:(typeof search==='string')?search:'' }; }
-}
 // Per-habit Android shortcut setting. quickLog was a plain tick (true = +1) before
 // 2026-09-24; 'down' and 'both' were added then. Anything else truthy counts as +1.
 function quickLogMode(t){
@@ -2645,61 +2607,12 @@ function quickLogMode(t){
   if(!q) return 'off';
   return (q==='down'||q==='both')?q:'up';
 }
-// Directions the Android app gets a long-press item for, limited to the habit's own buttons.
-function quickLogDirs(t){
-  var m=quickLogMode(t), out=[];
-  if((m==='up'||m==='both') && t.up!==false) out.push(1);
-  if((m==='down'||m==='both') && t.down!==false) out.push(-1);
-  return out;
-}
-function quickLogTargetOk(t, dir){
-  if(!t || t.type!=='habit') return false;
-  if(dir!==1 && dir!==-1) return false;
-  return true;
-}
-// android-inbox-step1 (D3/D4): apply one phone log from the Dropbox inbox. Called by
-// sync.js syncInboxConsume after the pull and BEFORE syncSubset(), so the change
-// rides in this round's upload exactly like a tap made just before sync. The caller
-// has already ruled out duplicates (evtHasUid) and the boot gate; both are checked
-// again here because a wrong apply is a double count.
-// D4: only a tap from TODAY (local calendar) moves counters/XP. Habits have no
-// "yesterday" path (creditYesterday is dailies-only), so an older tap is recorded
-// as a history event only -- never credited to today.
-// Returns 'applied' | 'eventOnly' | 'unknown' | 'gated' | 'error'.
-function applyInboxLog(rec, nowMs){
-  try{
-    if(!rec) return 'unknown';
-    var tNow=(typeof nowMs==='number'&&nowMs>0)?nowMs:Date.now();
-    var dir=(rec.dir===-1)?-1:(rec.dir===1?1:0);
-    var t=null;
-    try{ t=(typeof S!=='undefined' && S && S.tasks)?S.tasks.find(function(x){ return x&&x.id===rec.habitId; }):null; }catch(e){ t=null; }
-    if(!quickLogTargetOk(t, dir)) return 'unknown';
-    var gated=false;
-    try{ gated=(typeof bootGateBlocksInput==='function')?!!bootGateBlocksInput():false; }catch(e){ gated=true; }
-    if(gated) return 'gated';
-    var evt={uid:'inbox-'+rec.id, ts:rec.ts, src:rec.src||'android-shortcut'};
-    if(localDayKey(rec.ts)===localDayKey(tNow)){
-      var before=(t.cUp||0)+(t.cDown||0);
-      scoreHabit(t.id, dir, null, {evt:evt, atMs:rec.ts});
-      if(((t.cUp||0)+(t.cDown||0))<=before) return 'error';
-      try{ toast((dir>0?'+1 · ':'−1 · ')+(t.title||'habit')+' (phone)'); }catch(e){}
-      return 'applied';
-    }
-    logEvent(Object.assign({kind:'habitTap', dir:dir, taskId:t.id, taskTitle:t.title, late:true, scored:false}, evt));
-    try{ toast('Late log saved to history · '+(t.title||'habit')); }catch(e){}
-    return 'eventOnly';
-  }catch(e){ return 'error'; }
-}
 /* END_QUICKLOG_HELPERS */
-// meta (optional, android-inbox-step1): {evt, atMs}. evt is merged into every event
-// this tap logs (the inbox passes its uid + real tap ts); atMs backdates the history
-// point. Every existing caller passes 3 args and is unchanged.
-function scoreHabit(id, dir, ev, meta){
+function scoreHabit(id, dir, ev){
   if(bootGateBlocksInput()){ toast('Syncing…'); return; } // D3 todo 11: MUST stay the first statement
   if(_suppressHabitClick===id){ _suppressHabitClick=null; return; }  // ignore the click fired right after a long-press
   const t=S.tasks.find(x=>x.id===id); if(!t)return;
-  if(!meta && tapStartsNewDay()) return;
-  const _mEvt=(meta&&meta.evt)||null, _mAt=(meta&&meta.atMs)||undefined;
+  if(tapStartsNewDay()) return;
   if(t.difficulty==='log'){
     // Log habit: a pure tally. NO xp/gold/mp/hp, and value/color never changes.
     // Any tap (+ or −) increments the period counter; a non-zero counter is what
@@ -2710,12 +2623,12 @@ function scoreHabit(id, dir, ev, meta){
     const _rpt = t.repsPerTap || repsPerTap(t.title);
     if(dir>0){
       t.cUp=(t.cUp||0)+1;
-      logHistory(t,{value:t.value,reps:_rpt,repCounted:true,scored:false},_mAt);
-      logEvent(Object.assign({kind:'habitTap', dir:1, taskId:t.id, taskTitle:t.title, reps:_rpt, value:t.value, log:true}, _mEvt));
+      logHistory(t,{value:t.value,reps:_rpt,repCounted:true,scored:false});
+      logEvent({kind:'habitTap', dir:1, taskId:t.id, taskTitle:t.title, reps:_rpt, value:t.value, log:true});
     } else {
       t.cDown=(t.cDown||0)+1;
-      logHistory(t,{value:t.value,reps:_rpt,repCounted:true,scored:false},_mAt);
-      logEvent(Object.assign({kind:'habitTap', dir:-1, taskId:t.id, taskTitle:t.title, reps:_rpt, value:t.value, log:true}, _mEvt));
+      logHistory(t,{value:t.value,reps:_rpt,repCounted:true,scored:false});
+      logEvent({kind:'habitTap', dir:-1, taskId:t.id, taskTitle:t.title, reps:_rpt, value:t.value, log:true});
     }
     buzz(50); floatFx('logged','pos',ev);
     t.updatedAt=now();
@@ -2728,15 +2641,15 @@ function scoreHabit(id, dir, ev, meta){
     t.value=clamp(t.value+valueDelta(t.value),-47.27,99);
     t.cUp=(t.cUp||0)+1;
     const _rpt = t.repsPerTap || repsPerTap(t.title);
-    logHistory(t,{value:t.value,scoredUp:1,reps:_rpt,repCounted:true,scored:true},_mAt);
-    logEvent(Object.assign({kind:'habitTap', dir:1, taskId:t.id, taskTitle:t.title, reps:_rpt, value:t.value}, _mEvt));
+    logHistory(t,{value:t.value,scoredUp:1,reps:_rpt,repCounted:true,scored:true});
+    logEvent({kind:'habitTap', dir:1, taskId:t.id, taskTitle:t.title, reps:_rpt, value:t.value});
     bumpAvatar(); buzz(50); floatFx(fxGain(r.xp,r.gold),'pos',ev);
   } else {
     const dmg=missDamage(t);
     t.value=clamp(t.value-valueDelta(t.value),-47.27,99);
     t.cDown=(t.cDown||0)+1;
-    logHistory(t,{value:t.value,scoredDown:1},_mAt);
-    logEvent(Object.assign({kind:'habitTap', dir:-1, taskId:t.id, taskTitle:t.title, value:t.value, dmg:dmg}, _mEvt));
+    logHistory(t,{value:t.value,scoredDown:1});
+    logEvent({kind:'habitTap', dir:-1, taskId:t.id, taskTitle:t.title, value:t.value, dmg:dmg});
     takeDamage(dmg); buzz(100); floatFx('-'+dmg.toFixed(1)+' HP','neg',ev);
   }
   t.updatedAt=now();
@@ -6875,7 +6788,7 @@ function drawSheet(){
         '<button onclick="adjustCount(-1,-1)">−</button>'+
         '<button onclick="adjustCount(1,-1)">+</button></div></div>'+
       '<div class="small" style="margin-top:6px">This only corrects the number: no XP, gold or HP is given or taken.</div>';
-    // Android long-press items (quickLog: false | true = +1 | 'down' = −1 | 'both'); see quickLogDirs()
+    // Android long-press items (quickLog: false | true = +1 | 'down' = −1 | 'both')
     var _qlv=quickLogMode(t);
     h+='<label>Android shortcut</label><div class="seg" id="eQuickLog">'+
       [['off','Off','false'],['up','+1','true'],['down','−1','\'down\''],['both','+1 and −1','\'both\'']].map(function(o){
@@ -8092,8 +8005,8 @@ const _EXPORT_FIELD_MAP = {
   winner:'wn', loser:'lo', charTitle:'ctt', day:'dyy', late:'lt',
   source:'o', synthetic:'sy', repCounted:'rc', inferred:'in'
 };
-// Three event fields with short names that no code stands for (applyInboxLog and the
-// Android app write src, _hlcHeal writes was and to). Reading accepts them, because
+// Three event fields with short names that no code stands for (the Android app and older
+// versions wrote src, _hlcHeal writes was and to). Reading accepts them, because
 // existing backups hold them; buildBackupFile leaves them out, because every older
 // version refuses a file that has them. A NEW event field needs a longer name.
 const _EXPORT_KNOWN_LONG = ['src','was','to'];
@@ -9793,18 +9706,6 @@ if(LOAD_FAILED){
     try{ toast('Saved data could not be read. The original is kept in this browser as "' + LOAD_FAILED.key + '". Restore a backup before adding anything.'); }catch(e){}
   }, 600);
 }
-// mark this session as having native AlarmManager reminders ready, from the
-// ?nr=1 query param the Android launcher appends to the start URL; strip only
-// that param so ?tab=/?code= survive for the handlers below.
-try{
-  if(typeof location!=='undefined' && location && typeof location.search==='string'){
-    var _nr=parseNativeRemindersParam(location.search);
-    if(_nr.active){
-      try{ sessionStorage.setItem('questa.nativeReminders','1'); }catch(e){}
-      try{ history.replaceState(null,'', location.pathname + _nr.cleanedSearch + location.hash); }catch(e){}
-    }
-  }
-}catch(e){}
 bootStartDay(); // D3 todo 13: gates only the day-rollover decision, never the paint
 try{ if(typeof location!=='undefined' && location && typeof location.search==='string'){ var _tab=parseTabParam(location.search); if(_tab){ TAB=_tab; try{ history.replaceState(null,'','./'); }catch(e){} render(); } } }catch(e){} // ?tab= deep link from the web-manifest shortcuts
 updateHeaderHeightVar();

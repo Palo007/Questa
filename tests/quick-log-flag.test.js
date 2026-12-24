@@ -1,9 +1,9 @@
 // quick-log-flag.test.js -- per-habit Android shortcut choice in the habit edit sheet.
 // 2026-09-24: the web quick-log sheet, ?quick= links and Options link panel were
-// removed. The flag stays: the Android app reads it (inbox-meta habits.json) to pick
+// removed. The flag stays: the Android app reads it to pick
 // its long-press shortcuts. Later the same day the tick became a 4-way choice:
 // quickLog false (Off) | true (+1, the old tick) | 'down' (-1) | 'both'.
-// Verifies the choice in drawSheet's habit block, quickLogMode/quickLogDirs, that
+// Verifies the choice in drawSheet's habit block, quickLogMode, that
 // openEdit's new-task template does NOT pre-set quickLog, and that saveTask's
 // diff-write persistence path is intact.
 //
@@ -14,8 +14,6 @@ const { readSource, extractFunction, extractLine } = require('./_extract.js');
 const src = readSource(path.join(__dirname, '../app.js'));
 const drawSheetSrc = extractFunction(src, /^function drawSheet\(\)\{/, 'drawSheet');
 const quickLogMode = new Function(extractFunction(src, /^function quickLogMode\(t\)\{/, 'quickLogMode') + '\nreturn quickLogMode;')();
-const quickLogDirs = new Function('quickLogMode',
-  extractFunction(src, /^function quickLogDirs\(t\)\{/, 'quickLogDirs') + '\nreturn quickLogDirs;')(quickLogMode);
 
 let fails = 0;
 function assert(d, c) { if (c) console.log('[PASS] ' + d); else { console.error('[FAIL] ' + d); fails++; } }
@@ -77,15 +75,6 @@ assert('T5e down selects -1', onBtn(render(habit({ quickLog: 'down' }))) === 'do
 assert('T5f both selects +1 and -1', onBtn(render(habit({ quickLog: 'both' }))) === 'both');
 const todoHtml = render({ id: 't1', type: 'todo', title: 'Mail', difficulty: 'easy', checklist: [] });
 assert('T5d non-habit sheet has no Android shortcut choice', !todoHtml.includes('eQuickLog'));
-
-// T6: quickLogDirs -- which Android items a habit gets, limited to its own buttons.
-const D = t => JSON.stringify(quickLogDirs(t));
-assert('T6a off -> []', D({}) === '[]' && D({ quickLog: false }) === '[]');
-assert('T6b true -> [1]', D({ quickLog: true }) === '[1]');
-assert('T6c down -> [-1]', D({ quickLog: 'down' }) === '[-1]');
-assert('T6d both -> [1,-1]', D({ quickLog: 'both' }) === '[1,-1]');
-assert('T6e both on a +-only habit -> [1]', D({ quickLog: 'both', down: false }) === '[1]');
-assert('T6f down on a +-only habit -> []', D({ quickLog: 'down', down: false }) === '[]');
 
 if (fails) { console.error('quick-log-flag: ' + fails + ' assertion(s) failed'); process.exit(1); }
 console.log('All quick-log-flag tests passed!');

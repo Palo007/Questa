@@ -104,7 +104,6 @@ attempt('MR-pure', () => {
 
 // ---- MR8 (PWA-17): per-slot tag in checkReminders ----
 attempt('MR8', () => {
-  const nativeSrc = extractFunction(appSrc, /^function nativeRemindersActive\(\)\{/, 'nativeRemindersActive');
   const checkSrc = extractFunction(appSrc, /^function checkReminders\(\) \{/, 'checkReminders');
   function run(useSw) {
     const posts = [];
@@ -122,7 +121,7 @@ attempt('MR8', () => {
       S: { prefs: { notificationsEnabled: true }, tasks: [task] }, save() {}, console
     };
     vm.createContext(sb);
-    vm.runInContext(helpers + '\n' + nativeSrc + '\n' + checkSrc, sb);
+    vm.runInContext(helpers + '\n' + checkSrc, sb);
     sb.checkReminders();
     return posts;
   }
@@ -157,14 +156,13 @@ function passCtx(opts) {
   const sb = {
     Date: FixedDate, console, JSON,
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
-    sessionStorage: { getItem: k => (k === 'questa.nativeReminders' && opts.native ? '1' : null) },
     Notification: Object.assign(function () { calls.notif++; }, { permission: opts.permission || 'granted' }),
     navigator: {},
     S: { prefs: { notificationsEnabled: opts.enabled !== false }, tasks: opts.tasks },
     checkReminders() { calls.check++; }, renderMissedReminders() { calls.render++; }
   };
   vm.createContext(sb);
-  vm.runInContext(helpers + '\n' + extractFunction(appSrc, /^function nativeRemindersActive\(\)\{/, 'nativeRemindersActive')
+  vm.runInContext(helpers
     + '\n' + loadSrc + '\n' + saveSrc + '\n' + dismissSrc + '\n' + dismissAllSrc + '\n' + passSrc, sb);
   return { sb, store, calls };
 }
@@ -180,13 +178,6 @@ attempt('MP1', () => {
   assert('MP1: no system notification for the cross-day item', c.calls.notif === 0);
   c.sb.runReminderPass();
   assert('MP1: second pass does not duplicate', JSON.parse(c.store[LIST]).length === 1);
-});
-
-attempt('MP2', () => {
-  const c = passCtx({ native: true, tasks: [daily('a', '21:00')], nowMs: at(24, 7), store: { [STAMP]: String(at(23, 20)) } });
-  c.sb.runReminderPass();
-  assert('MP2: TWA (native alarms) -> scan skipped, nothing stored', !c.store[LIST]);
-  assert('MP2: TWA -> stamp still advances and checkReminders runs', c.store[STAMP] === String(at(24, 7)) && c.calls.check === 1);
 });
 
 attempt('MP3', () => {
@@ -260,7 +251,6 @@ attempt('MR9', () => {
   assert('MR9: payload tag line unchanged (TWA guard)', payloadSrc.includes('tag: `questa-${t.id}`'));
   assert('MR9: payload keeps "Missed at " + r.time + " - " prefix', payloadSrc.includes("'Missed at ' + r.time + ' - '"));
   assert('MR9: runReminderPass never posts a system notification', passSrc && !/Notification\(|SHOW_NOTIFICATION|postMessage/.test(passSrc));
-  assert('MR9: runReminderPass gates on nativeRemindersActive()', /nativeRemindersActive\(\)/.test(passSrc));
   const renderSrc = tryExtract(/^function renderMissedReminders\(\) \{/, 'renderMissedReminders');
   assert('MR9: renderMissedReminders uses textContent, not innerHTML', renderSrc && /textContent/.test(renderSrc) && !/innerHTML/.test(renderSrc));
 });

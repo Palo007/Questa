@@ -58,6 +58,8 @@ const P = {
   cfgForBoot:    grab(() => extractFunction(appSrc, /^function _syncConfiguredForBoot\(\)\{/, '_syncConfiguredForBoot'), '_syncConfiguredForBoot'),
   shouldDefer:   grab(() => extractFunction(appSrc, /^function shouldDeferDayRollover\(/, 'shouldDeferDayRollover'), 'shouldDeferDayRollover'),
   runner:        grab(() => extractFunction(appSrc, /^function _runDayRollover\(\)\{/, '_runDayRollover'), '_runDayRollover'),
+  bootTimeout:   grab(() => extractLine(appSrc, /^var BOOT_ROLLOVER_MAX_MS\s*=/, 'BOOT_ROLLOVER_MAX_MS') + '\n' +
+    extractFunction(appSrc, /^function _bootRolloverTimeout\(\)\{/, '_bootRolloverTimeout'), '_bootRolloverTimeout'),
   firstRound:    grab(() => extractFunction(appSrc, /^function onQuestaFirstSyncRound\(\)\{/, 'onQuestaFirstSyncRound'), 'onQuestaFirstSyncRound'),
   bootStartDay:  grab(() => extractFunction(appSrc, /^function bootStartDay\(\)\{/, 'bootStartDay'), 'bootStartDay'),
   startDay:      grab(() => extractFunction(appSrc, /^function startDay\(\)\{/, 'startDay'), 'startDay'),
@@ -142,7 +144,7 @@ function boot(opts) {
     P.pendingDecl, P.timeoutConst, P.bootState, P.blocksInput, P.banner,
     P.cfgForBoot, P.shouldDefer, P.dueOn, P.dueToday,
     P.localDay, P.cronDay, P.doneForYesterday, P.missed, P.resetDailies, P.runCron, P.startDay,
-    P.runner, P.firstRound, P.bootStartDay,
+    P.runner, P.bootTimeout, P.firstRound, P.bootStartDay,
   ].join('\n');
   if (opts.cfgThrows) {
     code += '\n_syncConfiguredForBoot = function(){ throw new Error("boom"); };';
@@ -377,7 +379,7 @@ function boot(opts) {
     assert('S1g bootStartDay() reaches the runner on every branch',
       (bs.match(/_runDayRollover/g) || []).length >= 3);
     assert('S1g-i the deferred branch still schedules the guaranteed timer',
-      /setTimeout\(_runDayRollover,\s*BOOT_ROLLOVER_TIMEOUT_MS\)/.test(bs));
+      /setTimeout\(_bootRolloverTimeout,\s*BOOT_ROLLOVER_TIMEOUT_MS\)/.test(bs));
     assert('S1g-ii the not-configured branch waits for reconcileDurableState',
       /reconcileDurableState\(\)\.then\(_runDayRollover,\s*_runDayRollover\)/.test(bs));
     assert('S1g-iii a final unconditional fallback still exists',

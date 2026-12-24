@@ -3083,7 +3083,12 @@ function bootGateBlocksInput(){ return _bootRolloverPending; }
 // Pure; prepended to the view HTML at render()'s single v.innerHTML assignment so the
 // gate is visible and assertable from the rendered string. Layer 2's CSS rule
 // (body.bootSyncing .task) lives in index.html and covers the whole card surface.
-function _bootGateBanner(){ return _bootRolloverPending ? '<div class="syncGate">syncing…</div>' : ''; }
+function _bootGateBanner(){
+  if(!_bootRolloverPending) return '';
+  return _bootWaitsForRound
+    ? '<div class="syncGate">Waiting for your other devices <button class="btn ghost" onclick="_runDayRollover()">Start now</button></div>'
+    : '<div class="syncGate">syncing…</div>';
+}
 // Mirrors the connected gate defined in sync.js:18 (SYNC_KEY = "questa.sync.v1") and
 // enforced in sync.js by `if(!cfg.enabled || !cfg.refreshToken) return Promise.resolve();`
 // inside syncNow(). The localStorage read is INLINED rather than calling syncCfg(),
@@ -3121,7 +3126,19 @@ function shouldDeferDayRollover(cfgConnected, elapsedMs, timeoutMs){
 // the user to the 5 s / 25 s tiers. REASONED, NOT MEASURED: todo 16's on-device check
 // (b) measures real boot-to-rollover latency and may raise this.
 var BOOT_ROLLOVER_TIMEOUT_MS = 8000;
-var _bootRolloverT0 = 0, _dayRolloverDone = false;
+// F72: with a round still running after that, up to 30 s in total. Without the data of the
+// other device a daily finished there counts as missed (HP lost) or is paid a second time.
+var BOOT_ROLLOVER_MAX_MS = 30000;
+var _bootRolloverT0 = 0, _dayRolloverDone = false, _bootWaitsForRound = false;
+function _bootRolloverTimeout(){
+  if(_dayRolloverDone) return;
+  var round = (typeof _syncInFlight !== 'undefined' && _syncInFlight) || null;
+  if(!round || typeof round.then !== 'function' || navigator.onLine === false){ _runDayRollover(); return; }
+  _bootWaitsForRound = true;
+  setTimeout(_runDayRollover, BOOT_ROLLOVER_MAX_MS - BOOT_ROLLOVER_TIMEOUT_MS);
+  round.then(_runDayRollover, _runDayRollover);
+  render();
+}
 // Once-only runner. Whichever trigger fires first wins; the second is a no-op.
 // THIS IS THE SINGLE ENTRY POINT TO startDay() ON THE BOOT PATH -- both branches of
 // bootStartDay() go through it, configured and not, so _dayRolloverDone is always set
@@ -3219,7 +3236,7 @@ function bootStartDay(){
     // schedules syncInit()'s own 2000 ms timer if that promise never settles, so the
     // sync-side callback can simply never arrive. One guaranteed trigger plus one
     // best-effort early exit, not two equal triggers.
-    setTimeout(_runDayRollover, BOOT_ROLLOVER_TIMEOUT_MS);
+    setTimeout(_bootRolloverTimeout, BOOT_ROLLOVER_TIMEOUT_MS);
     return;
   }
   // Not configured (or already past the timeout): roll over synchronously, exactly as

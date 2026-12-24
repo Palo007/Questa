@@ -102,6 +102,8 @@ function makeAppSide() {
     extractFunction(appSrc, /^function runCron\(\)\{/, 'runCron'),
     extractFunction(appSrc, /^function startDay\(\)\{/, 'startDay'),
     extractFunction(appSrc, /^function _runDayRollover\(\)\{/, '_runDayRollover'),
+    extractLine(appSrc, /^var BOOT_ROLLOVER_MAX_MS\s*=/, 'BOOT_ROLLOVER_MAX_MS'),
+    extractFunction(appSrc, /^function _bootRolloverTimeout\(\)\{/, '_bootRolloverTimeout'),
     extractFunction(appSrc, /^function onQuestaFirstSyncRound\(\)\{/, 'onQuestaFirstSyncRound'),
     extractFunction(appSrc, /^function bootStartDay\(\)\{/, 'bootStartDay'),
     'this._firstRound=onQuestaFirstSyncRound; this._bootStartDay=bootStartDay;',

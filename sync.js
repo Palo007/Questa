@@ -1064,7 +1064,16 @@ function dailyEventDay(x){
 // localDeviceId / remoteDeviceId are OPTIONAL trailing parameters (added 2026-08-18 for
 // F1's tie-convergence). Omitting them keeps the exact pre-existing behaviour, so the
 // existing 2-argument callers in tests/ and archive/tests/ need no edit.
-function resolveDailyConflict(l, r, localDeviceId, remoteDeviceId){
+// F64: an un-tick leaves no day behind, so rule 1 would always bring the tick back. With the
+// base it is visible: u took back the very tick that the other side only still has.
+function _isUntick(b, u, o){
+  const day = doneDayOf(b);
+  return !!(b && b.done && day && u && o) && !u.done && !u.doneAt && !u.doneDay && _uaRaw(u) > _uaRaw(b) &&
+    dailyEventDay(o) === day && doneDayOf(o) === day && Number(o.doneAt) === Number(b.doneAt);
+}
+function resolveDailyConflict(l, r, localDeviceId, remoteDeviceId, b){
+  if(_isUntick(b, l, r)) return l;
+  if(_isUntick(b, r, l)) return r;
   const led = dailyEventDay(l), red = dailyEventDay(r);
   if(led !== red) return led > red ? l : r; // rule 1: newer event day wins
   // rule 2: same event day -- a completion beats a miss recorded for that same
@@ -1564,7 +1573,7 @@ function mergeCollection(baseArr, localArr, remoteArr, remoteSavedAt, localSaved
     // type (todos, habits, rewards, tags, an.views/metrics) is unaffected.
     let winner;
     if((l && l.type==='daily') || (r && r.type==='daily')){
-      winner = resolveDailyConflict(l, r, _localDev, remoteDeviceId);
+      winner = resolveDailyConflict(l, r, _localDev, remoteDeviceId, b);
     } else {
       const lu = (l && l.updatedAt) || 0;
       const ru = (r && r.updatedAt) || 0;
@@ -1629,6 +1638,10 @@ function mergeCollection(baseArr, localArr, remoteArr, remoteSavedAt, localSaved
     // 2026-09-18: the device ids feed the absorbed-watermark guard that stops a
     // 409 conflict retry re-adding the peer's taps (see _accumCounters).
     winner = _accumCounters(b, l, r, winner, _localDev, remoteDeviceId);
+    // A daily can win with the older stamp (by its day). The other device would then keep its
+    // own newer copy (GUARD 1) and undo this result, so the winner takes the newer stamp.
+    const _newest = Math.max(_ua(l), _ua(r));
+    if(_uaRaw(winner) < _newest) winner = Object.assign({}, winner, { updatedAt: _newest });
     // T4: throttle conflictResolved to one per (kind, entityId) per round
     const _conflictKey = 'task:' + id;
     if(typeof logEvent === "function" && !_conflictLogThrottle.has(_conflictKey)){

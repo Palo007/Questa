@@ -67,6 +67,11 @@ async function each(name, n, tasks, act, look, want){
     async (D, w) => { await ticked(D, w); note(D[0], 'd', 'n'); untick(D[1], 'd'); }, done, false);
   await each('F64 ... or after it', 2, [daily('d')],
     async (D, w) => { await ticked(D, w); untick(D[1], 'd'); note(D[0], 'd', 'n'); }, done, false);
+  await each('F64 ... and the note written after the un-tick stays too', 2, [daily('d')],
+    async (D, w) => { await ticked(D, w); untick(D[1], 'd'); note(D[0], 'd', 'n'); },
+    d => { const t = task(d, 'd'); return [t.done, t.notes, t.streak, 'doneAt' in t, 'doneDay' in t]; }, [false, 'n', 0, false, false]);
+  await each('F64 ... also when the new day of the other device came before the note', 2, [daily('d')],
+    async (D, w) => { await ticked(D, w); untick(D[1], 'd'); w.T += 864e5; cron(D[0]); note(D[0], 'd', 'n'); }, d => [done(d), task(d, 'd').notes, task(d, 'd').streak], [false, 'n', 0]);
   await each('F64 un-ticked on both, then ticked again on one: the tick stays', 2, [daily('d')],
     async (D, w) => { await ticked(D, w); untick(D[0], 'd'); untick(D[1], 'd'); tick(D[0], 'd'); }, d => [done(d), task(d, 'd').streak], [true, 1]);
   await each('F64 a tick stays although the other device changed the daily after it', 2, [daily('d')],

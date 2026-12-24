@@ -2779,10 +2779,11 @@ function closeRepSheet(){
   REP=null;
   document.getElementById('scrim').classList.remove('show');
 }
+const REP_MAX=9999;   // a slip of the finger cannot log millions
 function repAdjust(delta){
   if(!REP) return;
-  if(REP.sign>0) REP.value=Math.max(0, REP.value+delta);
-  else           REP.value=Math.min(0, REP.value+delta);
+  if(REP.sign>0) REP.value=Math.min(REP_MAX, Math.max(0, REP.value+delta));
+  else           REP.value=Math.max(-REP_MAX, Math.min(0, REP.value+delta));
   drawRepSheet();
 }
 function repQuick(n){
@@ -2793,7 +2794,11 @@ function repQuick(n){
 function repInput(v){
   if(!REP) return;
   let n=parseInt(v,10); if(isNaN(n)) n=0;
-  REP.value = REP.sign>0 ? Math.max(0,n) : Math.min(0,n);
+  const over = Math.abs(n)>REP_MAX;
+  n=Math.max(-REP_MAX, Math.min(REP_MAX, n));
+  // In a minus sheet every number counts as minus: number keyboards may have no "-" key.
+  REP.value = REP.sign>0 ? Math.max(0,n) : -Math.abs(n);
+  if(over){ const f=document.getElementById('repInput'); if(f) f.value=REP.value; }
   const b=document.getElementById('repConfirm'); if(b) b.disabled=(REP.value===0);
 }
 function commitReps(){
@@ -2831,7 +2836,7 @@ function drawRepSheet(){
   
   h += '<div class="repRow" style="margin-top:10px">';
   h += '  <button type="button" class="repSide" onclick="repAdjust(-1)" aria-label="remove one">−</button>';
-  h += '  <input type="number" id="repInput" class="repInput" value="' + (REP.value || 0) + '" oninput="repInput(this.value)">';
+  h += '  <input type="number" id="repInput" class="repInput" value="' + (REP.value || 0) + '" onfocus="this.select()" oninput="repInput(this.value)">';
   h += '  <button type="button" class="repSide" onclick="repAdjust(1)" aria-label="add one">+</button>';
   h += '</div>';
   

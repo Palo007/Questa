@@ -3423,9 +3423,11 @@ async function syncEventsPull(opts){
   const ignoreRevCache = force || isFullScan;
   const entries = await dbxListFolder(EVENTS_DIR);
   if(isFullScan && typeof _qDiagPush === "function") _qDiagPush('evtFullScan', { entries: entries.length });
-  // F115: an own file that is gone from Dropbox goes up again with the next full upload.
+  // F115: an own file that is gone from Dropbox (or another account) goes up again. The next round is a
+  // full upload for that, which sends only what is missing.
   const fileCounts = Object.assign({}, cfg.evtFileCounts || {}), listed = new Set(entries.map(e => e.name));
-  Object.keys(fileCounts).forEach(n => { if(!listed.has(n)) delete fileCounts[n]; });
+  let gone = false;
+  Object.keys(fileCounts).forEach(n => { if(!listed.has(n)){ delete fileCounts[n]; gone = true; } });
   const revs = Object.assign({}, cfg.evtFileRevs || {});
   const badRevs = Object.assign({}, cfg.evtBadRevs || {});
   let failed = null;
@@ -3536,6 +3538,7 @@ async function syncEventsPull(opts){
     evtFileRevs: revs,
     evtBadRevs: badRevs,
     evtFileCounts: fileCounts,
+    ...(gone ? { evtFullPushAt: 1 } : {}),   // long ago: due
     evtLastPullAt: now,
     // A scan that was cut short is done again; the files already read are kept.
     evtFullScanAt: (isFullScan && !failed || !lastFullScanAt) ? now : Math.min(lastFullScanAt, now)

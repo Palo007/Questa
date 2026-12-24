@@ -88,6 +88,13 @@ const F0 = 'dev0-' + MONTH + '.json';
       last = last.then(() => new Promise(r => setImmediate(() => { while(q.length) q.shift()(); t.oncomplete(); r(); }))); return t; } });
     const l = ['a', 'b', 'c'].map(uid => ({ uid, ts: 1 })), [r1, r2] = await Promise.all([s.evtInsertNew(l), s.evtInsertNew(l)]);
     ok('F57: two downloads at once store each event once', rows.length === 3 && r1.added === 3 && r2.added === 0 && r2.ok, [rows.length, r1, r2]); }
+  { const w = setup(1), a = w.devs[0]; a.dbxRevokeGrant = async () => true;
+    a.tapped('a', 'b', 'c'); await a.round(); a.syncDisconnect(); w.files = {}; w.revs = {};   // the other account is empty
+    a.cfg({ enabled: true, refreshToken: 'other-account', accessToken: 'x', tokenExp: w.T + 1e12 });
+    await a.round(); await a.round();
+    ok('the history reaches another account with the second round, not a day later', w.up(F0) === 'a,b,c', w.up(F0));
+    let ups = 0; const up = a.dbxUploadText; a.dbxUploadText = (p, t) => { ups++; return up(p, t); };
+    for(let i = 0; i < 4; i++) await a.round(); ok('then it is quiet', ups === 0, ups); }
   { // resetEverything() of app.js, with a device whose delete in Dropbox fails
     const src = require('fs').readFileSync(process.env.QUESTA_APP_JS || require('path').join(__dirname, '../app.js'), 'utf8');
     const store = {}; let cfg = { refreshToken: 'x', evtFileCounts: { [F0]: { count: 3 } }, evtPushBlocked: { [F0]: {} } };

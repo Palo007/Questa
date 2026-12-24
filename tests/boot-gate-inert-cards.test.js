@@ -127,7 +127,9 @@ function makeSandbox() {
   const code = [
     parts.pendingDecl, parts.blocksInput, parts.banner, parts.dueToday, parts.dueOn,
     parts.uncompleteDay, parts.toggle, parts.toggleSub, parts.scoreHabit, parts.render,
+    'var _bootWaitsForRound=false;', // F72: tests/boot-gate-wait.test.js
     'this._setPending=function(v){ _bootRolloverPending=v; };',
+    'function tapStartsNewDay(){ return false; }', // F67: tests/new-day-by-state.test.js
     'this._blocks=bootGateBlocksInput; this._banner=_bootGateBanner;',
     'this._toggle=toggle; this._toggleSub=toggleSub; this._scoreHabit=scoreHabit;',
     'this._render=render;',

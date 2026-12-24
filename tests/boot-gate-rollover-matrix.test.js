@@ -53,6 +53,8 @@ const P = {
   cfgForBoot:    grab(() => extractFunction(appSrc, /^function _syncConfiguredForBoot\(\)\{/, '_syncConfiguredForBoot'), '_syncConfiguredForBoot'),
   shouldDefer:   grab(() => extractFunction(appSrc, /^function shouldDeferDayRollover\(/, 'shouldDeferDayRollover'), 'shouldDeferDayRollover'),
   runner:        grab(() => extractFunction(appSrc, /^function _runDayRollover\(\)\{/, '_runDayRollover'), '_runDayRollover'),
+  bootTimeout:   grab(() => extractLine(appSrc, /^var BOOT_ROLLOVER_MAX_MS\s*=/, 'BOOT_ROLLOVER_MAX_MS') + '\n' +
+    extractFunction(appSrc, /^function _bootRolloverTimeout\(\)\{/, '_bootRolloverTimeout'), '_bootRolloverTimeout'),
   firstRound:    grab(() => extractFunction(appSrc, /^function onQuestaFirstSyncRound\(\)\{/, 'onQuestaFirstSyncRound'), 'onQuestaFirstSyncRound'),
   bootStartDay:  grab(() => extractFunction(appSrc, /^function bootStartDay\(\)\{/, 'bootStartDay'), 'bootStartDay'),
   startDay:      grab(() => extractFunction(appSrc, /^function startDay\(\)\{/, 'startDay'), 'startDay'),
@@ -62,6 +64,8 @@ const P = {
   dueOn:         grab(() => extractLine(appSrc, /^function isDailyDueOn\(/, 'isDailyDueOn'), 'isDailyDueOn'),
   dueToday:      grab(() => extractLine(appSrc, /^function isDailyDueToday\(/, 'isDailyDueToday'), 'isDailyDueToday'),
   localDay:      grab(() => extractFunction(appSrc, /^function localDayDateAtOffset\(/, 'localDayDateAtOffset'), 'localDayDateAtOffset'),
+  cronDay:       grab(() => extractFunction(appSrc, /^function cronDay\(nowMs\)\{/, 'cronDay'), 'cronDay'),
+  doneForYesterday: grab(() => extractFunction(appSrc, /^function doneForYesterday\(t, nowMs\)\{/, 'doneForYesterday'), 'doneForYesterday'),
 };
 
 if (Object.keys(P).some(k => P[k] === null)) {
@@ -159,7 +163,7 @@ function bootEnv(opts) {
   const code = [
     P.pendingDecl, P.timeoutConst, P.bootState,
     P.blocksInput, P.banner, P.cfgForBoot, P.shouldDefer, P.dueOn, P.dueToday,
-    P.localDay, P.missed, P.resetDailies, P.runCron, P.startDay, P.runner, P.firstRound, P.bootStartDay,
+    P.localDay, P.cronDay, P.doneForYesterday, P.missed, P.resetDailies, P.runCron, P.startDay, P.runner, P.bootTimeout, P.firstRound, P.bootStartDay,
   ].join('\n');
   vm.runInContext(code, sb);
   // Wrap by-name callee so the once-only runner's calls land in __order and
@@ -318,7 +322,7 @@ function gateClear(env) {
     const rn = strip(P.runner);
     assert('S1 every boot branch reaches _runDayRollover (>=3 sites)', (bs.match(/_runDayRollover/g) || []).length >= 3);
     assert('S1 deferred branch schedules the guaranteed 8s timer',
-      /setTimeout\(_runDayRollover,\s*BOOT_ROLLOVER_TIMEOUT_MS\)/.test(bs));
+      /setTimeout\(_bootRolloverTimeout,\s*BOOT_ROLLOVER_TIMEOUT_MS\)/.test(bs));
     assert('S1 not-configured branch waits for reconcileDurableState',
       /reconcileDurableState\(\)\.then\(_runDayRollover,\s*_runDayRollover\)/.test(bs));
     assert('S1 final unconditional fallback exists', /\n\s*_runDayRollover\(\);\s*\n\}/.test(P.bootStartDay));

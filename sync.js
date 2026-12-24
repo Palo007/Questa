@@ -601,6 +601,12 @@ async function syncInboxConsume(remoteState){
     _inboxDiag("inboxSkip", { reason: "bootGate" });
     return [];
   }
+  // F28: the same while the question about yesterday is open; before _inboxLastRunAt, or the
+  // round after the answer would skip it.
+  if(typeof newDayOwed === "function" && newDayOwed()){
+    _inboxDiag("inboxSkip", { reason: "newDay" });
+    return [];
+  }
   const nowMs = Date.now();
   if(nowMs - _inboxLastRunAt < INBOX_MIN_INTERVAL_MS) return [];
   _inboxLastRunAt = nowMs;
@@ -1912,10 +1918,10 @@ function _accumCounter(bv, lv, rv, lReset, rReset){
     if(l < b && r < b) return Math.max(l + r, l, r);   // both restarted from 0
     return Math.max(b + Math.max(0, l - b) + Math.max(0, r - b), l, r);
   }
-  // A side that reset started its new period from 0, so its whole current value is
-  // new taps; a side that did not reset has `base` already inside its value. The
-  // shared base only carries forward when NEITHER side reset — once either has
-  // crossed its boundary, the old period's total is no longer part of the count.
+  // F23: only one side has started the new period: its count is the new period's, and the taps
+  // of the other side belong to the old one, whatever the order of the syncs.
+  if(lReset !== rReset) return lReset ? l : r;
+  // Both reset: both counts are new taps. Neither: `base` is already inside both values.
   //
   // The deltas are deliberately SIGNED. The old code clamped them with
   // Math.max(0, ...) and floored the result at Math.max(l, r), which meant a user
@@ -1923,9 +1929,7 @@ function _accumCounter(bv, lv, rv, lReset, rReset){
   // remote 10 came back as 10, and with both sides lowered it INFLATED (base 10,
   // local 8, remote 7 -> 15) because two ordinary decrements were misread as a
   // double cron reset. Only the final value is floored, at zero.
-  const effL = lReset ? 0 : b;
-  const effR = rReset ? 0 : b;
-  return Math.max(0, ((lReset || rReset) ? 0 : b) + (l - effL) + (r - effR));
+  return lReset ? l + r : Math.max(0, l + r - b);
 }
 function _accumCounters(b, l, r, winner, localDeviceId, remoteDeviceId){
   const has = k => (l && typeof l[k] === "number") || (r && typeof r[k] === "number");
@@ -2341,6 +2345,7 @@ function _syncRun(run, errPrefix, after){
       try{ if(after) after(); }
       finally{
         if(typeof syncRefreshSettingsUI==="function") syncRefreshSettingsUI();
+        try{ if(typeof onQuestaSyncRound==="function") onQuestaSyncRound(); }catch(e){}
         // Honour a sync queued meanwhile. A waiting force action goes first, its own end does this.
         if(_syncRerunQueued && !_syncForceWaiting){ _syncRerunQueued = false; syncNow(); }
       }

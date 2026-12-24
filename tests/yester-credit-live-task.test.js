@@ -37,6 +37,8 @@ const gainXpFn = extractFunction(appSrc, /^function gainXp\(xp\)\{/, 'gainXp');
 const isDailyDueOnFn = extractFunction(appSrc, /^function isDailyDueOn\(t, dow\)\{/, 'isDailyDueOn');
 const dayStampFn = extractFunction(appSrc, /^function dayStamp\(d\)\{/, 'dayStamp');
 const localDayFn = extractFunction(appSrc, /^function localDayDateAtOffset\(baseMs, dayOffset\)\{/, 'localDayDateAtOffset');
+const cronDayFn = extractFunction(appSrc, /^function cronDay\(nowMs\)\{/, 'cronDay');
+const doneForYesterdayFn = extractFunction(appSrc, /^function doneForYesterday\(t, nowMs\)\{/, 'doneForYesterday');
 // K2 (2026-09-11): now() heals a future-poisoned HLC before stamping, so the slice
 // needs _hlcHeal and the tolerance constant it reads. Lockstep with app.js (§4).
 const nowFn = extractFunction(appSrc, /^function now\(\)\{/, 'now');
@@ -47,6 +49,8 @@ const creditYesterdayFn = extractFunction(appSrc, /^function creditYesterday\(t\
 const missedYesterdayDailiesFn = extractFunction(appSrc, /^function missedYesterdayDailies\(\)\{/, 'missedYesterdayDailies');
 const openYesterCheckFn = extractFunction(appSrc, /^function openYesterCheck\(missed\)\{/, 'openYesterCheck');
 const toggleYesterTickFn = extractFunction(appSrc, /^function toggleYesterTick\(id\)\{/, 'toggleYesterTick');
+const closeYesterCheckFn = extractFunction(appSrc, /^function closeYesterCheck\(\)\{/, 'closeYesterCheck');
+const refreshYesterCheckFn = extractFunction(appSrc, /^function refreshYesterCheck\(\)\{/, 'refreshYesterCheck');
 const commitYesterCheckFn = extractFunction(appSrc, /^function commitYesterCheck\(\)\{/, 'commitYesterCheck');
 
 // Build test code. _yesterMissed/_yesterTick are declared here (they are
@@ -56,6 +60,7 @@ const code = [
   'const DIFF = { trivial:0.1, easy:1, medium:1.5, hard:2, log:0 };',
   'let _yesterMissed = [];',
   'let _yesterTick = {};',
+  'let _yesterDay = 0;',
   clampFn,
   valueDeltaFn,
   xpToLevelFn,
@@ -64,6 +69,8 @@ const code = [
   isDailyDueOnFn,
   dayStampFn,
   localDayFn,
+  cronDayFn,
+  doneForYesterdayFn,
   hlcTolLine,
   hlcHealFn,
   nowFn,
@@ -72,6 +79,8 @@ const code = [
   missedYesterdayDailiesFn,
   openYesterCheckFn,
   toggleYesterTickFn,
+  closeYesterCheckFn,
+  refreshYesterCheckFn,
   commitYesterCheckFn,
   'return { creditYesterday, missedYesterdayDailies, openYesterCheck, toggleYesterTick, commitYesterCheck };'
 ].join('\n');
@@ -457,9 +466,10 @@ function resetCommitProbes() {
   assert('T10 ordering: save() still ran before runCron() even with lastCron==today',
     saveCalls === 1 && runCronCalls === 1 &&
     commitOrder.length === 2 && commitOrder[0] === 'save' && commitOrder[1] === 'runCron');
-  assert('T10 survivor: credited on live S.tasks', !!live && live.done === true && live.streak === 4);
+  // F54 (2026-12-24): the day is closed, so the credit is for yesterday and today is still open.
+  assert('T10 survivor: credited on live S.tasks', !!live && live.done === false && live.streak === 4);
   assert('T10 survivor: credit persisted in the save snapshot (not memory-only)',
-    !!snapT && snapT.done === true && snapT.streak === 4);
+    !!snapT && snapT.done === false && snapT.streak === 4);
   assert('T10 survivor: snapshot carries doneDay + completed history',
     !!snapT && typeof snapT.doneDay === 'number' &&
     Array.isArray(snapT.history) && snapT.history.some(function (h) { return h.completed === true; }));

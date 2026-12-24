@@ -41,6 +41,8 @@ function assertEq(desc, got, want) {
 const code = [
   extractFunction(appSrc, /^function clamp\(v,a,b\)\{/, 'clamp'),
   extractFunction(appSrc, /^function valueDelta\(value\)\{/, 'valueDelta'),
+  extractFunction(appSrc, /^function xpToLevel\(lvl\)\{/, 'xpToLevel'),
+  extractFunction(appSrc, /^function loseXp\(xp\)\{/, 'loseXp'),
   extractFunction(appSrc, /^function reverseGrant\(t\)\{/, 'reverseGrant'),
   extractFunction(appSrc, /^function unlogToday\(t\)\{/, 'unlogToday'),
   extractFunction(appSrc, /^function uncompleteDaily\(t\)\{/, 'uncompleteDaily'),

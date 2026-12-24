@@ -505,6 +505,7 @@ if(typeof window!=='undefined'){
           S = migrate(incoming);
           if(typeof _adoptStateStamps==='function') _adoptStateStamps();   // 2026-09-18 round 2 — see _adoptStateStamps
           if(typeof render==='function') render();
+          refreshYesterCheck();
         }
       }catch(ex){}
     });
@@ -2450,6 +2451,12 @@ function gainXp(xp){
     need = xpToLevel(S.char.lvl);
   }
 }
+// The mirror of gainXp (F60): XP taken back also takes back the level it gave; HP stay.
+function loseXp(xp){
+  S.char.xp -= xp;
+  while(S.char.xp < 0 && S.char.lvl > 1){ S.char.lvl--; S.char.xp += xpToLevel(S.char.lvl); }
+  S.char.xp = Math.max(0, S.char.xp);
+}
 function takeDamage(amount){ S.char.hp = +(S.char.hp - amount).toFixed(2); if(S.char.hp <= 0){ death(); } }
 function death(){
   S.char.lvl = Math.max(1, S.char.lvl - 1);
@@ -2471,7 +2478,10 @@ function death(){
 function logHistory(t, patch, atMs){
   t.history = t.history || [];
   const now = (typeof atMs === 'number' && atMs > 0) ? atMs : Date.now();
-  const dayOf = ms => Math.floor(ms/86400000);
+  // The LOCAL day, as the merge and the charts count it. By the UTC day an evening tick and
+  // the next morning's shared one point in America, and a tick at 00:30 in Europe replaced
+  // yesterday's.
+  const dayOf = ms => dayStamp(new Date(ms));
   const last = t.history[t.history.length-1];
   if(last && dayOf(last.date)===dayOf(now)){
     last.date = now;
@@ -2531,6 +2541,8 @@ function completeTask(t, ev){
     logEvent({kind:'complete', taskType:'daily', taskId:t.id, taskTitle:t.title,
               streak:t.streak, reward:Object.assign({},t._gr), repeat:(t.repeat||[]).slice(),
               checklist:cl.map(c=>({id:c.id||null,text:c.text,done:!!c.done}))}); }
+  // F32: did this tick raise the streak? Set after the copies above, so it stays in _gr.
+  if(t.type==='daily') t._gr.st = S.prefs.paused ? 0 : 1;
   if(t.type==='todo'){ t.completedAt = Date.now();
     logHistory(t,{value:t.value,completed:true,reward:Object.assign({},t._gr)});
     logEvent({kind:'complete', taskType:'todo', taskId:t.id, taskTitle:t.title,
@@ -2540,7 +2552,7 @@ function completeTask(t, ev){
 }
 function reverseGrant(t){
   const g = t._gr || { xp:0, gold:0, mp:0, delta:valueDelta(t.value) };
-  S.char.xp = Math.max(0, S.char.xp - g.xp);
+  loseXp(g.xp);
   S.char.gold = +Math.max(0, S.char.gold - g.gold).toFixed(2);
   S.char.mp = Math.max(0, S.char.mp - g.mp);
   t.value = clamp(t.value - g.delta, -47.27, 99);
@@ -2579,7 +2591,10 @@ function uncompleteDaily(t){
   // 2026-09-18: gate the decrement on paused exactly like completeTask gates the
   // increment (app.js completeTask / creditYesterday). Without this, ticking and
   // un-ticking a daily while paused bled one streak day per cycle.
-  if(t.type==='daily' && t.streak && !(S.prefs && S.prefs.paused)){ t.streak = Math.max(0, t.streak - 1); }
+  // F32: the tick remembers whether it raised the streak (_gr.st); pause may have changed
+  // since. Without the mark (a tick of an older version) today's pause decides, as before.
+  const _raised = (_gr && _gr.st!=null) ? !!_gr.st : !(S.prefs && S.prefs.paused);
+  if(t.type==='daily' && t.streak && _raised){ t.streak = Math.max(0, t.streak - 1); }
   t.updatedAt = now(); // F1 (2026-07-11): unchecking is an edit — without this it loses every both-changed merge tiebreak
   try{ logEvent(Object.assign({kind:'uncomplete', taskType:t.type, taskId:t.id, taskTitle:t.title}, _gr?{clawback:{xp:_gr.xp,gold:_gr.gold,mp:_gr.mp}}:{})); }catch(e){}
   save(); render();
@@ -2683,6 +2698,7 @@ function scoreHabit(id, dir, ev, meta){
   if(bootGateBlocksInput()){ toast('Syncing…'); return; } // D3 todo 11: MUST stay the first statement
   if(_suppressHabitClick===id){ _suppressHabitClick=null; return; }  // ignore the click fired right after a long-press
   const t=S.tasks.find(x=>x.id===id); if(!t)return;
+  if(!meta && tapStartsNewDay()) return;
   const _mEvt=(meta&&meta.evt)||null, _mAt=(meta&&meta.atMs)||undefined;
   if(t.difficulty==='log'){
     // Log habit: a pure tally. NO xp/gold/mp/hp, and value/color never changes.
@@ -2815,9 +2831,8 @@ function drawRepSheet(){
   
   sheet.innerHTML=h;
 }
-// Adjust the habit counter from the editor sheet. Reward/penalty application
-// is deferred to saveTask() which calculates the net delta from the original
-// counter values and applies/removes rewards on save, with visual feedback.
+// Correct the habit counter from the editor sheet: only the number changes, never XP,
+// gold or HP (the counter also holds bulk reps, which never gave a reward).
 function adjustCount(step, sign){
   const t=EDIT; if(!t) return;
   if(sign>0){
@@ -2852,6 +2867,19 @@ function periodBoundaryCrossed(freq, lastStamp, now){
   return true; // daily (or unknown) -> reset every cron
 }
 // ── Yesterday's check-in (RYA) ─────────────────────────────────────────────
+// F43: a clock that was wrong once leaves a lastCron far in the future, and no new day would
+// start until then. More than one day ahead counts as yesterday; one day ahead is a flight west.
+function cronDay(nowMs){
+  const l = S.lastCron || 0;
+  return l > dayStamp(new Date(localDayDateAtOffset(nowMs, 1))) ? dayStamp(new Date(localDayDateAtOffset(nowMs, -1))) : l;
+}
+// F37: a tick counts for yesterday only if it is of yesterday or today (or tomorrow: a flight
+// west), not one left from days ago. A tick without a day (old data) counts, as before.
+function doneForYesterday(t, nowMs){
+  const day = t.doneDay || (t.doneAt ? dayStamp(new Date(t.doneAt)) : 0);
+  if(!day) return !!t.done;
+  return day >= dayStamp(new Date(localDayDateAtOffset(nowMs, -1))) && day <= dayStamp(new Date(localDayDateAtOffset(nowMs, 1)));
+}
 // Dailies that were due yesterday and are still unticked. Computed with the
 // same scheduledYesterday test runCron() uses, so the two stay in sync.
 function missedYesterdayDailies(){
@@ -2861,13 +2889,13 @@ function missedYesterdayDailies(){
   // damage, while pausedDays only records days cron has already processed.
   if(S.prefs && S.prefs.paused) return [];
   const _now = new Date(); // single clock snapshot for this operation
-  if(dayStamp(_now) <= S.lastCron) return []; // already crossed today
+  if(dayStamp(_now) <= cronDay(_now.getTime())) return []; // already crossed today
   const _yStamp=dayStamp(new Date(localDayDateAtOffset(_now.getTime(), -1))); if((S.prefs.pausedDays||[]).includes(_yStamp)) return [];
   const dow = _now.getDay();
   return S.tasks.filter(t=>{
     if(t.type!=='daily') return false;
     const scheduledYesterday = !t.repeat || t.repeat[(dow+6)%7];
-    return scheduledYesterday && !t.done;
+    return scheduledYesterday && !(t.done && doneForYesterday(t, _now.getTime()));
   });
 }
 // Credit a daily the user forgot to tick yesterday. Mirrors completeTask()'s
@@ -2878,8 +2906,12 @@ function missedYesterdayDailies(){
 // value is its single source of truth -- the call site must not re-derive the two skip
 // predicates below (review finding 9).
 function creditYesterday(t){
-  if(t.done) return false;
-  if(t.type==='daily' && !isDailyDueOn(t, (new Date().getDay()+6)%7)) return false; // only credit dailies actually due yesterday; missedYesterdayDailies already filters, this is defense-in-depth
+  const _nowMs = new Date().getTime(); // single clock snapshot for this operation
+  const _yMs = localDayDateAtOffset(_nowMs, -1); // LOCAL calendar yesterday at noon
+  const _yStamp = dayStamp(new Date(_yMs));
+  // F54: credited on another device already. The new day took the tick off, doneDay stays.
+  if(doneForYesterday(t, _nowMs)) return false;
+  if(t.type==='daily' && !isDailyDueOn(t, (new Date(_nowMs).getDay()+6)%7)) return false; // only credit dailies actually due yesterday; missedYesterdayDailies already filters, this is defense-in-depth
   const r = completionReward(t);
   const delta = valueDelta(t.value);
   gainXp(r.xp); S.char.gold = +(S.char.gold + r.gold).toFixed(2); S.char.mp += r.mp;
@@ -2889,33 +2921,90 @@ function creditYesterday(t){
   const _realizedDelta = t.value - _valueBefore;
   t.done = true;
   t.updatedAt = now();
-  const _nowMs = new Date().getTime(); // single clock snapshot for this operation
-  const _yMs = localDayDateAtOffset(_nowMs, -1); // LOCAL calendar yesterday at noon
   t.doneAt = _yMs; // F3: backdated to match the history point below (yMs) — this IS yesterday's completion
-  t.doneDay = dayStamp(new Date(_yMs)); // 2026-09-18: frozen local day, see completeTask
+  t.doneDay = _yStamp; // 2026-09-18: frozen local day, see completeTask
   delete t.missedOn;
   t._gr = { xp:r.xp, gold:r.gold, mp:r.mp, delta:_realizedDelta };
   if(!S.prefs.paused) t.streak = (t.streak||0) + 1;
   const cl=(t.checklist||[]);
   const yMs = _yMs; // backdate the point to yesterday
   t.history = t.history || [];
+  const _last = t.history[t.history.length-1]; // the miss another device wrote for yesterday
+  if(_last && _last.completed===false && dayStamp(new Date(_last.date))===_yStamp) t.history.pop();
   const snap = cl.length ? {checklist:cl.map(c=>({text:c.text,done:true}))} : {};
   t.history.push(Object.assign({date:yMs,value:t.value,completed:true,isDue:true,
     reward:Object.assign({},t._gr),repeat:(t.repeat||[]).slice()},snap));
   logEvent({kind:'complete', taskType:'daily', taskId:t.id, taskTitle:t.title,
             streak:t.streak, reward:Object.assign({},t._gr), repeat:(t.repeat||[]).slice(),
             late:true, checklist:cl.map(c=>({id:c.id||null,text:c.text,done:true}))});
+  t._gr.st = S.prefs.paused ? 0 : 1; // F32, as in completeTask
+  // F54: the day was closed meanwhile (by a sync), so no new day takes this tick off again.
+  if(dayStamp(new Date(_nowMs)) <= cronDay(_nowMs)){ t.done = false; cl.forEach(c=>{ c.done = false; }); }
   return true;
 }
 // Render the blocking check-in modal listing yesterday's unfinished dailies.
 let _yesterMissed = [];
 let _yesterTick = {}; // id -> bool
+let _yesterDay = 0;   // the day the open question was asked, 0 = no question open
 function openYesterCheck(missed){
   _yesterMissed = missed;
   _yesterTick = {};
+  _yesterDay = dayStamp(new Date());
   drawYesterCheck();
   document.getElementById('yScrim').classList.add('show');
 }
+function closeYesterCheck(){
+  document.getElementById('yScrim').classList.remove('show');
+  document.getElementById('yScrim').innerHTML='';
+  _yesterMissed=[]; _yesterTick={}; _yesterDay=0;
+}
+// F54: a sync round or another tab changed the state while the question is open. Ticks made
+// here stay; the list shows what is still open, and the question goes when nothing is.
+function refreshYesterCheck(){
+  if(!_yesterDay) return;
+  const nowMs = Date.now(), today = dayStamp(new Date(nowMs));
+  let left = [];
+  if(today === _yesterDay){
+    if(today > cronDay(nowMs)) left = missedYesterdayDailies();
+    else if(_yesterMissed.some(t=>_yesterTick[t.id])){ // the other device closed the day: keep what is ticked here
+      left = _yesterMissed.map(t=>S.tasks.find(x=>x.id===t.id)).filter(t=>t && !doneForYesterday(t, nowMs));
+    }
+  }
+  if(!left.length){ closeYesterCheck(); startDay(); return; }
+  _yesterMissed = left;
+  drawYesterCheck();
+}
+// F3, F67: does the state in memory still wait for the start of today? True after midnight in
+// an open page, and when a force pull brings back a state of an earlier day.
+function newDayOwed(){ const nowMs = Date.now(); return dayStamp(new Date(nowMs)) > cronDay(nowMs); }
+// Starts it, by asking the state and not once per page. Runs after every sync round and every
+// minute. A new calendar day reloads the page (it also brings a new build); with a sheet, a
+// dialog or half-typed text open it waits for the next minute.
+function checkDay(){
+  if(_yesterDay){ refreshYesterCheck(); return; }    // never ask a second time over an open question
+  if(!_dayRolloverDone) return;                      // the start of the page does it
+  if(['scrim','confirmOverlay','optScrim'].some(id=>{ const el=document.getElementById(id); return !!(el && el.classList.contains('show')); })) return;
+  const a = document.activeElement;
+  if(a && /^(INPUT|TEXTAREA)$/.test(a.tagName||'') && a.value) return;
+  _startNewDay();
+}
+function _startNewDay(){
+  if(shouldReloadForNewDay(_loadDayStamp, dayStamp(new Date()), false)) reloadApp('newDay');
+  else if(newDayOwed()) startDay();
+}
+// F67: a tap on yesterday's board after midnight would count for the wrong day. The first one
+// starts the new day instead. Only once: if the day does not start, the next tap counts.
+let _newDayTap = 0;
+function tapStartsNewDay(){
+  const today = dayStamp(new Date());
+  if(_newDayTap === today || !newDayOwed()) return false;
+  _newDayTap = today;
+  toast("New day, loading today's board");
+  _startNewDay();
+  return true;
+}
+// sync.js calls this at the end of every round, also after a force pull.
+function onQuestaSyncRound(){ checkDay(); }
 function toggleYesterTick(id){
   _yesterTick[id] = !_yesterTick[id];
   drawYesterCheck();
@@ -2961,6 +3050,8 @@ function commitYesterCheck(){
   // actually due yesterday -- so its boolean return is the single source of truth
   // rather than re-deriving those predicates here. The data outcome was already
   // correct (see the 2026-08-18 note above); only the number was wrong.
+  // F54: midnight passed while the question was open: yesterday is another day now, ask again.
+  if(_yesterDay && dayStamp(new Date()) !== _yesterDay){ refreshYesterCheck(); return; }
   let credited = 0;
   _yesterMissed.forEach(t=>{
     if(!_yesterTick[t.id]) return;
@@ -2968,9 +3059,7 @@ function commitYesterCheck(){
     if(!live) return; // id no longer exists -- skip cleanly, never throw
     if(creditYesterday(live)) credited++;
   });
-  document.getElementById('yScrim').classList.remove('show');
-  document.getElementById('yScrim').innerHTML='';
-  _yesterMissed=[]; _yesterTick={};
+  closeYesterCheck();
   // 2026-09-18 (round 2): persist unconditionally. creditYesterday() is documented
   // as staying silent for batch use, so persistence is the caller's job, and this
   // used to delegate it entirely to runCron() below. But runCron()'s FIRST
@@ -3004,7 +3093,12 @@ function bootGateBlocksInput(){ return _bootRolloverPending; }
 // Pure; prepended to the view HTML at render()'s single v.innerHTML assignment so the
 // gate is visible and assertable from the rendered string. Layer 2's CSS rule
 // (body.bootSyncing .task) lives in index.html and covers the whole card surface.
-function _bootGateBanner(){ return _bootRolloverPending ? '<div class="syncGate">syncing…</div>' : ''; }
+function _bootGateBanner(){
+  if(!_bootRolloverPending) return '';
+  return _bootWaitsForRound
+    ? '<div class="syncGate">Waiting for your other devices <button class="btn ghost" onclick="_runDayRollover()">Start now</button></div>'
+    : '<div class="syncGate">syncing…</div>';
+}
 // Mirrors the connected gate defined in sync.js:18 (SYNC_KEY = "questa.sync.v1") and
 // enforced in sync.js by `if(!cfg.enabled || !cfg.refreshToken) return Promise.resolve();`
 // inside syncNow(). The localStorage read is INLINED rather than calling syncCfg(),
@@ -3042,7 +3136,19 @@ function shouldDeferDayRollover(cfgConnected, elapsedMs, timeoutMs){
 // the user to the 5 s / 25 s tiers. REASONED, NOT MEASURED: todo 16's on-device check
 // (b) measures real boot-to-rollover latency and may raise this.
 var BOOT_ROLLOVER_TIMEOUT_MS = 8000;
-var _bootRolloverT0 = 0, _dayRolloverDone = false;
+// F72: with a round still running after that, up to 30 s in total. Without the data of the
+// other device a daily finished there counts as missed (HP lost) or is paid a second time.
+var BOOT_ROLLOVER_MAX_MS = 30000;
+var _bootRolloverT0 = 0, _dayRolloverDone = false, _bootWaitsForRound = false;
+function _bootRolloverTimeout(){
+  if(_dayRolloverDone) return;
+  var round = (typeof _syncInFlight !== 'undefined' && _syncInFlight) || null;
+  if(!round || typeof round.then !== 'function' || navigator.onLine === false){ _runDayRollover(); return; }
+  _bootWaitsForRound = true;
+  setTimeout(_runDayRollover, BOOT_ROLLOVER_MAX_MS - BOOT_ROLLOVER_TIMEOUT_MS);
+  round.then(_runDayRollover, _runDayRollover);
+  render();
+}
 // Once-only runner. Whichever trigger fires first wins; the second is a no-op.
 // THIS IS THE SINGLE ENTRY POINT TO startDay() ON THE BOOT PATH -- both branches of
 // bootStartDay() go through it, configured and not, so _dayRolloverDone is always set
@@ -3140,7 +3246,7 @@ function bootStartDay(){
     // schedules syncInit()'s own 2000 ms timer if that promise never settles, so the
     // sync-side callback can simply never arrive. One guaranteed trigger plus one
     // best-effort early exit, not two equal triggers.
-    setTimeout(_runDayRollover, BOOT_ROLLOVER_TIMEOUT_MS);
+    setTimeout(_bootRolloverTimeout, BOOT_ROLLOVER_TIMEOUT_MS);
     return;
   }
   // Not configured (or already past the timeout): roll over synchronously, exactly as
@@ -3197,16 +3303,16 @@ function runCron(){
   // day returned cron ran a second time for it and applied miss damage + zeroed
   // the streak. sync.js:1374-1390 hardened mergedLastCron against exactly this;
   // runCron was never hardened. Regression test: tests/cron-day-rewind.test.js.
-  if(today <= S.lastCron) return;
+  const _prevCron = cronDay(_now.getTime());
+  if(today <= _prevCron) return;
   if(S.prefs.paused){
-    // 2026-09-18 (round 2): capture the PREVIOUS stamp before overwriting it. The
+    // 2026-09-18 (round 2): _prevCron is the stamp from BEFORE this line. The
     // loop below used to read S.lastCron after this line had already set it to
     // today, so periodBoundaryCrossed was always called as (freq, today, today):
     // false for 'weekly' and 'monthly', true only via the 'daily' fall-through.
     // A weekly or monthly habit therefore never cleared its +/- tallies for the
     // whole pause window, and cResetOn was never stamped, so sync.js's
     // _accumCounter had no reset marker for those periods either.
-    const _prevCron = S.lastCron;
     S.lastCron = today;
     S.prefs.pausedDays=((S.prefs.pausedDays||[]).concat([today])).filter((v,i,a)=>a.indexOf(v)===i).slice(-7);
     // 2026-09-18: habit +/- tallies are "this reset period" counters, not streak
@@ -3214,7 +3320,7 @@ function runCron(){
     // on their own boundary; the old early-return skipped the loop below and let
     // them accumulate for the whole pause window.
     S.tasks.forEach(t=>{
-      if(t.type==='habit' && periodBoundaryCrossed(t.resetFreq||'daily', _prevCron, _now)){ t.cUp=0; t.cDown=0; t.cResetOn=today; }
+      if(t.type==='habit' && t.cResetOn!==today && periodBoundaryCrossed(t.resetFreq||'daily', _prevCron, _now)){ t.cUp=0; t.cDown=0; t.cResetOn=today; }
     });
     _resetDailies();
     save();
@@ -3225,6 +3331,7 @@ function runCron(){
   const _cov=(S.prefs.pausedDays||[]).includes(yesterdayStamp);
   let totalDmg = 0;
   S.tasks.forEach(t=>{
+    // F28: a count that is already of today stays (the phone app starts it with the first tap).
     // 2026-09-18: t.cResetOn records WHICH local day cron last zeroed this habit's
     // tallies. sync.js's _accumCounter used to infer "cron reset it" from
     // `value < base`, which is both ambiguous (a user decrement looks identical)
@@ -3233,10 +3340,10 @@ function runCron(){
     // the reset side's whole post-reset count was discarded. A frozen day stamp
     // makes the reset observable per side. Still no updatedAt bump: cron is a
     // deterministic day-boundary transform, not a user edit.
-    if(t.type==='habit'){ if(periodBoundaryCrossed(t.resetFreq||'daily', S.lastCron, _now)){ t.cUp=0; t.cDown=0; t.cResetOn=today; } return; } // F3 (2026-07-11): cron no longer bumps updatedAt — see .omo/plans/2026-07-11-cron-merge-recency.md §3.1.4
+    if(t.type==='habit'){ if(t.cResetOn!==today && periodBoundaryCrossed(t.resetFreq||'daily', _prevCron, _now)){ t.cUp=0; t.cDown=0; t.cResetOn=today; } return; } // F3 (2026-07-11): cron no longer bumps updatedAt — see .omo/plans/2026-07-11-cron-merge-recency.md §3.1.4
     if(t.type!=='daily') return;
     const scheduledYesterday = isDailyDueOn(t, (dow+6)%7);  // intentional YESTERDAY test — do NOT use isDailyDueToday
-    if(scheduledYesterday && !t.done && !_cov){
+    if(scheduledYesterday && !(t.done && doneForYesterday(t, _now.getTime())) && !_cov){
       const dmg = missDamage(t);
       totalDmg += dmg;
       t.value = clamp(t.value - valueDelta(t.value), -47.27, 99);
@@ -3370,6 +3477,7 @@ function toggleExpand(id){ EXPANDED[id]=!EXPANDED[id]; render(); }
 function toggleSub(taskId, subId, idxFallback){
   if(bootGateBlocksInput()){ toast('Syncing…'); return; } // D3 todo 11: MUST stay the first statement
   const t=S.tasks.find(x=>x.id===taskId); if(!t||!t.checklist)return;
+  if(t.type==='daily' && tapStartsNewDay()) return;
   let c = (subId!=null) ? t.checklist.find(x=>x && x.id===subId) : null;
   if(!c && idxFallback!=null) c = t.checklist[idxFallback]; // fallback: stale cached markup mid-deploy, or a subId that no longer exists
   if(!c) return;
@@ -6278,6 +6386,7 @@ function bindHeatTooltips(){
 function toggle(id, ev){
   if(bootGateBlocksInput()){ toast('Syncing…'); return; } // D3 todo 11: MUST stay the first statement
   const t=S.tasks.find(x=>x.id===id); if(!t)return;
+  if(t.type==='daily' && tapStartsNewDay()) return;
   if(t.type==='daily'){
     if(t.done){ uncompleteDaily(t); return; }
     if(!isDailyDueToday(t)){ toast('Not due until '+nextDueWeekday(t)); return; }
@@ -6765,7 +6874,7 @@ function drawSheet(){
       '<div class="adj"><span>− '+(t.cDown||0)+'</span>'+
         '<button onclick="adjustCount(-1,-1)">−</button>'+
         '<button onclick="adjustCount(1,-1)">+</button></div></div>'+
-      '<div class="small" style="margin-top:6px">Adjusting the + count also adds/removes its XP &amp; gold.</div>';
+      '<div class="small" style="margin-top:6px">This only corrects the number: no XP, gold or HP is given or taken.</div>';
     // Android long-press items (quickLog: false | true = +1 | 'down' = −1 | 'both'); see quickLogDirs()
     var _qlv=quickLogMode(t);
     h+='<label>Android shortcut</label><div class="seg" id="eQuickLog">'+
@@ -6887,9 +6996,8 @@ function saveTask(){
         if(!o || (o.text||'')!==(c.text||'') || !!o.done!==!!c.done) c.touchedAt = now();
       });
     })();
-    // Counter deltas are the user's own +/- on the sheet. Against the live record a
-    // peer's taps merged in mid-edit would be rewarded (or charged) as if the user
-    // had made them.
+    // Counter deltas are the user's own +/- on the sheet. They are added to the live
+    // counter below, so taps that arrived while the sheet was open stay.
     const upDelta = (EDIT.cUp||0) - (_base.cUp||0);
     const downDelta = (EDIT.cDown||0) - (_base.cDown||0);
     // CR-KT-016: snapshot the sheet copy for the Activity change list. The write-back
@@ -6905,9 +7013,11 @@ function saveTask(){
       const _eq = (a,b) => JSON.stringify(a===undefined?null:a) === JSON.stringify(b===undefined?null:b);
       const _liveChecklist = Array.isArray(orig.checklist) ? orig.checklist.slice() : null;
       Object.keys(EDIT).forEach(k=>{
-        if(k==='id') return;
+        if(k==='id' || k==='cUp' || k==='cDown') return;
         if(!_eq(EDIT[k], _base[k])) orig[k] = EDIT[k];     // the user touched this field
       });
+      if(upDelta) orig.cUp = Math.max(0, (orig.cUp||0) + upDelta);
+      if(downDelta) orig.cDown = Math.max(0, (orig.cDown||0) + downDelta);
       Object.keys(_base).forEach(k=>{
         if(k==='id') return;
         if(!(k in EDIT) && (k in orig)) delete orig[k];    // the sheet removed it
@@ -6927,58 +7037,6 @@ function saveTask(){
     EDIT = orig;                      // the rest of saveTask() keeps operating on EDIT
     EDIT.updatedAt=now();
     const t = S.tasks[idx];
-    let gainParts=null, loseParts=null, doBump=false;
-    let _cXp=0,_cGold=0,_cMp=0,_cHp=0;
-    if(upDelta > 0){
-      let totalXp=0, totalGold=0;
-      for(let i=0; i<upDelta; i++){
-        const r=completionReward(t);
-        totalXp+=r.xp; totalGold=+(totalGold+r.gold).toFixed(2);
-        gainXp(r.xp); S.char.gold=+(S.char.gold+r.gold).toFixed(2); S.char.mp+=r.mp;
-        _cXp+=r.xp; _cGold=+(_cGold+r.gold).toFixed(2); _cMp+=r.mp;
-        t.value=clamp(t.value+valueDelta(t.value),-47.27,99);
-      }
-      gainParts=fxGain(totalXp,totalGold); doBump=true;
-    } else if(upDelta < 0){
-      let totalXp=0, totalGold=0;
-      for(let i=0; i>upDelta; i--){
-        const r=completionReward(t);
-        totalXp+=r.xp; totalGold=+(totalGold+r.gold).toFixed(2);
-        S.char.xp=Math.max(0,S.char.xp-r.xp);
-        S.char.gold=+Math.max(0,S.char.gold-r.gold).toFixed(2);
-        S.char.mp=Math.max(0,S.char.mp-r.mp);
-        _cXp-=r.xp; _cGold=+(_cGold-r.gold).toFixed(2); _cMp-=r.mp;
-        t.value=clamp(t.value-valueDelta(t.value),-47.27,99);
-      }
-      const coin='<svg class="fxCoin" viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="10" fill="#ffbe5c" stroke="#c8862f" stroke-width="1.5"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#c8862f" stroke-width="1.2" opacity="0.7"/><text x="12" y="16" text-anchor="middle" font-size="9" font-weight="700" fill="#7a4d12" font-family="serif">$</text></svg>';
-      loseParts=(loseParts?loseParts+' ':'')+'-'+totalXp+' XP '+coin+'-'+(+totalGold).toFixed(1);
-    }
-    if(downDelta > 0){
-      let totalDmg=0;
-      for(let i=0; i<downDelta; i++){
-        const dmg=missDamage(t);
-        totalDmg=+(totalDmg+dmg).toFixed(2);
-        takeDamage(dmg);
-        _cHp=+(_cHp-dmg).toFixed(2);
-        t.value=clamp(t.value-valueDelta(t.value),-47.27,99);
-      }
-      loseParts=(loseParts?loseParts+' ':'')+'-'+totalDmg.toFixed(1)+'HP';
-    } else if(downDelta < 0){
-      let totalHeal=0;
-      for(let i=0; i>downDelta; i--){
-        const heal=missDamage(t);
-        totalHeal=+(totalHeal+heal).toFixed(2);
-        S.char.hp=+Math.min(S.char.maxHp,(S.char.hp+heal)).toFixed(2);
-        _cHp=+(_cHp+heal).toFixed(2);
-        t.value=clamp(t.value+valueDelta(t.value),-47.27,99);
-      }
-      gainParts=(gainParts?gainParts+' ':'')+'+'+totalHeal.toFixed(1)+'HP';
-    }
-    if(gainParts){ floatFx(gainParts,'pos',null); if(doBump) bumpAvatar(); }
-    if(loseParts) floatFx(loseParts,'neg',null);
-    if(gainParts) buzz(50);
-    else if(downDelta>0) buzz(100);
-    else if(upDelta<0||downDelta<0) buzz(50);
     try{
       // Block-scoped on purpose: the user's edit is open-time baseline -> sheet copy.
       const orig = _base, EDIT = _sheet;
@@ -7003,7 +7061,6 @@ function saveTask(){
       if(upDelta||downDelta) _ch.push({field:'counter'});
       if(_ch.length){
         const _ev={kind:'edit', taskType:t.type, taskId:t.id, taskTitle:t.title, changes:_ch};
-        if(upDelta||downDelta) _ev.counter={xp:+(_cXp||0),gold:+(_cGold||0),mp:+(_cMp||0),hp:+(_cHp||0)};
         logEvent(_ev);
       }
     }catch(e){}
@@ -9845,8 +9902,7 @@ document.addEventListener('visibilitychange', () => {
 // ONCE per page load -- _runDayRollover() is once-only by design, see its comment.
 // A TWA kept in memory overnight never reloads, so coming back to it after midnight
 // showed yesterday's board with no morning screen until the user swiped the app away.
-// Instead of re-entering startDay() in a live page (that re-entry is exactly the
-// double-run damage class the boot gate removed), reload the page: the same thing a
+// Instead of drawing the new day into a live page, reload the page: the same thing a
 // swipe-away + reopen does, but automatic. `>` not `!==`, matching runCron's rewind
 // hardening: a clock that moved BACKWARDS is not a new day. An open sheet defers the
 // reload so unsaved typing in an edit sheet is never thrown away; the next
@@ -9878,6 +9934,7 @@ document.addEventListener('visibilitychange', () => {
   var scrim = document.getElementById('scrim');
   if(shouldReloadForNewDay(_loadDayStamp, dayStamp(new Date()), !!(scrim && scrim.classList.contains('show')))) reloadApp('newDay');
 });
+setInterval(checkDay, 60000); // F67: a window that stays open over midnight never becomes visible again
 
 // One-time cleanup (2026-07-11, lifecycle-spam fix): purge any 'lifecycle'
 // diagnostic events an earlier build already wrote before getEvents()

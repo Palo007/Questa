@@ -2134,11 +2134,15 @@ function _mergeInner(base, local, remote, remoteSavedAt, localSavedAt, localDevi
       // is never deleted, and no consumer treats at === 0 as "never paused" -- they all
       // branch on the paused boolean or on pausedDays. Do not clamp the raw pair.
       const lAtc = _clampFuture(lAt), rAtc = _clampFuture(rAt);
-      const src = (lAtc >= rAtc) ? localP : remoteP; // LWW by `at` (base ignored), tie -> local; same philosophy as mergedLastCron's plain-max
+      // F41: who changed it since the base decides, so a wrong clock cannot make both sides keep
+      // their own value. Without a base: the newer `at`; on a tie "paused", it costs no streak.
+      const known = [baseP, localP, remoteP].every(p => typeof p.paused === 'boolean');
+      const paused = known ? (localP.paused === baseP.paused ? remoteP : localP).paused
+        : lAtc === rAtc ? !!(localP.paused || remoteP.paused) : !!(lAtc > rAtc ? localP : remoteP).paused;
       const _union = [].concat(baseP.pausedDays || [], localP.pausedDays || [], remoteP.pausedDays || [])
         .filter(v => typeof v === "number" && isFinite(v));
       const pausedDays = Array.from(new Set(_union)).sort((a, b) => a - b).slice(-7);
-      return { paused: !!src.paused, pausedDays: pausedDays, at: Math.max(lAt, rAt) };
+      return { paused: paused, pausedDays: pausedDays, at: Math.max(lAt, rAt) };
     })(),
     history: mergeDayArray(local.history, remote.history), // DEAD WORK: S.history is never populated by app.js (per-task history lives at t.history). Kept for schema compat; syncApply writes it back to S.history.
     charHistory: mergeDayArray(local.charHistory, remote.charHistory),

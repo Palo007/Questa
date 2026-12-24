@@ -27,6 +27,7 @@ const cron = d => {
   if(S.prefs.paused) S.prefs.pausedDays = [...(S.prefs.pausedDays || []), day].slice(-7);
   S.lastCron = day; d.save();
 };
+const pause = (d, on) => { d.w.T += 1000; d.S.prefs.paused = on; d.S.prefs.pausedAt = d.now(); d.save(); };
 const note = (d, id, text) => edit(d, id, t => { t.notes = text; });
 const add = (d, id, type) => { d.w.T += 1000; const at = d.now(); d.S.tasks.unshift({ id, type: type || 'todo', title: id, done: false, createdAt: at, updatedAt: at }); d.save(); };
 const del = (d, id) => { d.w.T += 1000; d.S.tasks = d.S.tasks.filter(t => t.id !== id); d.S.deletions = [{ id, at: d.now() }, ...d.S.deletions.filter(x => x.id !== id)]; d.save(); };
@@ -106,6 +107,18 @@ async function each(name, n, tasks, act, look, want){
     if(!process.env.QUESTA_SYNC_JS) check('F4 a third subtask keeps the first two (order ' + order.join('') + ')', [done(a), subs(a), done(b), subs(b)], [true, 'abc', false, '']);
     w.T += 18 * 36e5; cron(a);
     check('F4 ... and after both had their new day all is equal', [await settle(w, by), done(a), subs(a), done(b), subs(b)], [true, false, '', false, '']);
+  }
+
+  // F41
+  const paused = d => !!d.S.prefs.paused;
+  for(const n of [2, 3]) await each('F41 the pause ends everywhere although it was started with a clock 10 minutes ahead (' + n + ')', n, null,
+    async (D, w) => { D[0].skew = 6e5; pause(D[0], true); await w.sync(); await w.sync(); pause(D[1], false); }, paused, false);
+  await each('F41 a pause on one side stays, a change and back on the other is none', 2, null,
+    async D => { pause(D[0], true); pause(D[1], true); pause(D[1], false); }, paused, true);
+  for(const order of [[0, 1], [1, 0]]){   // first sync ever: no base, the same time on both sides
+    const w = world(2), [a, b] = w.devs; a.S.prefs = { paused: true, pausedAt: 5 }; b.S.prefs = { paused: false, pausedAt: 5 };
+    const quiet = await settle(w, order.map(i => w.devs[i]));
+    check('F41 without a base "paused" wins a tie (order ' + order.join('') + ')', [quiet, paused(a) === paused(b), MIXED || paused(a)], [true, true, true]);
   }
 
   process.exit(failed ? 1 : 0);

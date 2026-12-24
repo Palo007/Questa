@@ -7,8 +7,8 @@
 // pre-loss hp because max() preferred it.
 //
 // The rule now is ATOMIC: one whole row per day bucket wins, fields are never
-// mixed. Winner order is progression first (`lvl`, then `xp`), then `date`. See
-// the comment at mergeDayArray in sync.js for why progression outranks the clock.
+// mixed. F36 (2026-12-24): the later `date` wins, no longer the higher level: a
+// death lowers level and XP (W2, W3 and W4 changed).
 //
 // This file is the red gate for that change. Against pre-fix sync.js it fails.
 //
@@ -94,36 +94,35 @@ const NEXT = new Date(2026, 8, 12,  9, 0, 0).getTime();
   const b = [{date:T22, lvl:5, xp:95, hp:40, maxHp:50, mp:10, gold:120}];
   const r = Q.mergeDayArray(a, b);
   assertEq('W2a one row out', r.length, 1);
-  assertEq('W2b the higher level wins the whole row', r[0].lvl, 6);
-  assertEq('W2c ...so xp is that row own 10, NOT the other row 95', r[0].xp, 10);
+  assertEq('W2b the later row wins whole', r[0].lvl, 5);
+  assertEq('W2c ...so xp is that row own 95', r[0].xp, 95);
   assert('W2d ...and the lvl/xp pair is not a synthesised one',
     !(r[0].lvl === 6 && r[0].xp === 95));
   assertIsOneOf('W2e the merged row is one of the two real rows', r[0], [a[0], b[0]]);
 })();
 
 // =========================================================================
-// W3 -- progression outranks the clock. B has the later stamp but A is further
-// along; a device with a fast clock must not roll the character backwards.
+// W3 -- the clock outranks progression (F36): after a death the later row is lower.
 // =========================================================================
 (function(){
   const a = [{date:T08, lvl:7, xp:5,  hp:70, maxHp:70, mp:14, gold:200}];
   const b = [{date:T22, lvl:6, xp:99, hp:60, maxHp:60, mp:12, gold:190}];
   const r = Q.mergeDayArray(a, b);
-  assertEq('W3a the further-along row wins despite the earlier stamp', r[0].lvl, 7);
-  assertEq('W3b ...whole, so gold is 200', r[0].gold, 200);
+  assertEq('W3a the later row wins although its level is lower', r[0].lvl, 6);
+  assertEq('W3b ...whole, so gold is 190', r[0].gold, 190);
   assertIsOneOf('W3c ...and it is a real row', r[0], [a[0], b[0]]);
 })();
 
 // =========================================================================
-// W4 -- same level, xp decides, and it takes its own row with it.
+// W4 -- same level: the later row, not the higher xp, and it takes its own row with it.
 // =========================================================================
 (function(){
   const a = [{date:T22, lvl:5, xp:40, hp:50, maxHp:50, mp:10, gold:100}];
   const b = [{date:T08, lvl:5, xp:80, hp:30, maxHp:50, mp:10, gold:130}];
   const r = Q.mergeDayArray(a, b);
-  assertEq('W4a higher xp wins at equal level', r[0].xp, 80);
-  assertEq('W4b ...and brings its own hp', r[0].hp, 30);
-  assertEq('W4c ...and its own gold, not the max', r[0].gold, 130);
+  assertEq('W4a the later row wins at equal level', r[0].xp, 40);
+  assertEq('W4b ...and brings its own hp', r[0].hp, 50);
+  assertEq('W4c ...and its own gold, not the max', r[0].gold, 100);
 })();
 
 // =========================================================================

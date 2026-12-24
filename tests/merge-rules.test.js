@@ -28,6 +28,7 @@ const cron = d => {
   S.lastCron = day; d.save();
 };
 const pause = (d, on) => { d.w.T += 1000; d.S.prefs.paused = on; d.S.prefs.pausedAt = d.now(); d.save(); };
+const snap = (d, lvl, hp, date) => { d.w.T += 1000; d.S.charHistory.push({ date: date || d.clock(), hp, maxHp: 50, xp: 0, mp: 0, gold: 0, lvl }); d.save(); };
 const note = (d, id, text) => edit(d, id, t => { t.notes = text; });
 const add = (d, id, type) => { d.w.T += 1000; const at = d.now(); d.S.tasks.unshift({ id, type: type || 'todo', title: id, done: false, createdAt: at, updatedAt: at }); d.save(); };
 const del = (d, id) => { d.w.T += 1000; d.S.tasks = d.S.tasks.filter(t => t.id !== id); d.S.deletions = [{ id, at: d.now() }, ...d.S.deletions.filter(x => x.id !== id)]; d.save(); };
@@ -127,6 +128,15 @@ async function each(name, n, tasks, act, look, want){
     async (D, w) => { await wrongDay(D, w); cron(D[1]); }, done, false);
   await each('F53 ... and it does not win against the tick of today', 2, [daily('d')],
     async (D, w) => { await wrongDay(D, w); cron(D[1]); tick(D[1], 'd'); note(D[0], 'd', 'n'); }, d => task(d, 'd').doneDay, 20261202);
+
+  // F36
+  const row = d => d.S.charHistory.map(x => [x.lvl, x.hp]).join(' | ');
+  for(const n of [2, 3]){
+    await each('F36 the row of the day after a death counts (' + n + ')', n, null, async D => { snap(D[0], 5, 9); snap(D[n - 1], 4, 50); }, row, '4,50');
+    await each('F36 ... also when the other row was synced before (' + n + ')', n, null,
+      async (D, w) => { snap(D[0], 5, 9); await w.sync(); await w.sync(); snap(D[n - 1], 4, 50); }, row, '4,50');
+    await each('F36 two rows of the same time (' + n + ')', n, null, async (D, w) => { const at = w.T; snap(D[0], 5, 8, at); snap(D[n - 1], 5, 9, at); }, row, '5,9');
+  }
 
   // F49: the round of D[1] merges twice, because D[0] changes the daily in between
   if(!MIXED){

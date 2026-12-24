@@ -1959,81 +1959,29 @@ function _accumCounters(b, l, r, winner, localDeviceId, remoteDeviceId){
   return Object.assign({}, winner, patch);
 }
 
-// Union-by-day merge for history-style arrays ({date:<ms>, ...numeric fields,
-// ...array fields whose entries have an id}). Used for S.charHistory (and the
-// always-empty top-level S.history, harmlessly).
-function mergeDayArray(localArr, remoteArr){
-  // K3 (2026-09-11): the bucket is the LOCAL day, matching dayStampOf everywhere else
-  // in the app. It used to be Math.floor(ms/86400000) -- a UTC day -- so two devices on
-  // either side of LOCAL midnight folded two distinct days into one bucket and lost
-  // one. dayStampOf(0) is 0, the same key the old expression gave a missing date.
-  const dayOf = ms => dayStampOf(ms || 0);
-  const buckets = new Map(); // dayKey -> the winning entry (a whole row, never a blend)
-
-  // ROUND-1 FINDING 5 (fixed 2026-09-19). This used to fold the two sides
-  // FIELD BY FIELD -- `Math.max` on every number, union-by-id on every array --
-  // and so returned a row that had never existed on either device. Two concrete
-  // losses, both reported and both reproduced:
-  //   * `lvl` was taken from one device and `xp` from the other, which produced
-  //     level/XP pairs past that level's threshold (device A levelled up and its
-  //     xp reset to 10; device B was still on the old level with xp 95; the merge
-  //     emitted lvl 6 WITH xp 95).
-  //   * a day on which the character LOST hp kept the pre-loss hp, because
-  //     max(50, 20) is 50. The damage simply vanished from the history.
-  // A charHistory row is ONE atomic observation of the character's vitals
-  // (`logCharSnapshot` writes date/hp/maxHp/xp/mp/gold/lvl in a single push), so
-  // the fields are correlated and must travel together. The rule is now: one
-  // whole row wins the day bucket, and no field is ever taken from the loser --
-  // not even a field the winner does not carry, because backfilling a correlated
-  // vital is the same bug in a smaller box. A partial row is a true observation;
-  // a completed one is a fabricated one.
-  //
-  // This also makes sync.js agree with the other two places these arrays merge,
-  // which were already atomic and were never part of the bug:
-  //   * `tools/join_exports.py` -- "charHistory: key=date, ts=date -> union,
-  //     de-dup by date", whole rows.
-  //   * `app.js` `_ioMergeLog` (the import/merge path) -- de-dups on the whole
-  //     row's JSON, whole rows.
-  //
-  // Winner order, and why progression comes before the clock:
-  //   1. higher `lvl`, then 2. higher `xp` -- but only when BOTH rows carry the
-  //      field as a number. Levels and XP only move forward, so this orders the
-  //      two rows by where the character actually was, and it cannot be fooled by
-  //      a device with a skewed clock. Ordering purely by `date` could roll the
-  //      character backwards on a fast clock, which is the failure this file has
-  //      already been bitten by several times.
-  //   3. later `date`. Reached when the two rows are at the same point of
-  //      progression, which is exactly the hp/mp/gold-only case -- and there the
-  //      later snapshot is the one that saw the day's damage or spending.
-  //   4. otherwise keep the incumbent, so the result does not depend on which
-  //      side was folded first.
-  // The array-union branch went with the blend. Its only live subject would have
-  // been `S.history`, which is dead work (see the call site) -- `charHistory`
-  // rows are flat numbers.
-  function rowWins(cand, cur){
-    const bothNum = k => typeof cand[k] === "number" && typeof cur[k] === "number";
-    if(bothNum("lvl") && cand.lvl !== cur.lvl) return cand.lvl > cur.lvl;
-    if(bothNum("xp")  && cand.xp  !== cur.xp ) return cand.xp  > cur.xp;
-    return (cand.date || 0) > (cur.date || 0);
-  }
-
-  function fold(entry){
-    // 2026-09-18 (round 2): a malformed row used to throw straight out of merge(),
-    // into _syncNowAttempt's .catch, and every later round failed the same way with
-    // no recovery from inside the app. syncApply already reasons about a
-    // /state.json "hand-edited in the user's own Dropbox folder", and the tombstone
-    // union one block down guards its entries; this did not. A malformed row is
-    // skipped, so it can never displace a good one either.
-    if(!entry || typeof entry !== "object") return;
-    const key = dayOf(entry.date);
-    const cur = buckets.get(key);
-    if(cur === undefined || rowWins(entry, cur)) buckets.set(key, Object.assign({}, entry));
-  }
-  // ...and a non-array charHistory (a hand-edited or older /state.json) used to
-  // throw "(remoteArr || []).forEach is not a function" out of the same path.
-  (Array.isArray(localArr) ? localArr : []).forEach(fold);
-  (Array.isArray(remoteArr) ? remoteArr : []).forEach(fold);
-  return [...buckets.values()].sort((a, b) => (a.date || 0) - (b.date || 0));
+// One row per LOCAL day for S.charHistory ({date:<ms>, lvl, xp, hp, ...}; S.history is always
+// empty). A row is one observation: it wins or loses as a whole, never mixed from two rows.
+// F36: the later row counts, because a death lowers level and XP. If only one side changed the
+// day since the base its row counts, or an app with the old rule (higher level) and this one
+// would upload in turns. A row missing on one side is no deletion; a malformed row is skipped.
+function mergeDayArray(localArr, remoteArr, baseArr){
+  const later = (a, b) => (a.date || 0) !== (b.date || 0) ? (a.date || 0) > (b.date || 0)
+    : stableStringify(a) > stableStringify(b);
+  const byDay = arr => {
+    const days = new Map();
+    (Array.isArray(arr) ? arr : []).forEach(x => {
+      if(!x || typeof x !== "object") return;
+      const day = dayStampOf(x.date || 0);
+      if(!days.has(day) || later(x, days.get(day))) days.set(day, x);
+    });
+    return days;
+  };
+  const base = byDay(baseArr), out = byDay(localArr);
+  byDay(remoteArr).forEach((r, day) => {
+    const l = out.get(day), b = base.get(day);
+    if(!l || (b && deepEqual(l, b)) || (!(b && deepEqual(r, b)) && later(r, l))) out.set(day, r);
+  });
+  return [...out.values()].map(x => Object.assign({}, x)).sort((a, b) => (a.date || 0) - (b.date || 0));
 }
 
 // J1 finding 8 (2026-08-19): the flush now runs in a `finally`. If merge() threw
@@ -2151,8 +2099,8 @@ function _mergeInner(base, local, remote, remoteSavedAt, localSavedAt, localDevi
       const pausedDays = Array.from(new Set(_union)).sort((a, b) => a - b).slice(-7);
       return { paused: paused, pausedDays: pausedDays, at: Math.max(lAt, rAt) };
     })(),
-    history: mergeDayArray(local.history, remote.history), // DEAD WORK: S.history is never populated by app.js (per-task history lives at t.history). Kept for schema compat; syncApply writes it back to S.history.
-    charHistory: mergeDayArray(local.charHistory, remote.charHistory),
+    history: mergeDayArray(local.history, remote.history, base.history), // DEAD WORK: S.history is never populated by app.js (per-task history lives at t.history). Kept for schema compat; syncApply writes it back to S.history.
+    charHistory: mergeDayArray(local.charHistory, remote.charHistory, base.charHistory),
     monthlyBackups: (function(){
       const l = local.monthlyBackups || [];
       const r = remote.monthlyBackups || [];

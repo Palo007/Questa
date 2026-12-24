@@ -82,7 +82,7 @@ function daily(id, opts){
 // CHANGED 2026-09-19 (round-1 finding 5). M3b used to assert `hp` took the max
 // (10) while M3c asserted `xp` took the max (12) -- i.e. it pinned exactly the
 // field-by-field blend that emitted rows no device ever held. The rule now is
-// atomic: higher `xp` (there is no `lvl` here) carries its OWN row, so the 12-xp
+// atomic: one row wins whole. The dates are equal, so the larger text, here the 12-xp
 // row wins and brings hp 7 with it. Full contract in
 // tests/round3-charhistory-atomic.test.js.
 (function(){
@@ -90,7 +90,7 @@ function daily(id, opts){
   var b = [{date:86400000, hp:7, xp:12}];
   var r = Q.mergeDayArray(a, b);
   assertEq('M3a: same day -> merged to single entry', r.length, 1);
-  assertEq('M3b: the higher-xp row wins whole, so hp is ITS 7, not the max 10', r[0].hp, 7);
+  assertEq('M3b: the 12-xp row wins whole, so hp is ITS 7, not the max 10', r[0].hp, 7);
   assertEq('M3c: xp is 12', r[0].xp, 12);
   assertEq('M3d: date unchanged (both sides equal)', r[0].date, 86400000);
 })();
@@ -112,8 +112,7 @@ function daily(id, opts){
 // blend it belonged to. The only array-shaped subject it could ever have had is
 // `S.history`, which app.js never populates (see the DEAD WORK note at the
 // mergeDayArray call site); `charHistory` rows are flat numbers. Here both rows
-// carry the same `date` and no `lvl`/`xp`, so the tiebreak is "keep the incumbent",
-// and the incumbent is the local row -- taken WHOLE.
+// carry the same `date`, so the larger text wins -- taken WHOLE.
 (function(){
   var a = [{date:86400000, checklist:[{id:'c1', text:'a', done:true}]}];
   var b = [{date:86400000, checklist:[{id:'c1', text:'b', done:false}, {id:'c2', text:'c', done:true}]}];
@@ -127,21 +126,22 @@ function daily(id, opts){
   assert('M5e: the loser c2 is NOT grafted onto the winner', c2 == null);
 })();
 
-// M6: an exact tie on date with nothing to order by keeps the incumbent, whole.
+// M6: an exact tie on date: the row with the larger text wins whole, on both sides
+// the same (F36, 2026-12-24; it used to keep the incumbent, so each side its own).
 // CHANGED 2026-09-19 (round-1 finding 5). Used to assert gold took the max from one
 // row (5.0) and streak the max from the other (2) -- a row that existed nowhere.
 // Two rows with an identical millisecond `date` cannot arise from logCharSnapshot,
 // which stamps Date.now() per device; the rule exists so the result never depends
-// on which side was folded first.
+// on the side.
 (function(){
   var a = [{date:86400000, gold:3.5, streak:2}];
   var b = [{date:86400000, gold:5.0, streak:1}];
   var r = Q.mergeDayArray(a, b);
-  assertEq('M6a: incumbent gold kept (3.5)', r[0].gold, 3.5);
-  assertEq('M6b: ...and ITS streak (2), not a mix', r[0].streak, 2);
+  assertEq('M6a: gold of the winning row (5.0)', r[0].gold, 5.0);
+  assertEq('M6b: ...and ITS streak (1), not a mix', r[0].streak, 1);
   // Order-independence: swapping the sides must not blend either.
   var r2 = Q.mergeDayArray(b, a);
-  assertEq('M6c: swapped, gold is that incumbent own 5.0', r2[0].gold, 5.0);
+  assertEq('M6c: swapped, the same row wins (gold 5.0)', r2[0].gold, 5.0);
   assertEq('M6d: ...and ITS streak (1), still not a mix', r2[0].streak, 1);
 })();
 

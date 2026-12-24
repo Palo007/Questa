@@ -37,7 +37,6 @@ function world(n, o){
       put: v => { if(s.baseFails){ setImmediate(() => t.onabort()); return; } base = v; setImmediate(() => t.oncomplete()); },
       get: () => { const r = { result: base }; setImmediate(() => r.onsuccess()); return r; } }) }; return t; } });
     s.oldBase = () => { const e = JSON.parse(base); delete e.n; base = JSON.stringify(e); };   // as the version before stored it
-    s.syncInboxConsume = async () => []; s.syncInboxFinish = noop;
     s.dbxDownload = async () => w.file ? Object.assign(copy(w.file), { rev: 'r' + w.rev }) : null;
     // fail 1: nothing arrives. fail 2: it arrives, but the answer is lost. hook: runs just before.
     s.dbxUpload = async (p, body, rev) => {

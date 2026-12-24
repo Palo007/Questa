@@ -1,5 +1,5 @@
 // A backup this app writes must be importable by this app. Real buildBackupFile,
-// importData, applyInboxLog and now() (tests/_app-sandbox.js).
+// importData, logEvent and now() (tests/_app-sandbox.js).
 const { open, profile, wait, task, check, run } = require('./_app-sandbox.js');
 const names = o => o && o.data.tasks.map(t => t.title).join();
 
@@ -8,7 +8,7 @@ run([
     const A = open(profile()); await wait(20);
     A.S.tasks = [task('h', 'habit', 'water', { up: true, down: true })]; A.ev('save()');
     // One tap logged by the phone, and one corrected clock.
-    const r = A.ev("applyInboxLog({id:'abc', habitId:'h', dir:1, ts:Date.now(), src:'android-widget'})");
+    const r = A.ev("logEvent({kind:'habitTap', dir:1, taskId:'h', src:'android-widget'})");
     A.ev('lastIssued = Date.now() + 9e6; now()'); await wait(30);
     const fields = new Set(A.events().flatMap(e => Object.keys(e)));
     check('S1 the real writers logged src, was and to', fields.has('src') && fields.has('was') && fields.has('to'), [r, [...fields]]);

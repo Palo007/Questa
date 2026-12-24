@@ -33,6 +33,18 @@ run([
     check('today is still open: not done, checklist empty', d(t).done === false && d(t).checklist[0].done === false);
     check('the credit is for yesterday, the miss is gone', d(t).doneDay === day(t, -1) && !d(t).missedOn && d(t).history.length === 1 && d(t).history[0].completed === true, d(t).history);
   }],
+  ['a tick an old version left on an open day', async () => {
+    const t = asked(); t.ev("toggleYesterTick('d')");
+    t.ev(`S.tasks[0].done=false; S.tasks[0].doneDay=${day(t, -1)}`); // its new day took the tick off, the day is open here
+    t.ev('commitYesterCheck()'); await settle();
+    check('yes counts: the streak goes on and no miss is charged', d(t).streak === 11 && d(t).done === false && !d(t).missedOn && t.S.char.hp === 50 && complete(t) === 1, [d(t).streak, t.S.char.hp, complete(t)]);
+  }],
+  ['a subtask ticked today stays', async () => {
+    const t = asked(); t.ev("toggleYesterTick('d')");
+    arrive(t, 'S.tasks[0].streak=0; S.tasks[0].checklist[0].done=true');
+    t.ev('commitYesterCheck()'); await settle();
+    check('the subtask is still ticked', d(t).checklist[0].done === true && d(t).done === false, d(t));
+  }],
   ['a tick of today stays', () => {
     const t = asked(); t.ev("toggleYesterTick('d')");
     arrive(t, 'completeTask(S.tasks[0])');

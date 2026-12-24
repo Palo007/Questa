@@ -2822,8 +2822,10 @@ function creditYesterday(t){
   const _nowMs = new Date().getTime(); // single clock snapshot for this operation
   const _yMs = localDayDateAtOffset(_nowMs, -1); // LOCAL calendar yesterday at noon
   const _yStamp = dayStamp(new Date(_yMs));
-  // F54: credited on another device already. The new day took the tick off, doneDay stays.
-  if(doneForYesterday(t, _nowMs)) return false;
+  // F54: once the day is closed, a doneDay of yesterday means: credited on another device already
+  // (the new day took the tick off). While it is open, only a tick that still stands counts.
+  const _closed = dayStamp(new Date(_nowMs)) <= cronDay(_nowMs);
+  if(doneForYesterday(t, _nowMs) && (t.done || _closed)) return false;
   if(t.type==='daily' && !isDailyDueOn(t, (new Date(_nowMs).getDay()+6)%7)) return false; // only credit dailies actually due yesterday; missedYesterdayDailies already filters, this is defense-in-depth
   const r = completionReward(t);
   const delta = valueDelta(t.value);
@@ -2852,7 +2854,8 @@ function creditYesterday(t){
             late:true, checklist:cl.map(c=>({id:c.id||null,text:c.text,done:true}))});
   t._gr.st = S.prefs.paused ? 0 : 1; // F32, as in completeTask
   // F54: the day was closed meanwhile (by a sync), so no new day takes this tick off again.
-  if(dayStamp(new Date(_nowMs)) <= cronDay(_nowMs)){ t.done = false; cl.forEach(c=>{ c.done = false; }); }
+  // Subtasks stay as they are: the closed day cleared them, a tick on them since then is of today.
+  if(_closed) t.done = false;
   return true;
 }
 // Render the blocking check-in modal listing yesterday's unfinished dailies.

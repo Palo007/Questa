@@ -159,5 +159,63 @@ async function each(name, n, tasks, act, look, want){
     async (D, w) => { sub(D[0], 'd', 'a'); await w.sync(); await w.sync(); w.T += 864e5; w.devs.forEach(cron); sub(D[0], 'd', 'a'); note(D[1], 'd', 'n'); },
     d => [task(d, 'd').checklist.filter(c => c.done).map(c => c.id).join(''), task(d, 'd').notes], ['a', 'n']);
 
+  // All rules together. In each phase the devices start equal, do random things and sync at random
+  // (with lost answers and uploads in between), then settle. What only one device touched must survive.
+  // SEED=n runs one case and prints its steps, SEEDS=n runs that many.
+  const problems = [], seeds = process.env.SEED ? [+process.env.SEED] : Array.from({ length: +process.env.SEEDS || 60 }, (x, i) => i + 1);
+  for(const seed of seeds){
+    let z = seed * 7919; const rnd = n => (z = (z * 1103515245 + 12345) % 2147483648) / 65536 % n | 0;
+    const w = await start(MIXED && process.env.QUESTA_SYNC_JS ? 2 : 2 + seed % 2, [daily('d1'), daily('d2'), todo('t1'), todo('t2'), todo('t3')]), D = w.devs, steps = [];
+    // more than 2 minutes apart is a wrong clock for the app, which cannot order things then
+    D.forEach(d => { d.skew = (rnd(111) - 55) * 1000; });
+    for(let phase = 0; phase < 4 && !problems.length; phase++){
+      const by = {}, want = {}, gone = new Set(), lost = new Set(), paused0 = !!D[0].S.prefs.paused, mark = (what, i, v) => { (by[what] = by[what] || new Set()).add(i); want[what] = v; };
+      steps.push('--- phase ' + phase);
+      for(let k = 0; k < 14; k++){
+        const i = rnd(D.length), d = D[i], op = rnd(13), pick = d.S.tasks.filter(t => t.type !== 'habit'), t = pick[rnd(pick.length)];
+        if(op > 3 || rnd(3)) cron(d);   // the app may sync before its new day, the user comes after it
+        if(op < 3){ if(!rnd(6)) d.fail = 1 + rnd(2); if(d.fail === 2) lost.add(i); if(!rnd(4)) d.hook = () => D[(i + 1) % D.length].sync(); await d.sync(); d.hook = null; d.fail = 0; steps.push(i + ' sync'); continue; }
+        if(op === 3){ if(rnd(2)){ w.T += 864e5; steps.push('new day'); } else w.T += rnd(3600) * 1000; continue; }
+        if(op === 4){ pause(d, !d.S.prefs.paused); mark('pause', i, d.S.prefs.paused); steps.push(i + ' pause ' + d.S.prefs.paused); continue; }
+        if(op === 5){ snap(d, 1 + rnd(3), rnd(50)); steps.push(i + ' snap'); continue; }
+        if(op === 6 || !t){ const id = 'n' + phase + k; add(d, id, rnd(2) ? 'todo' : 'daily'); mark(id, i, 'there'); steps.push(i + ' add ' + id); continue; }
+        if(op === 7){ drag(d, t.id, rnd(d.S.tasks.length)); mark('order', i, d.S.tasks.map(x => x.id)); steps.push(i + ' drag ' + t.id); continue; }
+        if(op === 8){ del(d, t.id); mark(t.id, i, 'gone'); gone.add(t.id); steps.push(i + ' delete ' + t.id); continue; }
+        if(op === 9 && (t.checklist || []).length) sub(d, t.id, 'abc'[rnd(3)]);
+        else if(op < 12 && t.type === 'daily')(t.done ? untick : tick)(d, t.id);
+        else note(d, t.id, 'n' + phase + k);
+        mark(t.id, i, copy(task(d, t.id))); steps.push(i + ' change ' + t.id + ' ' + JSON.stringify(want[t.id]));
+      }
+      const quiet = await settle(w), S = D[0].S, bad = m => problems.push('seed ' + seed + ' phase ' + phase + ': ' + m);
+      const all = d => JSON.stringify([d.S.tasks, d.S.deletions, !!d.S.prefs.paused, d.S.prefs.pausedDays, d.S.charHistory, d.S.lastCron]);
+      if(!quiet) bad('uploads never end');
+      if(D.some(d => D[0].stableStringify(JSON.parse(all(d))) !== D[0].stableStringify(JSON.parse(all(D[0]))))) bad('not equal');
+      if(!MIXED) for(const t of S.tasks) if(t.type === 'daily'){
+        if(t.done && t.doneDay < S.lastCron) bad(t.id + ' done on an old day');
+        if(!t.done && (t.checklist || []).some(c => c.done && D[0].dayStampOf(c.touchedAt) < S.lastCron)) bad(t.id + ' old subtask tick');
+      }
+      if(!MIXED) for(const k in want) if(by[k].size === 1){
+        const v = want[k], t = task(D[0], k), ids = S.tasks.map(x => x.id);
+        // The answer to its upload got lost and others uploaded on top: the base of this device does not
+        // have its own last change, so a second one (tick and un-tick, add and drag) can look like none.
+        const blind = [...by[k]].some(i => lost.has(i));
+        if(k === 'pause'){ if(v !== paused0 && !!S.prefs.paused !== v) bad('pause lost'); }   // there and back is no change (F41)
+        else if(k === 'order'){ if(blind) continue; const both = v.filter(x => ids.includes(x) && !gone.has(x));   // a deleted task that comes back has lost its place
+          if(ids.filter(x => both.includes(x)).join() !== both.join()) bad('drag lost: ' + ids + ' / ' + v); }
+        else if(v === 'gone' ? !!t : !t) bad(k + (t ? ' came back' : ' lost'));
+        else if(v.id){
+          if((t.notes || '') !== (v.notes || '')) bad(k + ' note lost');
+          if(blind) continue;
+          const isDone = v.done && v.doneDay >= S.lastCron;
+          if(v.type === 'daily' && t.done !== isDone) bad(k + (isDone ? ' tick lost' : ' un-tick lost'));
+          const now = x => (x.checklist || []).filter(c => c.done && c.touchedAt && D[0].dayStampOf(c.touchedAt) >= S.lastCron).map(c => c.id).join('');
+          if(now(t) !== now(v)) bad(k + ' subtasks ' + now(t) + ' / ' + now(v));
+        }
+      }
+    }
+    if(problems.length){ if(process.env.SEED) console.log(steps.join('\n')); break; }
+  }
+  check('random: ' + seeds.length + ' cases end equal and quiet, nothing is lost', problems, []);
+
   process.exit(failed ? 1 : 0);
 })();

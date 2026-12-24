@@ -131,8 +131,16 @@ async function each(name, n, tasks, act, look, want){
   const paused = d => !!d.S.prefs.paused;
   for(const n of [2, 3]) await each('F41 the pause ends everywhere although it was started with a clock 10 minutes ahead (' + n + ')', n, null,
     async (D, w) => { D[0].skew = 6e5; pause(D[0], true); await w.sync(); await w.sync(); pause(D[1], false); }, paused, false);
-  await each('F41 a pause on one side stays, a change and back on the other is none', 2, null,
-    async D => { pause(D[0], true); pause(D[1], true); pause(D[1], false); }, paused, true);
+  // Was `true` until 2026-12-24 ("there and back is no change"). But the user ended the pause last,
+  // and the base alone cannot tell this from "nothing done": `at` can, so the later one counts.
+  await each('F41 paused on both, then ended on one: the pause is over', 2, null,
+    async D => { pause(D[0], true); pause(D[1], true); pause(D[1], false); }, paused, false);
+  await each('F41 ... and the other way round: ended on both, then paused on one', 2, null,
+    async (D, w) => { pause(D[0], true); await w.sync(); await w.sync(); pause(D[0], false); pause(D[1], false); pause(D[1], true); }, paused, true);
+  await each('F41 the answer to the upload of a pause got lost, the other device uploads, then the pause ends', 2, null,
+    async D => { pause(D[0], true); D[0].fail = 2; await D[0].sync(); add(D[1], 'x'); await D[1].sync(); pause(D[0], false); }, paused, false);
+  for(const on of [true, false]) await each('F41 the storage falls back to before pause ' + on, 2, null,
+    async (D, w) => { pause(D[0], !on); await w.sync(); await w.sync(); const old = copy(D[0].S); w.T += 60000; pause(D[0], on); await w.sync(); await w.sync(); D[0].S = old; }, paused, on);
   for(const order of [[0, 1], [1, 0]]){   // first sync ever: no base, the same time on both sides
     const w = world(2), [a, b] = w.devs; a.S.prefs = { paused: true, pausedAt: 5 }; b.S.prefs = { paused: false, pausedAt: 5 };
     const quiet = await settle(w, order.map(i => w.devs[i]));
@@ -186,7 +194,7 @@ async function each(name, n, tasks, act, look, want){
     // more than 2 minutes apart is a wrong clock for the app, which cannot order things then
     D.forEach(d => { d.skew = (rnd(111) - 55) * 1000; });
     for(let phase = 0; phase < 4 && !problems.length; phase++){
-      const by = {}, want = {}, gone = new Set(), lost = new Set(), paused0 = !!D[0].S.prefs.paused, mark = (what, i, v) => { (by[what] = by[what] || new Set()).add(i); want[what] = v; };
+      const by = {}, want = {}, gone = new Set(), lost = new Set(), mark = (what, i, v) => { (by[what] = by[what] || new Set()).add(i); want[what] = v; };
       steps.push('--- phase ' + phase);
       for(let k = 0; k < 14; k++){
         const i = rnd(D.length), d = D[i], op = rnd(13), pick = d.S.tasks.filter(t => t.type !== 'habit'), t = pick[rnd(pick.length)];
@@ -215,7 +223,7 @@ async function each(name, n, tasks, act, look, want){
         // The answer to its upload got lost and others uploaded on top: the base of this device does not
         // have its own last change, so a second one (tick and un-tick, add and drag) can look like none.
         const blind = [...by[k]].some(i => lost.has(i));
-        if(k === 'pause'){ if(v !== paused0 && !!S.prefs.paused !== v) bad('pause lost'); }   // there and back is no change (F41)
+        if(k === 'pause'){ if(!!S.prefs.paused !== v) bad('pause lost'); }
         else if(k === 'order'){ if(blind) continue; const both = v.filter(x => ids.includes(x) && !gone.has(x));   // a deleted task that comes back has lost its place
           if(ids.filter(x => both.includes(x)).join() !== both.join()) bad('drag lost: ' + ids + ' / ' + v); }
         else if(v === 'gone' ? !!t : !t) bad(k + (t ? ' came back' : ' lost'));

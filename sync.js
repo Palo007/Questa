@@ -2092,9 +2092,15 @@ function _mergeInner(base, local, remote, remoteSavedAt, localSavedAt, localDevi
       // branch on the paused boolean or on pausedDays. Do not clamp the raw pair.
       const lAtc = _clampFuture(lAt), rAtc = _clampFuture(rAt);
       // F41: who changed it since the base decides, so a wrong clock cannot make both sides keep
-      // their own value. Without a base: the newer `at`; on a tie "paused", it costs no streak.
+      // their own value. But a later `at` of the other side wins (paused and back is a change too),
+      // and a local state from before the base (storage fell back, see GUARD 3) changed nothing.
+      // Without a base: the newer `at`; on a tie "paused", it costs no streak.
       const known = [baseP, localP, remoteP].every(p => typeof p.paused === 'boolean');
-      const paused = known ? (localP.paused === baseP.paused ? remoteP : localP).paused
+      const back = localSavedAt != null && (Number(baseP.at) || 0) >= Number(localSavedAt);
+      const localWins = !back && localP.paused !== baseP.paused;
+      const first = localWins ? localP : remoteP, other = localWins ? remoteP : localP;
+      const later = !back && (Number(other.at) || 0) !== (Number(baseP.at) || 0) && _clampFuture(other.at) > _clampFuture(first.at);
+      const paused = known ? (later ? other : first).paused
         : lAtc === rAtc ? !!(localP.paused || remoteP.paused) : !!(lAtc > rAtc ? localP : remoteP).paused;
       const _union = [].concat(baseP.pausedDays || [], localP.pausedDays || [], remoteP.pausedDays || [])
         .filter(v => typeof v === "number" && isFinite(v));

@@ -201,8 +201,8 @@ async function main(){
     });
     await push(c);
     const savedCfg = JSON.parse(c.store[CFG]);
-    assert('U8a a shrunk month whose hash proves the local set is complete IS uploaded',
-      c.uploads.some(function(u){ return u.path === uploadPath; }));
+    assert('U8a a shrunk month whose hash proves the local set is complete needs no upload (F115)',
+      !c.uploads.some(function(u){ return u.path === uploadPath; }));
     assert('U8b ...and it is not recorded as blocked',
       !savedCfg.evtPushBlocked || !savedCfg.evtPushBlocked[fname]);
   }

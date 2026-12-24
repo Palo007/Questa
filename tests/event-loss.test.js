@@ -66,6 +66,28 @@ const F0 = 'dev0-' + MONTH + '.json';
     b.tapped('x'); await b.round(); a.tapped('a'); w.failUp = true; await a.round();
     ok('a failed upload does not stop the download', a.uids() === 'a,x', a.uids());
     ok('and its error is shown', /507/.test(a.cfg().lastError || ''), a.cfg().lastError); }
+  { const w = setup(1), a = w.devs[0]; let ups = 0; const up = a.dbxUploadText; a.dbxUploadText = (p, t) => { ups++; return up(p, t); };
+    a.tapped('a'); await a.round(); a.events.push({ id: 9, uid: 'far', dev: 'dev0', ts: w.T + 400 * 864e5, kind: 'up' }); await a.round(); ups = 0;
+    for(let i = 0; i < 5; i++) await a.round();
+    ok('F115: an event in the future is not uploaded in every round', ups === 0, ups);
+    w.T += 864e5 + 1; a.tapped('b'); await a.round(); ok('F115: the daily upload sends only what changed', ups === 1, ups);
+    delete w.files[F0]; await a.round(); w.T += 864e5 + 1; await a.round();
+    ok('F115: a file deleted in Dropbox comes back', w.up(F0) === 'a,b', w.up(F0)); }
+  { const w = setup(2), [a, b] = w.devs; b.tapped('x'); await b.round();
+    const list = a.dbxListFolder; a.dbxListFolder = async p => { a.cfg({ refreshToken: 'other', evtFileRevs: {} }); return list(p); };
+    await a.round(); ok('F101: marks of the old connection are not kept', !Object.keys(a.cfg().evtFileRevs).length, a.cfg().evtFileRevs); }
+  { const w = setup(1), a = w.devs[0], up = a.dbxUploadText; a.tapped('a'); await a.round(); const low = a.cfg().evtLastUploadTs - 500; a.tapped('b');
+    a.dbxUploadText = async (p, t) => { a.cfg({ evtLastUploadTs: low }); return up(p, t); };
+    await a.round(); ok('F101: a mark lowered during an upload stays low', a.cfg().evtLastUploadTs === low, a.cfg().evtLastUploadTs - low); }
+  { // F57: the real evtInsertNew twice at once, on a store that runs write transactions one after the other
+    const s = world(1).devs[0], rows = []; let last = Promise.resolve();
+    s.EVENTS_STORE = 'events';
+    s.idbOpen = async () => ({ transaction: () => { const t = {}, q = []; let n = 0;
+      const add = f => { const r = {}; n++; q.push(() => { r.result = f(); if(r.onsuccess) r.onsuccess(); }); return r; };
+      t.objectStore = () => ({ add: r => add(() => { rows.push(r); }), index: () => ({ getKey: u => add(() => { const i = rows.findIndex(x => x.uid === u); return i < 0 ? undefined : i; }) }) });
+      last = last.then(() => new Promise(r => setImmediate(() => { while(q.length) q.shift()(); t.oncomplete(); r(); }))); return t; } });
+    const l = ['a', 'b', 'c'].map(uid => ({ uid, ts: 1 })), [r1, r2] = await Promise.all([s.evtInsertNew(l), s.evtInsertNew(l)]);
+    ok('F57: two downloads at once store each event once', rows.length === 3 && r1.added === 3 && r2.added === 0 && r2.ok, [rows.length, r1, r2]); }
   { // resetEverything() of app.js, with a device whose delete in Dropbox fails
     const src = require('fs').readFileSync(process.env.QUESTA_APP_JS || require('path').join(__dirname, '../app.js'), 'utf8');
     const store = {}; let cfg = { refreshToken: 'x', evtFileCounts: { [F0]: { count: 3 } }, evtPushBlocked: { [F0]: {} } };

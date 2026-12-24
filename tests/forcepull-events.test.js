@@ -145,6 +145,7 @@ function makeCtx(opts){
         const tx = {};
         tx.objectStore = function(){
           return {
+            index: function(){ return { getKey: function(){ const q = {}; setImmediate(function(){ if(q.onsuccess) q.onsuccess(); }); return q; } }; },
             add: function(){ /* accepted */ },
             get: function(){ return { onsuccess: null, onerror: null }; },
             put: function(){ /* accepted */ }

@@ -3,7 +3,7 @@
 // and propagate to other devices. Verifies:
 //   R1: synthetic events get dev=myDev, uid set, synthetic deleted, imported=true
 //   R2: dev:undefined (no dev key) events are re-parented the same way
-//   R3: other-device events are re-parented (dev rewritten, uid reassigned)
+//   R3: real other-device events keep dev and uid, else the original comes from Dropbox as a second copy
 //   R4: records ALREADY owned by this device are left untouched (uid/dev preserved)
 //   R5: history content (ts/kind/taskId/taskTitle/value/reps/source) preserved
 //   R6: idempotency: re-parenting the same list twice yields stable uids
@@ -78,13 +78,13 @@ function assert(desc, cond){
   assert('R2c: no synthetic key (was never synthetic)', !('synthetic' in e));
 }
 
-// R3: other-device event re-parented (dev rewritten, uid reassigned)
+// R3: a real event of another device stays what it is
 {
   const list = [{ ts: 3000, kind: 'tap', taskId: 't3', dev: 'dev-other', uid: 'dev-other-xyz', value: 2 }];
   const e = reparentEventsForImport(list)[0];
-  assert('R3a: dev rewritten to my device', e.dev === MY_DEV);
-  assert('R3b: uid reassigned (not original)', e.uid !== 'dev-other-xyz');
-  assert('R3c: new uid is content-hash form', e.uid.indexOf('rep-') === 0);
+  assert('R3a: dev kept', e.dev === 'dev-other');
+  assert('R3b: uid kept', e.uid === 'dev-other-xyz');
+  assert('R3c: marked as imported', e.imported === true);
 }
 
 // R4: already-owned record untouched

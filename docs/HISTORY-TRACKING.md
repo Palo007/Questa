@@ -145,7 +145,8 @@ The old count-based `EVENT_CAP = 50000` (localStorage splice) is **gone**. Repla
 run once per session on DB open (`schedulePrune`/`pruneEvents`):
 
 1. **Age-based prune** — a `ts`-index cursor deletes everything older than
-   `EVENT_AGE_LIMIT_MS` (~18 months).
+   `EVENT_AGE_LIMIT_MS` (~18 months), but only while the store holds more than half of
+   `EVENT_HARD_CAP`: with a wrong clock this rule once could delete the whole history.
 2. **Hard-count backstop** — if still over `EVENT_HARD_CAP` (200,000), delete oldest
    by `ts` until under.
 
@@ -279,8 +280,9 @@ and for historical honesty.
    > `uid` **and** a content signature `(ts, kind, taskId, dir, reps)` — see
    > `eventMergeSig`/`eventMergeFilter` in `app.js`. Re-importing the same file twice still
    > adds nothing the second time, but now because of dedup, not because the log was
-   > cleared first. `reparentEventsForImport()` also now preserves `origDev` (the record's
-   > pre-reparent originating device) for provenance.
+   > cleared first. `reparentEventsForImport()` leaves a real event of another
+   > device as it is (`uid`, `dev`), so its original from Dropbox is recognised; rows without
+   > `uid` or `dev` get this device's id, with `origDev` for provenance.
 
 ### Storage budget (localStorage — for the parts that still live there)
 

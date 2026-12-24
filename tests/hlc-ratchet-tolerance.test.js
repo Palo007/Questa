@@ -267,7 +267,7 @@ function makeSandbox(initialLastIssued, initialHlcLast) {
 (function () {
   assert(
     "5d sync.js's unrelated EVT_FULL_SCAN_INTERVAL_MS 3600000 literal is still present",
-    /EVT_FULL_SCAN_INTERVAL_MS\s*=\s*24\s*\*\s*3600000/.test(syncSrc)
+    /EVT_FULL_SCAN_INTERVAL_MS\s*=\s*7\s*\*\s*24\s*\*\s*3600000/.test(syncSrc)
   );
 })();
 

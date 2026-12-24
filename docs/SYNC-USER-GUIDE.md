@@ -126,7 +126,7 @@ The detailed tap/subtask/completion event log (used by the Analytics → Event l
 - **Nothing is ever overwritten or three-way-merged here** — it's a pure union. Every event that ever happened on any synced device eventually shows up on all of them.
 - **Deleting or clearing the event log on one device does not delete it anywhere else.** There are no "tombstones" for events — a clear is local-only, and the same events will simply reappear from other devices (or from Dropbox) on the next sync.
 - **Events from before 2026-07-10, and the synthetic events created by Habitica import, stay on the device that made them, permanently, by design.** They were never stamped with the per-device ID this feature relies on, so there's nothing to sync them by.
-- **Events older than about 18 months age out** and are not re-fetched from other devices once they do — same retention window your device already applies to its own event log.
+- **Events older than about 18 months age out** and are not re-fetched from other devices once they do — your device keeps its own older events unless the log gets extremely large.
 - **The log can end up disagreeing with the task itself.** If the "editing the same task on two unsynced devices" case above discarded one device's checklist ticks, those taps still show up in the Activity Feed / Event log detail forever — event sync never discards anything. So you may see a subtask logged as checked off at a time when the task now shows it unchecked. That's expected: the log records what was tapped, not what "won" the merge.
 - **Each event now shows which device it came from.** Settings has a **Device name** field (next to "Sync now") — give a device a name like "Phone" or "Laptop" and it'll show up next to that device's events in the Activity Feed. Leave it blank and the event just shows the device's short ID instead (the same one shown in Settings), so events are still distinguishable even before you name anything. Device names sync the same way tasks do, so once you name a device, every other synced device shows that name too. Renaming a device also writes one small "device name" event of its own, recording the id→name mapping at that moment — handy for tracing old events back to a device if you rename it again later or it gets wiped.
 - **Conflict decisions have their own category and toggle.** Conflicts resolved during sync (where the same item was edited on two devices and a winner was picked) are now shown in a separate **Conflict** category in the Activity Feed, independent of the "Hide sync & diagnostic events" toggle. Settings → **Hide conflict decisions** (default **Off**) controls their visibility. Turn it On to declutter the feed; leave it Off to see every merge decision for debugging.
@@ -191,16 +191,16 @@ Your desktop has your real, long-running data. You set up Questa fresh on a new 
 
 ## "Force Push Events" — overriding the shrink guard
 
-**What it's for:** Questa now tracks how many events you have per month in Dropbox. If your local event count for a month is *smaller* than what Dropbox already has (and it's not just old events aging out), the push for that month is **blocked** to prevent accidental data loss. You'll see a toast: *"Sync blocked: N month file(s) would shrink. Use 'Force Push Events' in Settings to override."*
+**What it's for:** Questa now tracks how many events you have per month in Dropbox. If your local event count for a month is *smaller* than what Dropbox already has (and it's not just old events aging out), Questa first loads the missing events back from its own file in Dropbox. Only if that fails, the push for that month is **blocked** to prevent accidental data loss, and tried again at the next sync. You'll see a toast: *"Sync blocked: N month file(s) would shrink. Use 'Force Push Events' in Settings to override."*
 
 This can happen if:
 - Your local IndexedDB was corrupted or partially wiped
 - A bug caused events to be dropped locally but not in Dropbox
 - You're intentionally trying to push a smaller set (rare)
 
-**What it does:** Settings → **Force Push Events** ignores the shrink check and pushes whatever you have locally, overwriting the month files in Dropbox. It also does a **full re-push** (ignores the upload watermark, pushes all months). Use this only if you're sure your local copy is the one you want in Dropbox.
+**What it does:** Settings → **Force Push Events** loads what only Dropbox still has of this device's events, then uploads all months again (a **full re-push**, ignoring the upload watermark). If the old file cannot be downloaded, it stops with an error and changes nothing.
 
-**Before you press it, ask:** "Is my local event log definitely the correct, complete one?" If another device has events you don't, those will be lost in Dropbox for the affected months.
+It writes only this device's own files; the events of other devices are not touched.
 
 ---
 
@@ -253,7 +253,7 @@ Settings always shows the most recent problem, if any, right under "Last sync." 
 - **"sync conflict — retry later"** — two devices tried to write at the exact same moment. It retries automatically; if you still see this after a minute, tap Sync now.
 - **Anything mentioning a numeric error code (401/409/429/5xx)** — transient network/Dropbox issues retry automatically. If it persists, check you still have internet, then Sync now.
 - **"auto backup failed"** or **"Dropbox backup failed"** — a full-backup upload hit a problem (shown with the underlying reason appended, and naming which cadence failed). This is about the backup files — `/questa-backups/…` for the automatic cadences, `export-backup.json` for the manual button — not ordinary sync; `state.json` sync can keep working fine even if this fails. Try the manual **Save to Dropbox** button once you're back online to confirm it's resolved. Each cadence fails independently, so one failing tier doesn't stop the others.
-- **"Sync blocked: N month file(s) would shrink"** — the push shrink guard detected that your local event count for one or more months is smaller than what Dropbox already has. Tap **Force Push Events** in Settings to override and push anyway, or investigate why events were lost locally first.
+- **"Sync blocked: N month file(s) would shrink"** — the push shrink guard detected that your local event count for one or more months is smaller than what Dropbox already has, and the missing ones could not be loaded from there. Questa tries again at every sync; **Force Push Events** in Settings shows the reason if it still fails.
 
 If Settings still just shows **Connect Dropbox** after you thought you connected: the connection attempt didn't complete. Try again, and make sure you don't close or reload the tab in the few seconds right after Dropbox's approval page sends you back.
 

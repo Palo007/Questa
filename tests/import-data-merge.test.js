@@ -234,7 +234,7 @@ async function main() {
     const added = ctx.calls.bulkAddEvents[0];
     assert('I1c: local-only event NOT re-submitted (never cleared, never touched)',
       !added.some(function (e) { return e.uid === 'local-1'; }));
-    assert('I1d: backup-only event added', added.some(function (e) { return e.dev === 'dev-me' && e.imported === true; }) && added.length === 1);
+    assert('I1d: backup-only event added', added.some(function (e) { return e.dev === 'dev-other' && e.uid === 'backup-1' && e.imported === true; }) && added.length === 1);
   }
 
   // -----------------------------------------------------------------------

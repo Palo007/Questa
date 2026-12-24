@@ -207,7 +207,7 @@ async function main() {
     const list = [otherDevRec, noDevRec, ownedRec];
     const out = ctx.sandbox.reparentEventsForImport(list);
 
-    assert('N6a: origDev preserves the original dev of a reparented other-device record', out[0].origDev === 'dev-other' && out[0].dev === MY_DEV);
+    assert('N6a: a real event of another device keeps dev and uid', out[0].dev === 'dev-other' && out[0].uid === 'dev-other-xyz' && out[0].imported === true);
     assert('N6b: origDev is set (undefined) for a record that had no dev at all', ('origDev' in out[1]) && out[1].origDev === undefined && out[1].dev === MY_DEV);
     assert('N6c: origDev is NOT added to a record already owned by this device', !('origDev' in out[2]));
   }

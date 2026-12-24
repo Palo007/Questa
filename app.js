@@ -1518,6 +1518,9 @@ function reparentEventsForImport(list){
     delete e.id;
     const owned = myDev && e.dev===myDev && e.uid;
     if(owned) continue; // preserve original uid/dev for my own real taps
+    // F56: a real event of another device keeps its uid too (as in Questa-Android). With a new one, its
+    // original from Dropbox came as a second copy.
+    if(e.uid && e.dev && !e.synthetic){ delete e.republish; e.imported = true; continue; }
     // (2026-07-29 W6.14) Preserve provenance: origDev keeps the record's
     // PRE-reparenting dev (the device that actually generated it), captured
     // before e.dev is overwritten below, so the true origin stays
@@ -2045,6 +2048,13 @@ function schedulePrune(db){
   setTimeout(()=>{ try{ pruneEvents(db); }catch(e){} }, 0);
 }
 function pruneEvents(db){
+  // F39: with a clock that is ahead the age rule deleted the whole history. So it runs only when the store is
+  // really large, which normal use never reaches.
+  let ct;
+  try{ ct = db.transaction(EVENTS_STORE, "readonly").objectStore(EVENTS_STORE).count(); }catch(e){ return; }
+  ct.onsuccess = ()=>{ if((ct.result||0) > EVENT_HARD_CAP / 2) _pruneEventsNow(db); };
+}
+function _pruneEventsNow(db){
   const cutoff = Date.now() - EVENT_AGE_LIMIT_MS;
   let tx;
   try{ tx = db.transaction(EVENTS_STORE,"readwrite"); }catch(e){ return; }

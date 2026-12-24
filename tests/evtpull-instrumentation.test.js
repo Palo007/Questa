@@ -140,14 +140,14 @@ function makeCtx(opts){
       return Promise.resolve({
         transaction: function(storeName, mode){
           const tx = {};
-          tx.objectStore = function(){ return { add: function(){ /* accepted */ } }; };
+          tx.objectStore = function(){ return { index: function(){ return { getKey: function(){ const q = {}; setImmediate(function(){ if(q.onsuccess) q.onsuccess(); }); return q; } }; }, add: function(){ /* accepted */ } }; };
           // Fire completion on a microtask, AFTER evtInsertNew's synchronous
           // code (forEach + assigning tx.oncomplete/onerror/onabort) has run --
           // mirrors real IndexedDB's async completion timing.
-          Promise.resolve().then(function(){
+          setImmediate(function(){ setImmediate(function(){
             if(opts.idb === 'abort'){ if(tx.onabort) tx.onabort(); }
             else { if(tx.oncomplete) tx.oncomplete(); }
-          });
+          }); });
           return tx;
         }
       });

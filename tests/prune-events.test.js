@@ -29,6 +29,7 @@ const { extractFunction, extractLine } = require('./_extract');
 
 const appSrc = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
 const pruneEventsFn = extractFunction(appSrc, /^function pruneEvents\(db\)\{/, 'pruneEvents');
+const pruneNowFn = extractFunction(appSrc, /^function _pruneEventsNow\(db\)\{/, '_pruneEventsNow');
 const schedulePruneFn = extractFunction(appSrc, /^function schedulePrune\(db\)\{/, 'schedulePrune');
 const ageLimitLine = extractLine(appSrc, /^const EVENT_AGE_LIMIT_MS\s*=/, 'EVENT_AGE_LIMIT_MS');
 const hardCapLine = extractLine(appSrc, /^const EVENT_HARD_CAP\s*=/, 'EVENT_HARD_CAP');
@@ -167,7 +168,7 @@ function makeCtx(records, opts){
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  try { vm.runInContext([schedulePruneFn, pruneEventsFn].join('\n'), sandbox); }
+  try { vm.runInContext([schedulePruneFn, pruneEventsFn, pruneNowFn].join('\n'), sandbox); }
   catch(e){ console.error('FAIL: extracted app.js source threw during eval:', e); process.exit(1); }
   return { sandbox: sandbox, db: db };
 }
@@ -197,11 +198,21 @@ async function main(){
   // =====================================================================
   {
     const list = [rec('old-1', 100), rec('old-2', 40), rec('new-1', 5), rec('new-2', 1)];
-    const ctx = makeCtx(list);
+    const ctx = makeCtx(list, { cap: 7 });
     ctx.sandbox.pruneEvents(ctx.db);
     await flush();
     assertEq('P1 records older than the cutoff are deleted, newer ones kept',
       uids(ctx.db.records), 'new-1,new-2');
+  }
+
+  // =====================================================================
+  // P1b -- F39: at normal size nothing is old enough to delete: the clock may be wrong.
+  // =====================================================================
+  {
+    const ctx = makeCtx([rec('a', 2000), rec('b', 900), rec('c', 1)], { cap: 6 });
+    ctx.sandbox.pruneEvents(ctx.db);
+    await flush();
+    assertEq('P1b up to half the cap the age pass deletes nothing', uids(ctx.db.records), 'a,b,c');
   }
 
   // =====================================================================
@@ -212,7 +223,7 @@ async function main(){
   {
     const onCutoff = { uid: 'edge', ts: NOW - AGE_LIMIT };
     const justUnder = { uid: 'gone', ts: NOW - AGE_LIMIT - 1 };
-    const ctx = makeCtx([justUnder, onCutoff]);
+    const ctx = makeCtx([justUnder, onCutoff], { cap: 3 });
     ctx.sandbox.pruneEvents(ctx.db);
     await flush();
     assertEq('P2 a record exactly on the cutoff is kept; one millisecond older is not',
@@ -237,7 +248,7 @@ async function main(){
     assertEq('P3a the four in-window records all survive the age prune', ctx.db.records.length, 4);
     assertEq('P3b ...and the backstop removed none of them (count is taken AFTER the age pass)',
       uids(ctx.db.records), 'keep-1,keep-2,keep-3,keep-4');
-    assertEq('P3c the backstop did open its own second transaction', ctx.db.txOpened, 2);
+    assertEq('P3c the count, the age pass and the backstop have a transaction each', ctx.db.txOpened, 3);
   }
 
   // =====================================================================
@@ -304,7 +315,7 @@ async function main(){
   // =====================================================================
   {
     const list = [rec('old-1', 100), rec('new-1', 1)];
-    const ctx = makeCtx(list);
+    const ctx = makeCtx(list, { cap: 3 });
     ctx.sandbox.schedulePrune(ctx.db);
     await flush();
     assertEq('P9a schedulePrune runs the prune', uids(ctx.db.records), 'new-1');

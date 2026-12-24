@@ -137,11 +137,11 @@ function makeCtx(opts){
       return Promise.resolve({
         transaction: function(){
           const tx = {};
-          tx.objectStore = function(){ return { add: function(){ /* accepted */ } }; };
-          Promise.resolve().then(function(){
+          tx.objectStore = function(){ return { index: function(){ return { getKey: function(){ const q = {}; setImmediate(function(){ if(q.onsuccess) q.onsuccess(); }); return q; } }; }, add: function(){ /* accepted */ } }; };
+          setImmediate(function(){ setImmediate(function(){
             if(opts.idb === 'abort'){ if(tx.onabort) tx.onabort(); }
             else { if(tx.oncomplete) tx.oncomplete(); }
-          });
+          }); });
           return tx;
         }
       });
@@ -182,7 +182,7 @@ async function main(){
       const c = makeCtx({
         entries: [{ name: name, rev: 'same-rev' }],
         downloads: { [name]: { text: JSON.stringify(records), rev: 'same-rev' } },
-        cfg: { evtFileRevs: { [name]: 'same-rev' }, evtFullScanAt: Date.now() - (DAY_MS + 60000) }, // > 24h ago
+        cfg: { evtFileRevs: { [name]: 'same-rev' }, evtFullScanAt: Date.now() - (7 * DAY_MS + 60000) }, // > 7 days ago
         idb: 'success'
       });
       await pull(c);

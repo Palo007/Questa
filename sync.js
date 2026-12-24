@@ -3020,7 +3020,7 @@ const EVENTS_DIR = "/events";
 const EVT_PULL_MIN_INTERVAL_MS = 60000; // list_folder at most once/min
 // (2026-07-29 W6.13) Self-healing pull knobs -- see plan note above
 // syncEventsPull() for the full rationale.
-const EVT_FULL_SCAN_INTERVAL_MS = 24 * 3600000; // periodic rev-cache-ignoring re-scan
+const EVT_FULL_SCAN_INTERVAL_MS = 7 * 24 * 3600000; // periodic rev-cache-ignoring re-scan
 const EVT_BAD_REV_RETRY_MS = 15 * 60000;        // corrupt/failed payload retry backoff
 const EVT_BAD_REVS_MAX = 200;                   // cap on cfg.evtBadRevs so it can't grow unbounded
 const EVT_FILE_COUNTS_MAX = 240;                // cap on cfg.evtFileCounts (20y of months) so it can't grow unbounded
@@ -3292,8 +3292,9 @@ function evtInsertNew(records){
   return idbOpen().then(db => new Promise((resolve) => {
     let added = 0, tx;
     try{ tx = db.transaction(EVENTS_STORE, "readwrite"); }catch(e){ resolve({ added: 0, ok: false }); return; }
-    const store = tx.objectStore(EVENTS_STORE);
-    records.forEach(r => { try{ store.add(r); added++; }catch(e){} });
+    const store = tx.objectStore(EVENTS_STORE), uids = store.index("uid");
+    // F57: asked again inside the write: a second tab or a Force pull may have stored them since the check.
+    records.forEach(r => { const q = uids.getKey(r.uid); q.onsuccess = () => { if(q.result === undefined){ store.add(r); added++; } }; });
     tx.oncomplete = () => resolve({ added: added, ok: true });
     tx.onerror = () => resolve({ added: 0, ok: false });
     tx.onabort = () => resolve({ added: 0, ok: false });
@@ -3345,7 +3346,9 @@ async function syncEventsPush(opts){
   const pushBlocked = Object.assign({}, cfg.evtPushBlocked || {});
   const ageLimit = (typeof EVENT_AGE_LIMIT_MS !== "undefined") ? EVENT_AGE_LIMIT_MS : 18 * 30 * 86400000;
   for(const mk of months){
+    if(evtMonthOlderThan(mk, Date.now(), ageLimit)) continue;   // no device reads that file any more
     const r = evtMonthRange(mk);
+    if(r.from > Date.now() + MAX_FUTURE_SKEW_MS) continue;      // from a wrong clock: goes up when its month begins, not in every round
     // diagnostics sync cross-device for remote debugging (see note above).
     // strict: part of a month would overwrite the full file in Dropbox
     const monthRows = await getEvents({ from: r.from, to: r.to, includeDiag: true, strict: true });
@@ -3411,17 +3414,19 @@ async function syncEventsPush(opts){
         continue; // skip this month, don't upload
       }
     }
+    // F115: the file in Dropbox has exactly these events. The hash of last resort is too short to trust.
+    const newHash = await uidHash(recs);
+    recs.forEach(e => { if(e.ts > maxTs) maxTs = e.ts; });
+    if(!forcePush && known && known.hash === newHash && String(newHash).indexOf("fallback-") !== 0){ delete pushBlocked[fname]; continue; }
     // Upload the month
     await dbxUploadText(EVENTS_DIR + "/" + fname, JSON.stringify(recs));
     // Update the file counts with new count and hash
-    const newHash = await uidHash(recs);
     // F8 (2026-08-18): a plain ARRAY, never a Set — this is persisted through
     // JSON.stringify by syncCfgSave(), and JSON.stringify(new Set([...])) yields {}.
     const newUids = recs.map(e => e.uid).filter(Boolean);
     fileCounts[fname] = { count: recs.length, hash: newHash, uids: newUids };
     // Clear any previous block for this file
     delete pushBlocked[fname];
-    recs.forEach(e => { if(e.ts > maxTs) maxTs = e.ts; });
   }
   // Clamp the watermark to prevent future-skew pinning (P1/P2)
   const now = Date.now();
@@ -3471,7 +3476,11 @@ async function syncEventsPush(opts){
     for(let i = 0; i < fcKeys.length - EVT_FILE_COUNTS_MAX; i++) delete fileCounts[fcKeys[i]];
   }
   // T1: Do not advance watermark past a blocked month
-  const newEvtLastUploadTs = anyBlocked ? since : finalMaxTs;
+  let newEvtLastUploadTs = anyBlocked ? since : finalMaxTs;
+  // F101: a reset or another account since the start: these marks are not for it. A mark lowered meanwhile stays low.
+  const cur = syncCfg();
+  if(cur.refreshToken !== cfg.refreshToken) return;
+  if(cur.evtLastUploadTs !== cfg.evtLastUploadTs) newEvtLastUploadTs = Math.min(newEvtLastUploadTs, cur.evtLastUploadTs || 0);
   syncCfgSave({ 
     evtLastUploadTs: newEvtLastUploadTs, 
     // 2026-09-18: BOOTSTRAP the 24h clock. It defaults to 0, which is falsy, so the
@@ -3513,7 +3522,7 @@ async function _evtRestoreOwn(fname, recs, myDev, ageLimit, force){
   if(!missing.length) return true;
   if(typeof _qDiagPush === "function") _qDiagPush('evtPushRestored', { file: fname, count: missing.length });
   const res = await evtInsertNew(missing);
-  if(res && res.ok && res.added === missing.length) return true;
+  if(res && res.ok) return true;
   if(force) throw new Error("events of " + fname + " could not be stored");
   return false;
 }
@@ -3565,6 +3574,9 @@ async function syncEventsPull(opts){
   const ignoreRevCache = force || isFullScan;
   const entries = await dbxListFolder(EVENTS_DIR);
   if(isFullScan && typeof _qDiagPush === "function") _qDiagPush('evtFullScan', { entries: entries.length });
+  // F115: an own file that is gone from Dropbox goes up again with the next full upload.
+  const fileCounts = Object.assign({}, cfg.evtFileCounts || {}), listed = new Set(entries.map(e => e.name));
+  Object.keys(fileCounts).forEach(n => { if(!listed.has(n)) delete fileCounts[n]; });
   const revs = Object.assign({}, cfg.evtFileRevs || {});
   const badRevs = Object.assign({}, cfg.evtBadRevs || {});
   let failed = null;
@@ -3670,9 +3682,11 @@ async function syncEventsPull(opts){
     badKeys.sort((a, b) => (badRevs[a].at || 0) - (badRevs[b].at || 0));
     for(let i = 0; i < badKeys.length - EVT_BAD_REVS_MAX; i++) delete badRevs[badKeys[i]];
   }
+  if(syncCfg().refreshToken !== cfg.refreshToken) return;   // F101, as in syncEventsPush
   syncCfgSave({
     evtFileRevs: revs,
     evtBadRevs: badRevs,
+    evtFileCounts: fileCounts,
     evtLastPullAt: now,
     // A scan that was cut short is done again; the files already read are kept.
     evtFullScanAt: (isFullScan && !failed || !lastFullScanAt) ? now : Math.min(lastFullScanAt, now)

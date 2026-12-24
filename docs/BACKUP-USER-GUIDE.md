@@ -38,7 +38,7 @@ Additionally, on app **startup**:
 - **Full snapshot** — contains your complete app state **plus the entire event history** (all analytics events). Created when no baseline exists yet, or as a fallback.
 - **Delta snapshot** — contains your current state **plus only the events since the last full snapshot**. Smaller and faster.
 
-> **Why events are embedded:** Questa prunes old live events after 18 months. By embedding the event list inside each snapshot, backups stay self-contained and are **not corrupted** when the live app prunes old events. A full snapshot is a complete standalone archive; a delta is a partial archive that needs its baseline to be fully meaningful.
+> **Why events are embedded:** Questa prunes live events older than 18 months when the log gets extremely large. By embedding the event list inside each snapshot, backups stay self-contained and are **not corrupted** when the live app prunes old events. A full snapshot is a complete standalone archive; a delta is a partial archive that needs its baseline to be fully meaningful.
 
 ### Write-then-verify integrity
 

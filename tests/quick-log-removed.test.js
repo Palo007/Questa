@@ -1,7 +1,8 @@
 // quick-log-removed.test.js -- the web quick log was removed on 2026-09-24.
 // Replaces quick-log-deeplink.test.js. Checks: the ?quick= sheet/links, the Options
 // link panel and the manifest "Quick log" shortcut are gone; the ?tab= deep link
-// (manifest Habits/Dailies shortcuts) still works; the Android inbox helpers stay.
+// (manifest Habits/Dailies shortcuts) still works. The inbox helpers of the old Android shell
+// went on 2026-12-24.
 //
 // Run: node tests/quick-log-removed.test.js  (also run by node tests/run.js)
 const fs = require('fs');
@@ -39,10 +40,8 @@ assert('R4c old ?quick=today -> null (opens the app normally)', sb.parseTabParam
 assert('R4d Dropbox OAuth ?code= is never a tab link', sb.parseTabParam('?code=abc&tab=habits') === null);
 assert('R4e empty search -> null', sb.parseTabParam('') === null);
 
-// R5: boot applies the tab link; inbox helpers the Android app depends on stay.
+// R5: boot applies the tab link; the setting the Android app reads stays.
 assert('R5a boot calls parseTabParam(location.search)', /parseTabParam\(location\.search\)/.test(src));
-assert('R5b quickLogTargetOk kept (applyInboxLog uses it)', /^function quickLogTargetOk\(t, dir\)\{/m.test(src));
-assert('R5c applyInboxLog kept', /^function applyInboxLog\(rec, nowMs\)\{/m.test(src));
 assert('R5d habit edit sheet keeps the quickLog setting (Android shortcuts)', /id="eQuickLog"/.test(src) && /EDIT\.quickLog=/.test(src));
 
 if (fails) { console.error('quick-log-removed: ' + fails + ' assertion(s) failed'); process.exit(1); }

@@ -117,7 +117,6 @@ function open(p, c, opt){
     dbxUploadText=async(p,t)=>{const r='r'+(++__c.rev);__c.files.set(p,{text:t,rev:r});return{rev:r}};
     dbxDelete=async p=>{__c.files.delete(p);return true};
     dbxListFolder=async()=>[];
-    syncInboxConsume=async()=>[];syncInboxFinish=async()=>{};syncInboxWriteMeta=async()=>{};syncInboxWriteReminders=async()=>{};
     syncEventsSync=async()=>{};syncEventsPull=async()=>{};syncMaybeAutoExport=async()=>{};
     render=()=>{};closeSheet=()=>{};
     confirmDialog=(t,x)=>{__D.push('confirm: '+t+' | '+x);return Promise.resolve(__answer(t,x))};

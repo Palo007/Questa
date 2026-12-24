@@ -127,11 +127,6 @@ run([
   p.idb.fail = n => n.includes('syncmeta'); await sync(...tabs, ...tabs); p.idb.fail = null; await sync(A, B, A);
   check('they do not use up the limit: all gold', A.S.char.gold === 130 && B.S.char.gold === 130, [A.S.char.gold, B.S.char.gold]);
 }],
-['F65: phone logs are not claimed by a round that cannot merge', async () => {
-  const c = cloud(), p = profile(), A = await device(p, c, A_ID, 100); await A.ev('syncNow()'); await wait(5); await A.ev('syncNow()');
-  A.ev('__claims=0; syncInboxConsume=async()=>{__claims++;return []}'); p.idb.fail = n => n.includes('syncmeta');
-  await A.ev('syncNow()'); check('none claimed', A.ev('__claims') === 0, A.ev('__claims'));
-}],
 ['F65: force push is the way out', async () => {
   const c = cloud(), p = profile(), A = await device(p, c, A_ID, 100); await A.ev('syncNow()'); await wait(5); await A.ev('syncNow()');
   p.idb.fail = n => n.includes('syncmeta');
@@ -149,7 +144,7 @@ run([
   check('the round ends', await within(A.ev('syncNow()')));
   check('with a message a user understands', /did not answer in time/.test(err(A)), err(A));
   check('the lock is free for other tabs', await within(p.locks.request('questa-sync', {}, () => 1)));
-  await within(A.ev('dbxMove("/a","/b")').catch(() => {}));
+  await within(A.ev('dbxRevokeGrant({accessToken:"t",accessExpiresAt:Date.now()+1e6})').catch(() => {}));
   await within(A.ev('dbxUploadText("/x","\u4e2d".repeat(2e6))').catch(() => {}));
   check('limits: download 5 min, small call 1 min, 6 MB of Chinese text by its bytes', limits.length === 3 && limits[0] === 300000 && limits[1] < 61000 && limits[2] === 435000, limits);
   A.ev('dbxDownload=__down');

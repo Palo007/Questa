@@ -19,6 +19,8 @@ Questa protects your progress with a three-tier backup system. **Tier 1** keeps 
 
 Questa stores rolling backups inside your browser's **IndexedDB** (a local database on your device). These are separate from your live `localStorage` state, so a corrupted edit or a bad day's damage can be rolled back.
 
+Before a **force pull** replaces this device, a snapshot of it is saved as well. The five newest of these are kept. If it cannot be saved, the force pull does not run.
+
 ### When a snapshot is created
 
 A snapshot is written automatically when **all** of these are true:

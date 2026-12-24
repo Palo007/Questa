@@ -514,235 +514,6 @@ async function dbxDelete(path, _retriedAuth, _freshTok){
   return true;
 }
 
-// android-inbox-step1 (D2): atomic move. true = this device moved it; false = the
-// source was already gone (another device won the claim, or our own earlier move
-// succeeded and only its response was lost -- the crash-recovery listing of our
-// claimed dir picks that case up). Any other failure throws.
-async function dbxMove(from, to, autorename, _retriedAuth, _freshTok){
-  const tok = _freshTok || await syncToken(); // item 11: see dbxDownload
-  const res = await _dbxFetch("https://api.dropboxapi.com/2/files/move_v2", {
-    method: "POST",
-    headers: { "Authorization": "Bearer " + tok, "Content-Type": "application/json" },
-    body: JSON.stringify({ from_path: from, to_path: to, autorename: !!autorename })
-  });
-  if(res.status === 401 && !_retriedAuth){
-    return dbxMove(from, to, autorename, true, await syncToken(true));
-  }
-  if(res.status === 409){
-    let summary = "";
-    try{ summary = String((((await res.json()) || {}).error_summary) || ""); }catch(e){}
-    if(summary.indexOf("from_lookup/not_found") !== -1) return false;
-    throw new HttpError("move failed: 409 " + summary.slice(0, 200), 409);
-  }
-  if(!res.ok){
-    let detail = ""; try{ detail = (await res.text()).slice(0, 200); }catch(e){}
-    throw new HttpError("move failed: " + res.status + (detail ? " " + detail : ""), res.status, _retryAfterMs(res));
-  }
-  return true;
-}
-
-// ---- Android inbox (android-inbox-step1, Phase 1A) --------------------------
-// The Android shell cannot reach this page's storage, so a headless phone log is
-// one small immutable file /inbox/<uuid>.json. Any Questa device consumes it:
-//   claim   -- move_v2 into /inbox-claimed/<deviceId>/ (only one device can win)
-//   apply   -- applyInboxLog (app.js) as a normal tap, event uid "inbox-<id>"
-//   finish  -- delete the claimed file ONLY after the state upload holding it succeeded
-// Idempotency lives in the events store (evtHasUid), never in S: no new S fields
-// and no export codes (D6, export token hash trap). A claimed file that is not
-// finished is simply re-processed next round; the uid check turns that into a
-// finish-only pass, so a retry or a crash can never double count.
-const INBOX_DIR = "/inbox";
-const INBOX_CLAIMED_ROOT = "/inbox-claimed";
-const INBOX_REJECTED_DIR = "/inbox-rejected";
-const INBOX_META_PATH = "/inbox-meta/habits.json";
-const INBOX_REMINDERS_PATH = "/inbox-meta/reminders.json";
-const INBOX_MIN_INTERVAL_MS = 60000; // two list_folder calls at most once/min, like the events pull
-var _inboxLastRunAt = 0;
-var _inboxAppliedIds = new Set(); // this session: covers the gap before logEvent's IDB write commits
-
-function _inboxDiag(kind, data){
-  if(typeof _qDiagPush === "function"){ try{ _qDiagPush(kind, data || {}); }catch(e){} }
-}
-
-function inboxParseRecord(text, fileName){
-  let o = null;
-  try{ o = JSON.parse(text); }catch(e){ return null; }
-  if(!o || typeof o !== "object" || o.v !== 1) return null;
-  if(typeof o.id !== "string" || !/^[A-Za-z0-9-]{8,64}$/.test(o.id)) return null;
-  if(fileName !== o.id + ".json") return null;
-  if(o.kind !== "habit") return null;
-  if(typeof o.habitId !== "string" || !o.habitId) return null;
-  if(o.dir !== 1 && o.dir !== -1) return null;
-  if(typeof o.ts !== "number" || !isFinite(o.ts) || o.ts <= 0) return null;
-  return { v: 1, id: o.id, kind: "habit", habitId: o.habitId, dir: o.dir, ts: o.ts,
-           tzOffsetMin: (typeof o.tzOffsetMin === "number" && isFinite(o.tzOffsetMin)) ? o.tzOffsetMin : null,
-           src: (typeof o.src === "string" && o.src) ? o.src.slice(0, 40) : "android-shortcut" };
-}
-
-async function _inboxReject(item, reason){
-  try{
-    await dbxMove(item.path, INBOX_REJECTED_DIR + "/" + item.name, true);
-    _inboxDiag("inboxRejected", { name: item.name, reason: reason });
-  }catch(e){
-    _inboxDiag("inboxRejectFailed", { name: item.name, reason: reason, error: (e && e.message) || String(e) });
-  }
-}
-
-// Returns the claimed paths that are safe to delete once this round's upload
-// succeeds. Runs after the pull and BEFORE syncSubset(), so every apply is part of
-// `local` and rides in this round's upload. `remoteState` is only read, to tell
-// "habit not merged here yet" (defer) from "habit does not exist" (reject).
-async function syncInboxConsume(remoteState){
-  if(typeof applyInboxLog !== "function" || typeof evtHasUid !== "function") return [];
-  // During the first sync after boot the day rollover (cron) has not run yet; a
-  // counter bumped now would be reset by it. startDay's save() schedules the next
-  // sync ~5 s after the gate opens, and that round takes the inbox.
-  if(typeof bootGateBlocksInput === "function" && bootGateBlocksInput()){
-    _inboxDiag("inboxSkip", { reason: "bootGate" });
-    return [];
-  }
-  // F28: the same while the question about yesterday is open; before _inboxLastRunAt, or the
-  // round after the answer would skip it.
-  if(typeof newDayOwed === "function" && newDayOwed()){
-    _inboxDiag("inboxSkip", { reason: "newDay" });
-    return [];
-  }
-  const nowMs = Date.now();
-  if(nowMs - _inboxLastRunAt < INBOX_MIN_INTERVAL_MS) return [];
-  _inboxLastRunAt = nowMs;
-
-  const claimedDir = INBOX_CLAIMED_ROOT + "/" + syncDeviceId();
-  const isJson = function(e){ return e && typeof e.name === "string" && /\.json$/i.test(e.name); };
-  // 1. crash recovery: anything this device claimed but never finished
-  const work = (await dbxListFolder(claimedDir)).filter(isJson)
-    .map(function(e){ return { name: e.name, path: claimedDir + "/" + e.name }; });
-  const seen = new Set(work.map(function(w){ return w.name; }));
-  // 2. claim new files
-  const incoming = (await dbxListFolder(INBOX_DIR)).filter(isJson);
-  for(const e of incoming){
-    if(seen.has(e.name)) continue;
-    const to = claimedDir + "/" + e.name;
-    let won = false;
-    try{ won = await dbxMove(INBOX_DIR + "/" + e.name, to, false); }
-    catch(err){ _inboxDiag("inboxClaimFailed", { name: e.name, error: (err && err.message) || String(err) }); continue; }
-    if(!won){ _inboxDiag("inboxClaimLost", { name: e.name }); continue; }
-    work.push({ name: e.name, path: to }); seen.add(e.name);
-  }
-  if(!work.length) return [];
-
-  const remoteHabits = new Set(((remoteState && remoteState.tasks) || [])
-    .filter(function(t){ return t && t.type === "habit"; }).map(function(t){ return t.id; }));
-  const done = [];
-  // 3. process, one file at a time
-  for(const w of work){
-    let raw = null;
-    try{ raw = await dbxDownloadRaw(w.path); }
-    catch(err){ _inboxDiag("inboxReadFailed", { name: w.name, error: (err && err.message) || String(err) }); continue; }
-    if(!raw) continue; // vanished between list and download
-    const rec = inboxParseRecord(raw.text, w.name);
-    if(!rec){ await _inboxReject(w, "badRecord"); continue; }
-    let dup = _inboxAppliedIds.has(rec.id);
-    if(!dup){
-      // A failed lookup is NOT "absent": keep the claim and try again next round.
-      try{ dup = await evtHasUid("inbox-" + rec.id); }
-      catch(err){ _inboxDiag("inboxDefer", { name: w.name, reason: "uidCheckFailed" }); continue; }
-    }
-    if(dup){ done.push(w.path); _inboxDiag("inboxDup", { name: w.name }); continue; }
-    const tasks = (typeof S !== "undefined" && S && Array.isArray(S.tasks)) ? S.tasks : [];
-    if(!tasks.some(function(t){ return t && t.id === rec.habitId; })){
-      if(remoteHabits.has(rec.habitId)){ _inboxDiag("inboxDefer", { name: w.name, reason: "habitNotMergedYet" }); continue; }
-      await _inboxReject(w, "unknownHabit");
-      continue;
-    }
-    let res = "error";
-    try{ res = applyInboxLog(rec, Date.now()); }catch(err){ res = "error"; }
-    if(res === "applied" || res === "eventOnly"){
-      _inboxAppliedIds.add(rec.id);
-      // The event carries the real tap ts, which can sit below this device's event
-      // upload watermark; evtUploadable would then skip it until the 24 h full
-      // re-push. Lowering the watermark only makes the next push rebuild that
-      // month's own file -- the same thing the full re-push does. Never raised here.
-      const c = syncCfg();
-      if((Number(c.evtLastUploadTs) || 0) > rec.ts - 1) syncCfgSave({ evtLastUploadTs: rec.ts - 1 });
-      done.push(w.path);
-      _inboxDiag("inboxApplied", { name: w.name, result: res });
-    } else if(res === "unknown"){
-      await _inboxReject(w, "unknownHabit");
-    } else {
-      _inboxDiag("inboxDefer", { name: w.name, reason: res });
-    }
-  }
-  return done;
-}
-
-async function syncInboxFinish(paths){
-  for(const p of (paths || [])){
-    try{ await dbxDelete(p); _inboxDiag("inboxFinished", { path: p }); }
-    catch(e){ _inboxDiag("inboxFinishFailed", { path: p, error: (e && e.message) || String(e) }); }
-  }
-}
-
-// D5: the habit list the Android shell reads for its shortcuts. The phone never
-// parses /state.json (tokenized schema 2). Uploaded only when the list changed.
-function _inboxHash(s){
-  let h = 0x811c9dc5;
-  for(let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  return (h >>> 0).toString(16) + ":" + s.length;
-}
-async function syncInboxWriteMeta(){
-  if(typeof S === "undefined" || !S || !Array.isArray(S.tasks)) return false;
-  const habits = S.tasks.filter(function(t){ return t && t.type === "habit" && t.id; })
-    .map(function(t){ const dirs = (typeof quickLogDirs === "function") ? quickLogDirs(t) : (t.quickLog ? [1] : []); return { id: String(t.id), title: String(t.title || ""), quickLog: dirs.length > 0, dirs: dirs }; });
-  const hash = _inboxHash(JSON.stringify(habits));
-  if(syncCfg().inboxMetaHash === hash) return false;
-  await dbxUploadText(INBOX_META_PATH, JSON.stringify({ v: 1, updatedAt: Date.now(), habits: habits }));
-  syncCfgSave({ inboxMetaHash: hash });
-  return true;
-}
-
-// Todo 15 (Phase 1C): the reminder schedule the Android shell reads to arm
-// AlarmManager natively. Mirrors syncInboxWriteMeta's shape/hash/upload-only-
-// on-change pattern. Title/body come from getReminderNotificationPayload so
-// the native notification text matches what the web app would have shown.
-function _inboxNormalizeDays(days){
-  if(!Array.isArray(days) || days.length !== 7) return null;
-  return days.map(function(d){ return !!d; });
-}
-async function syncInboxWriteReminders(){
-  if(typeof S === "undefined" || !S || !Array.isArray(S.tasks)) return Promise.resolve(false);
-  const items = [];
-  S.tasks.forEach(function(t){
-    if(!t || !t.id || !Array.isArray(t.reminders)) return;
-    if(t.type === "todo" && t.done) return;
-    t.reminders.forEach(function(r, idx){
-      if(!r || !r.enabled || !r.time) return;
-      const payload = (typeof getReminderNotificationPayload === "function")
-        ? getReminderNotificationPayload(t, r, false)
-        : { title: t.title || "", body: "" };
-      const isOnce = r.kind === "once";
-      if(isOnce && !r.date) return;
-      const days = isOnce ? null : _inboxNormalizeDays(t.type === "daily" ? t.repeat : r.days);
-      items.push({
-        key: String(t.id) + "#" + idx,
-        taskId: String(t.id),
-        type: t.type,
-        title: payload.title,
-        body: payload.body,
-        time: r.time,
-        date: isOnce ? (r.date || null) : null,
-        days: days
-      });
-    });
-  });
-  const hash = _inboxHash(JSON.stringify(items));
-  if(syncCfg().inboxRemindersHash === hash) return Promise.resolve(false);
-  return dbxUploadText(INBOX_REMINDERS_PATH, JSON.stringify({ v: 1, updatedAt: Date.now(), items: items }))
-    .then(function(){
-      syncCfgSave({ inboxRemindersHash: hash });
-      return true;
-    });
-}
-
 // 2026-09-19 (round 3, item 12): disconnect used to be purely local. It wiped
 // the tokens out of this browser and left the refresh token valid at Dropbox
 // forever, so "Disconnect" never actually ended the app's access to the
@@ -1019,6 +790,12 @@ function syncBasePut(subset, rev, seq){
       tx.onabort = () => resolve(false);
     }catch(e){ resolve(false); }
   })).catch(() => false).then(done);
+}
+
+// A character without any progress, and the id its deletion mark uses (no record has this id).
+const CHAR_MARK = "char";
+function _charUntouched(c){
+  return (Number(c.lvl)||0) <= 1 && (Number(c.xp)||0) <= 0 && (Number(c.gold)||0) <= 0 && (Number(c.maxHp)||50) <= 50;
 }
 
 // ---- 3.4 merge(base, local, remote, remoteSavedAt) -------------------------
@@ -2153,11 +1930,12 @@ function _mergeInner(base, local, remote, remoteSavedAt, localSavedAt, localDevi
       // .omo/evidence/K5-sync-backlog/cycle-1-findings.md §1 (D14).
       // The maxHp conjunct is KEPT deliberately: it costs one term and becomes live again
       // the day maxHp is level-scaled (gainXp already owns the write site).
-      const untouched = c => (Number(c.lvl)||0) <= 1 && (Number(c.xp)||0) <= 0
-                          && (Number(c.gold)||0) <= 0 && (Number(c.maxHp)||50) <= 50;
-      const lU = untouched(l), rU = untouched(r);
-      if(lU && !rU) return r;   // local is fresh/reset; remote is a real character
-      if(rU && !lU) return l;   // symmetric: protect real local from a stale default
+      // 2026-12-24: a fresh start that was pushed by force leaves a deletion mark for the character
+      // it replaced. That one, and any older, is gone; one that was changed later still wins.
+      const lU = _charUntouched(l), rU = _charUntouched(r);
+      const gone = c => _tomb.has(CHAR_MARK) && _tomb.get(CHAR_MARK) >= (Number(c.updatedAt)||0);
+      if(lU && !rU) return gone(r) ? l : r;   // local is fresh/reset; remote is a real character
+      if(rU && !lU) return gone(l) ? r : l;   // symmetric: protect real local from a stale default
       const localChanged = !deepEqual(l, b);
       const remoteChanged = !deepEqual(r, b);
       if(!localChanged && !remoteChanged) return b;
@@ -2310,10 +2088,6 @@ function syncNow(){
     if(syncCfg().lastError) return;
     if(typeof syncMaybeAutoExport==="function") syncMaybeAutoExport();
     if(!syncCfg().lastError && typeof syncEventsSync==="function") syncEventsSync();
-    if(!syncCfg().lastError){
-      syncInboxWriteMeta().catch(function(e){ _inboxDiag("inboxMetaFailed", { error: (e && e.message) || String(e) }); });
-      syncInboxWriteReminders().catch(function(e){ _inboxDiag("inboxRemindersFailed", { error: (e && e.message) || String(e) }); });
-    }
   });
 }
 // The one way to start a round in this tab: normal sync, force push and force pull.
@@ -2463,17 +2237,10 @@ async function _syncNowAttempt(transientRetryCount){
   try{
     const remote = await dbxDownload(STATE_PATH);
     if(remote && remote.state && typeof ratchetHlc==='function'){ ratchetHlc(_maxOrderingTs(remote.state)); }
-    const stored = await syncBaseGet();   // may end the round, so before the phone logs are claimed
-    // android-inbox-step1: apply phone logs NOW -- after the ratchet, before
-    // localSavedAt and syncSubset() are read -- so they are part of `local` and ride
-    // in this round's upload. The claimed files are deleted only after that upload.
-    let _inboxDone = [];
-    try{ _inboxDone = await syncInboxConsume(remote && remote.state); }
-    catch(e){ _inboxDone = []; _inboxDiag("inboxConsumeFailed", { error: (e && e.message) || String(e) }); }
+    const stored = await syncBaseGet();
     const m = await _syncMergeIn(remote, stored);
     if(!m) return;
-    // Remote already equals what we hold, so every consumed log is in it.
-    if(_syncNothingToPush(m) || await _pushWithConflictRetry(m.json, m.rev, 0, m.seq)) await syncInboxFinish(_inboxDone);
+    if(!_syncNothingToPush(m)) await _pushWithConflictRetry(m.json, m.rev, 0, m.seq);
   }catch(e){
     if(e && e.status && (e.status === 429 || e.status >= 500) && transientRetryCount < SYNC_TRANSIENT_RETRY_DELAYS_MS.length){
       // 2026-09-19 (round 3, item 9): obey Retry-After when the server sends
@@ -2505,7 +2272,6 @@ async function _pushWithConflictRetry(mergedJson, knownRev, attempt, seq){
     const baseOk = await syncBasePut(mergedJson, up.rev || null, seq);
     syncCfgSave({ lastRev: up.rev || null, lastSyncAt: Date.now(),
                   lastError: baseOk ? null : "base snapshot write failed — sync degraded" });
-    return true; // android-inbox-step1: the caller finishes inbox claims only on true
   }catch(e){
     if(e instanceof ConflictError && attempt < SYNC_CONFLICT_RETRY_LIMIT){
       const fresh = await dbxDownload(STATE_PATH);
@@ -2516,15 +2282,15 @@ async function _pushWithConflictRetry(mergedJson, knownRev, attempt, seq){
       // following both-changed merge tiebreak -- the edit is discarded, silently.
       if(fresh && fresh.state && typeof ratchetHlc === 'function'){ try{ ratchetHlc(_maxOrderingTs(fresh.state)); }catch(e){} }
       const m = await _syncMergeIn(fresh, await syncBaseGet());
-      if(!m) return false;
-      return _syncNothingToPush(m) || _pushWithConflictRetry(m.json, m.rev, attempt + 1, m.seq);
+      if(!m || _syncNothingToPush(m)) return;
+      return _pushWithConflictRetry(m.json, m.rev, attempt + 1, m.seq);
     }
     if(e instanceof ConflictError){
       syncCfgSave({ lastError: "sync conflict — retry later" });
       // Schedule a delayed retry so applied-but-unpushed state is bounded
       // in time instead of silent until next user action / visibility event.
       setTimeout(function(){ syncNow(); }, SYNC_CONFLICT_BACKOFF_MS);
-      return false;
+      return;
     }
     throw e;
   }
@@ -2546,9 +2312,8 @@ async function _syncForcePushAttempt(attempt){
   catch(e){ if(!e || e.message !== "remote corrupt") throw e; damaged = true; }   // F6: this is the way out of a damaged file
   const was = remote && remote.state;
   if(was && typeof ratchetHlc === "function") ratchetHlc(_maxOrderingTs(was));
-  _syncStampForced(was || {});
-  if(typeof save === "function") save();
-  const local = syncSubset(), seq = (typeof S !== "undefined" && S && S.__seq) || null;
+  const sent = syncSubset(), local = _syncForcedState(was || {});
+  let seq = S.__seq || null;
   await syncUploadPendingAttachments(local); // CR-KT-015: blobs before the state that names them
   let up;
   try{
@@ -2558,6 +2323,10 @@ async function _syncForcePushAttempt(attempt){
     if(e instanceof ConflictError && attempt < SYNC_CONFLICT_RETRY_LIMIT) return _syncForcePushAttempt(attempt + 1);
     throw e;
   }
+  const untouched = (S.__seq || null) === seq;
+  _syncKeepForced(sent, local);
+  save();
+  if(untouched) seq = S.__seq || null;   // else S has more than the base, see F63 in _syncMergeIn
   // syncBasePut returns false when the write fails. The old base would bring back, at the next
   // merge, what was just pushed away, so it is told.
   const baseOk = await syncBasePut(local, up.rev || null, seq);
@@ -2567,19 +2336,46 @@ async function _syncForcePushAttempt(attempt){
 // F73: a forced state has to hold. Other devices have newer stamps for what was pushed away, and their next
 // ordinary sync brought it back. So what differs from Dropbox (`was`) counts as edited now, and what only
 // Dropbox has as deleted now. An edit another device makes after this still wins.
-function _syncStampForced(was){
-  if(typeof S === "undefined" || !S) return;
-  const mine = syncSubset(), an = (S.prefs && S.prefs.an) || {}, wasAn = was.an || {};
-  const list = (live, sent, old) => {
+// Returns the state to upload. S gets the stamps from _syncKeepForced once Dropbox has it: a push that
+// failed must not take effect with a later sync. (Known limit: when only the answer of the upload got
+// lost, the push counts as failed and may hold in part, until it is repeated.)
+function _syncForcedState(was){
+  const out = syncSubset(), wasAn = was.an || {}, gone = new Map(out.deletions.map(d => [d && d.id, d]));
+  const mark = id => { const at = now(), d = gone.get(id); if(d) d.at = Math.max(at, Number(d.at) || 0); else { const n = { id, at }; gone.set(id, n); out.deletions.push(n); } };
+  const list = (rows, old) => {
     const there = new Map((_rows(old) || []).map(x => [x.id, x])), here = new Set();
-    (sent || []).forEach((x, i) => { here.add(x.id); if(!deepEqual(x, there.get(x.id))) live[i].updatedAt = now(); });
-    there.forEach((x, id) => { if(!here.has(id)) delMark(id); });
+    rows.forEach(x => { here.add(x.id); if(!deepEqual(x, there.get(x.id))) x.updatedAt = now(); });
+    there.forEach((x, id) => { if(id != null && !here.has(id)) mark(id); });
   };
-  ["tasks", "rewards", "tags"].forEach(k => list(S[k], mine[k], was[k]));
-  ["views", "metrics"].forEach(k => list(an[k], mine.an[k], wasAn[k]));
-  if(!deepEqual(mine.char, was.char)) S.char.updatedAt = now();
+  ["tasks", "rewards", "tags"].forEach(k => list(out[k], was[k]));
+  ["views", "metrics"].forEach(k => list(out.an[k], wasAn[k]));
+  if(!deepEqual(out.char, was.char)){
+    // A fresh character yields to a real one in merge(), unless the real one is marked as deleted.
+    if(was.char && _charUntouched(out.char) && !_charUntouched(was.char)) mark(CHAR_MARK);
+    out.char.updatedAt = now();
+  }
   const p = was.pause || {};
-  if(mine.pause.paused !== !!p.paused || !deepEqual(mine.pause.pausedDays, p.pausedDays || [])) S.prefs.pausedAt = now();
+  if(out.pause.paused !== !!p.paused || !deepEqual(out.pause.pausedDays, p.pausedDays || [])) out.pause.at = now();
+  return out;
+}
+// Gives S the stamps of the uploaded state. `sent` is that state without them: what the user changed
+// during the upload is not equal to it any more and keeps its own, newer stamp.
+function _syncKeepForced(sent, forced){
+  const mine = syncSubset(), an = (S.prefs && S.prefs.an) || {};
+  const list = (live, rows, was, is) => {
+    const a = new Map(was.map((x, i) => [x.id, i]));
+    rows.forEach((x, i) => { const k = a.get(x.id); if(k !== undefined && deepEqual(x, was[k])) live[i].updatedAt = is[k].updatedAt; });
+  };
+  ["tasks", "rewards", "tags"].forEach(k => list(S[k] || [], mine[k], sent[k], forced[k]));
+  ["views", "metrics"].forEach(k => list(an[k] || [], mine.an[k], sent.an[k], forced.an[k]));
+  if(deepEqual(mine.char, sent.char)) S.char.updatedAt = forced.char.updatedAt;
+  if(deepEqual(mine.pause, sent.pause) && forced.pause.at !== sent.pause.at) S.prefs.pausedAt = forced.pause.at;
+  const marks = new Map(mine.deletions.map((d, i) => [d && d.id, i]));
+  forced.deletions.forEach(d => {
+    const i = marks.get(d && d.id);
+    if(i === undefined) (S.deletions || (S.deletions = [])).push({ id: d.id, at: d.at });
+    else if(d && d.at > (Number(S.deletions[i].at) || 0)) S.deletions[i].at = d.at;
+  });
 }
 
 // ---- 3.56 syncForcePull() — overwrite THIS device with remote's data ------
@@ -2599,6 +2395,11 @@ async function _syncForcePullAttempt(){
   }
   if(!remote.state || !Array.isArray(remote.state.tasks)){
     syncCfgSave({ lastError: "remote corrupt — force pull aborted, local data untouched" });
+    return;
+  }
+  // A copy of this device first (Settings, Restore Snapshot). Without one nothing is replaced.
+  if(typeof writeSnapshot === 'function' && !(await writeSnapshot("full", "safety"))){
+    syncCfgSave({ lastError: "the safety copy could not be saved — force pull aborted, local data untouched" });
     return;
   }
   // 2026-09-18: ratchet the HLC before applying, exactly as _syncNowAttempt does on
@@ -3622,9 +3423,11 @@ async function syncEventsPull(opts){
   const ignoreRevCache = force || isFullScan;
   const entries = await dbxListFolder(EVENTS_DIR);
   if(isFullScan && typeof _qDiagPush === "function") _qDiagPush('evtFullScan', { entries: entries.length });
-  // F115: an own file that is gone from Dropbox goes up again with the next full upload.
+  // F115: an own file that is gone from Dropbox (or another account) goes up again. The next round is a
+  // full upload for that, which sends only what is missing.
   const fileCounts = Object.assign({}, cfg.evtFileCounts || {}), listed = new Set(entries.map(e => e.name));
-  Object.keys(fileCounts).forEach(n => { if(!listed.has(n)) delete fileCounts[n]; });
+  let gone = false;
+  Object.keys(fileCounts).forEach(n => { if(!listed.has(n)){ delete fileCounts[n]; gone = true; } });
   const revs = Object.assign({}, cfg.evtFileRevs || {});
   const badRevs = Object.assign({}, cfg.evtBadRevs || {});
   let failed = null;
@@ -3735,6 +3538,7 @@ async function syncEventsPull(opts){
     evtFileRevs: revs,
     evtBadRevs: badRevs,
     evtFileCounts: fileCounts,
+    ...(gone ? { evtFullPushAt: 1 } : {}),   // long ago: due
     evtLastPullAt: now,
     // A scan that was cut short is done again; the files already read are kept.
     evtFullScanAt: (isFullScan && !failed || !lastFullScanAt) ? now : Math.min(lastFullScanAt, now)
@@ -3956,7 +3760,7 @@ function confirmForcePull(){
   }
   confirmDialog(
     'Force pull — overwrite this device?',
-    "This replaces what's on THIS device with whatever is in Dropbox. Anything on this device that hasn't synced yet will be lost. To go back, use Restore Snapshot in Settings: it holds the copies saved on this device.\n\nNote: a Force Push from another device reaches this one at its next normal sync, so you rarely need this. Only what was changed here after that push stays."
+    "This replaces what's on THIS device with whatever is in Dropbox. Anything on this device that hasn't synced yet will be lost. A copy of this device is saved first; to go back, use Restore Snapshot in Settings.\n\nNote: a Force Push from another device reaches this one at its next normal sync, so you rarely need this. Only what was changed here after that push stays."
   ).then(async ok=>{
     if(!ok) return;
     if(_syncInFlight){   // F10: this can take a while, and what the user does meanwhile would be lost

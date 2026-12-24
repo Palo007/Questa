@@ -2,8 +2,7 @@
 // boot/sync trigger matrix.
 //
 // The web quick-log deep-link feature (and its drain step in
-// _runDayRollover()) was removed from app.js on 2026-09-24; the Android app
-// now logs via the Dropbox inbox instead, so this file no longer covers a
+// _runDayRollover()) was removed from app.js on 2026-09-24, so this file no longer covers a
 // drain step.
 //
 // Covers configured/unconfigured boot x fast sync, failed/throwing sync,

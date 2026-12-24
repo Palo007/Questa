@@ -130,6 +130,14 @@ run([
     await N.ev('syncNow()'); await O.ev('syncNow()');
     check('N5 the current character wins', O.S.char.lvl === 9 && O.S.char.gold === 900, [O.S.char.lvl, O.S.char.gold]);
   }],
+  ['the old character is imported again after a fresh start was pushed', async () => {
+    const c = cloud(), off = { v: 0 }, [A, B] = ['a', 'b'].map(x => open(profile(), c, { id: x.repeat(12), offset: off })); await wait(30);
+    A.S.char.lvl = 9; A.ev('save()'); const file = await A.backup();
+    for(const d of [A, B]){ await d.ev('syncNow()'); off.v += 60e3; }
+    A.ev('S.char=freshState().char;save()'); await A.ev('syncForcePush()'); off.v += 60e3;
+    await A.apply(file, null, 'merge'); for(const d of [A, B, A]){ await d.ev('syncNow()'); off.v += 60e3; }
+    check('F1 level 9 is back and stays', [A, B].every(d => d.S.char.lvl === 9), [A.S.char.lvl, B.S.char.lvl]);
+  }],
   ['second tab, snapshot', () => secondTab('T1', snapRestore, 'old')],
   ['second tab, import', () => secondTab('T2', (d, b) => d.apply(b.file), 'old')],
   ['second tab, reset', () => secondTab('T3', d => d.ev('resetEverything()'), '')]

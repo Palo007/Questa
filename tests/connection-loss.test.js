@@ -28,7 +28,6 @@ function device(){
   };
   vm.runInContext('Date.now = () => __w.T', Object.assign(s, { __w: w })); vm.runInContext(SRC, s);
   s.syncBaseGet = async () => null; s.syncBasePut = async () => true; s.syncEventsSync = noop; s.syncMaybeAutoExport = noop;
-  s.syncInboxConsume = async () => []; s.syncInboxFinish = noop; s.syncInboxWriteMeta = async () => {}; s.syncInboxWriteReminders = async () => {};
   store[KEY] = JSON.stringify({ enabled: true, refreshToken: 'OLD', deviceId: 'dev0' });
   w.cfg = c => { const v = JSON.parse(store[KEY]); if(c) store[KEY] = JSON.stringify(Object.assign(v, c)); return v; };
   const flush = async () => { for(let i = 0; i < 60; i++) await new Promise(setImmediate); };

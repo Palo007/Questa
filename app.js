@@ -2805,9 +2805,8 @@ function drawRepSheet(){
   
   sheet.innerHTML=h;
 }
-// Adjust the habit counter from the editor sheet. Reward/penalty application
-// is deferred to saveTask() which calculates the net delta from the original
-// counter values and applies/removes rewards on save, with visual feedback.
+// Correct the habit counter from the editor sheet: only the number changes, never XP,
+// gold or HP (the counter also holds bulk reps, which never gave a reward).
 function adjustCount(step, sign){
   const t=EDIT; if(!t) return;
   if(sign>0){
@@ -6755,7 +6754,7 @@ function drawSheet(){
       '<div class="adj"><span>− '+(t.cDown||0)+'</span>'+
         '<button onclick="adjustCount(-1,-1)">−</button>'+
         '<button onclick="adjustCount(1,-1)">+</button></div></div>'+
-      '<div class="small" style="margin-top:6px">Adjusting the + count also adds/removes its XP &amp; gold.</div>';
+      '<div class="small" style="margin-top:6px">This only corrects the number: no XP, gold or HP is given or taken.</div>';
     // Android long-press items (quickLog: false | true = +1 | 'down' = −1 | 'both'); see quickLogDirs()
     var _qlv=quickLogMode(t);
     h+='<label>Android shortcut</label><div class="seg" id="eQuickLog">'+
@@ -6877,9 +6876,8 @@ function saveTask(){
         if(!o || (o.text||'')!==(c.text||'') || !!o.done!==!!c.done) c.touchedAt = now();
       });
     })();
-    // Counter deltas are the user's own +/- on the sheet. Against the live record a
-    // peer's taps merged in mid-edit would be rewarded (or charged) as if the user
-    // had made them.
+    // Counter deltas are the user's own +/- on the sheet. They are added to the live
+    // counter below, so taps that arrived while the sheet was open stay.
     const upDelta = (EDIT.cUp||0) - (_base.cUp||0);
     const downDelta = (EDIT.cDown||0) - (_base.cDown||0);
     // CR-KT-016: snapshot the sheet copy for the Activity change list. The write-back
@@ -6895,9 +6893,11 @@ function saveTask(){
       const _eq = (a,b) => JSON.stringify(a===undefined?null:a) === JSON.stringify(b===undefined?null:b);
       const _liveChecklist = Array.isArray(orig.checklist) ? orig.checklist.slice() : null;
       Object.keys(EDIT).forEach(k=>{
-        if(k==='id') return;
+        if(k==='id' || k==='cUp' || k==='cDown') return;
         if(!_eq(EDIT[k], _base[k])) orig[k] = EDIT[k];     // the user touched this field
       });
+      if(upDelta) orig.cUp = Math.max(0, (orig.cUp||0) + upDelta);
+      if(downDelta) orig.cDown = Math.max(0, (orig.cDown||0) + downDelta);
       Object.keys(_base).forEach(k=>{
         if(k==='id') return;
         if(!(k in EDIT) && (k in orig)) delete orig[k];    // the sheet removed it
@@ -6917,58 +6917,6 @@ function saveTask(){
     EDIT = orig;                      // the rest of saveTask() keeps operating on EDIT
     EDIT.updatedAt=now();
     const t = S.tasks[idx];
-    let gainParts=null, loseParts=null, doBump=false;
-    let _cXp=0,_cGold=0,_cMp=0,_cHp=0;
-    if(upDelta > 0){
-      let totalXp=0, totalGold=0;
-      for(let i=0; i<upDelta; i++){
-        const r=completionReward(t);
-        totalXp+=r.xp; totalGold=+(totalGold+r.gold).toFixed(2);
-        gainXp(r.xp); S.char.gold=+(S.char.gold+r.gold).toFixed(2); S.char.mp+=r.mp;
-        _cXp+=r.xp; _cGold=+(_cGold+r.gold).toFixed(2); _cMp+=r.mp;
-        t.value=clamp(t.value+valueDelta(t.value),-47.27,99);
-      }
-      gainParts=fxGain(totalXp,totalGold); doBump=true;
-    } else if(upDelta < 0){
-      let totalXp=0, totalGold=0;
-      for(let i=0; i>upDelta; i--){
-        const r=completionReward(t);
-        totalXp+=r.xp; totalGold=+(totalGold+r.gold).toFixed(2);
-        S.char.xp=Math.max(0,S.char.xp-r.xp);
-        S.char.gold=+Math.max(0,S.char.gold-r.gold).toFixed(2);
-        S.char.mp=Math.max(0,S.char.mp-r.mp);
-        _cXp-=r.xp; _cGold=+(_cGold-r.gold).toFixed(2); _cMp-=r.mp;
-        t.value=clamp(t.value-valueDelta(t.value),-47.27,99);
-      }
-      const coin='<svg class="fxCoin" viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="10" fill="#ffbe5c" stroke="#c8862f" stroke-width="1.5"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#c8862f" stroke-width="1.2" opacity="0.7"/><text x="12" y="16" text-anchor="middle" font-size="9" font-weight="700" fill="#7a4d12" font-family="serif">$</text></svg>';
-      loseParts=(loseParts?loseParts+' ':'')+'-'+totalXp+' XP '+coin+'-'+(+totalGold).toFixed(1);
-    }
-    if(downDelta > 0){
-      let totalDmg=0;
-      for(let i=0; i<downDelta; i++){
-        const dmg=missDamage(t);
-        totalDmg=+(totalDmg+dmg).toFixed(2);
-        takeDamage(dmg);
-        _cHp=+(_cHp-dmg).toFixed(2);
-        t.value=clamp(t.value-valueDelta(t.value),-47.27,99);
-      }
-      loseParts=(loseParts?loseParts+' ':'')+'-'+totalDmg.toFixed(1)+'HP';
-    } else if(downDelta < 0){
-      let totalHeal=0;
-      for(let i=0; i>downDelta; i--){
-        const heal=missDamage(t);
-        totalHeal=+(totalHeal+heal).toFixed(2);
-        S.char.hp=+Math.min(S.char.maxHp,(S.char.hp+heal)).toFixed(2);
-        _cHp=+(_cHp+heal).toFixed(2);
-        t.value=clamp(t.value+valueDelta(t.value),-47.27,99);
-      }
-      gainParts=(gainParts?gainParts+' ':'')+'+'+totalHeal.toFixed(1)+'HP';
-    }
-    if(gainParts){ floatFx(gainParts,'pos',null); if(doBump) bumpAvatar(); }
-    if(loseParts) floatFx(loseParts,'neg',null);
-    if(gainParts) buzz(50);
-    else if(downDelta>0) buzz(100);
-    else if(upDelta<0||downDelta<0) buzz(50);
     try{
       // Block-scoped on purpose: the user's edit is open-time baseline -> sheet copy.
       const orig = _base, EDIT = _sheet;
@@ -6993,7 +6941,6 @@ function saveTask(){
       if(upDelta||downDelta) _ch.push({field:'counter'});
       if(_ch.length){
         const _ev={kind:'edit', taskType:t.type, taskId:t.id, taskTitle:t.title, changes:_ch};
-        if(upDelta||downDelta) _ev.counter={xp:+(_cXp||0),gold:+(_cGold||0),mp:+(_cMp||0),hp:+(_cHp||0)};
         logEvent(_ev);
       }
     }catch(e){}

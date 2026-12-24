@@ -2309,6 +2309,7 @@ function _syncRun(run, errPrefix, after){
       try{ if(after) after(); }
       finally{
         if(typeof syncRefreshSettingsUI==="function") syncRefreshSettingsUI();
+        try{ if(typeof onQuestaSyncRound==="function") onQuestaSyncRound(); }catch(e){}
         // Honour a sync queued meanwhile. A waiting force action goes first, its own end does this.
         if(_syncRerunQueued && !_syncForceWaiting){ _syncRerunQueued = false; syncNow(); }
       }

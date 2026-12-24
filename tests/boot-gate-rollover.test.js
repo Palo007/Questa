@@ -352,10 +352,11 @@ function boot(opts) {
     (stripComments(extractFunction(appSrc, /^async function applyImportSections\(data, keys, mode\)\{/, 'applyImportSections'))
       .match(/(?<![A-Za-z_$])startDay\(\)/g) || []).length === 2);
   // Total startDay() call sites: 2 imports + 1 restore (a snapshot of an earlier day
-  // must not show its ticks as today's) + exactly 1 from the runner.
+  // must not show its ticks as today's) + exactly 1 from the runner + 1 when the open
+  // question is out of date (refreshYesterCheck, which closes the question first).
   // Excludes the `function startDay(){` declaration itself.
-  assert('S1d exactly four startDay() call sites in total (2 import + 1 restore + 1 runner)',
-    (bare.match(/(?<!function )(?<![A-Za-z_$])startDay\(\)/g) || []).length === 4);
+  assert('S1d exactly five startDay() call sites in total (2 import + 1 restore + 1 runner + 1 refresh)',
+    (bare.match(/(?<!function )(?<![A-Za-z_$])startDay\(\)/g) || []).length === 5);
   assert('S1e bootStartDay() never calls startDay() directly -- only via the runner',
     !/(?<![A-Za-z_$])startDay\(\)/.test(stripComments(P.bootStartDay)));
   assert('S1f the runner calls startDay()', /(?<![A-Za-z_$])startDay\(\)/.test(stripComments(P.runner)));

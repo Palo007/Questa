@@ -505,6 +505,7 @@ if(typeof window!=='undefined'){
           S = migrate(incoming);
           if(typeof _adoptStateStamps==='function') _adoptStateStamps();   // 2026-09-18 round 2 — see _adoptStateStamps
           if(typeof render==='function') render();
+          refreshYesterCheck();
         }
       }catch(ex){}
     });
@@ -2878,8 +2879,12 @@ function missedYesterdayDailies(){
 // value is its single source of truth -- the call site must not re-derive the two skip
 // predicates below (review finding 9).
 function creditYesterday(t){
-  if(t.done) return false;
-  if(t.type==='daily' && !isDailyDueOn(t, (new Date().getDay()+6)%7)) return false; // only credit dailies actually due yesterday; missedYesterdayDailies already filters, this is defense-in-depth
+  const _nowMs = new Date().getTime(); // single clock snapshot for this operation
+  const _yMs = localDayDateAtOffset(_nowMs, -1); // LOCAL calendar yesterday at noon
+  const _yStamp = dayStamp(new Date(_yMs));
+  // F54: credited on another device already. The new day took the tick off, doneDay stays.
+  if(t.done || (t.doneDay||0) >= _yStamp) return false;
+  if(t.type==='daily' && !isDailyDueOn(t, (new Date(_nowMs).getDay()+6)%7)) return false; // only credit dailies actually due yesterday; missedYesterdayDailies already filters, this is defense-in-depth
   const r = completionReward(t);
   const delta = valueDelta(t.value);
   gainXp(r.xp); S.char.gold = +(S.char.gold + r.gold).toFixed(2); S.char.mp += r.mp;
@@ -2889,16 +2894,16 @@ function creditYesterday(t){
   const _realizedDelta = t.value - _valueBefore;
   t.done = true;
   t.updatedAt = now();
-  const _nowMs = new Date().getTime(); // single clock snapshot for this operation
-  const _yMs = localDayDateAtOffset(_nowMs, -1); // LOCAL calendar yesterday at noon
   t.doneAt = _yMs; // F3: backdated to match the history point below (yMs) — this IS yesterday's completion
-  t.doneDay = dayStamp(new Date(_yMs)); // 2026-09-18: frozen local day, see completeTask
+  t.doneDay = _yStamp; // 2026-09-18: frozen local day, see completeTask
   delete t.missedOn;
   t._gr = { xp:r.xp, gold:r.gold, mp:r.mp, delta:_realizedDelta };
   if(!S.prefs.paused) t.streak = (t.streak||0) + 1;
   const cl=(t.checklist||[]);
   const yMs = _yMs; // backdate the point to yesterday
   t.history = t.history || [];
+  const _last = t.history[t.history.length-1]; // the miss another device wrote for yesterday
+  if(_last && _last.completed===false && dayStamp(new Date(_last.date))===_yStamp) t.history.pop();
   const snap = cl.length ? {checklist:cl.map(c=>({text:c.text,done:true}))} : {};
   t.history.push(Object.assign({date:yMs,value:t.value,completed:true,isDue:true,
     reward:Object.assign({},t._gr),repeat:(t.repeat||[]).slice()},snap));
@@ -2906,17 +2911,45 @@ function creditYesterday(t){
             streak:t.streak, reward:Object.assign({},t._gr), repeat:(t.repeat||[]).slice(),
             late:true, checklist:cl.map(c=>({id:c.id||null,text:c.text,done:true}))});
   t._gr.st = S.prefs.paused ? 0 : 1; // F32, as in completeTask
+  // F54: the day was closed meanwhile (by a sync), so no new day takes this tick off again.
+  if(dayStamp(new Date(_nowMs)) <= S.lastCron){ t.done = false; cl.forEach(c=>{ c.done = false; }); }
   return true;
 }
 // Render the blocking check-in modal listing yesterday's unfinished dailies.
 let _yesterMissed = [];
 let _yesterTick = {}; // id -> bool
+let _yesterDay = 0;   // the day the open question was asked, 0 = no question open
 function openYesterCheck(missed){
   _yesterMissed = missed;
   _yesterTick = {};
+  _yesterDay = dayStamp(new Date());
   drawYesterCheck();
   document.getElementById('yScrim').classList.add('show');
 }
+function closeYesterCheck(){
+  document.getElementById('yScrim').classList.remove('show');
+  document.getElementById('yScrim').innerHTML='';
+  _yesterMissed=[]; _yesterTick={}; _yesterDay=0;
+}
+// F54: a sync round or another tab changed the state while the question is open. Ticks made
+// here stay; the list shows what is still open, and the question goes when nothing is.
+function refreshYesterCheck(){
+  if(!_yesterDay) return;
+  const today = dayStamp(new Date());
+  let left = [];
+  if(today === _yesterDay){
+    if(today > S.lastCron) left = missedYesterdayDailies();
+    else if(_yesterMissed.some(t=>_yesterTick[t.id])){ // the other device closed the day: keep what is ticked here
+      const y = dayStamp(new Date(localDayDateAtOffset(Date.now(), -1)));
+      left = _yesterMissed.map(t=>S.tasks.find(x=>x.id===t.id)).filter(t=>t && !t.done && (t.doneDay||0) < y);
+    }
+  }
+  if(!left.length){ closeYesterCheck(); startDay(); return; }
+  _yesterMissed = left;
+  drawYesterCheck();
+}
+// sync.js calls this at the end of every round, also after a force pull.
+function onQuestaSyncRound(){ refreshYesterCheck(); }
 function toggleYesterTick(id){
   _yesterTick[id] = !_yesterTick[id];
   drawYesterCheck();
@@ -2962,6 +2995,8 @@ function commitYesterCheck(){
   // actually due yesterday -- so its boolean return is the single source of truth
   // rather than re-deriving those predicates here. The data outcome was already
   // correct (see the 2026-08-18 note above); only the number was wrong.
+  // F54: midnight passed while the question was open: yesterday is another day now, ask again.
+  if(_yesterDay && dayStamp(new Date()) !== _yesterDay){ refreshYesterCheck(); return; }
   let credited = 0;
   _yesterMissed.forEach(t=>{
     if(!_yesterTick[t.id]) return;
@@ -2969,9 +3004,7 @@ function commitYesterCheck(){
     if(!live) return; // id no longer exists -- skip cleanly, never throw
     if(creditYesterday(live)) credited++;
   });
-  document.getElementById('yScrim').classList.remove('show');
-  document.getElementById('yScrim').innerHTML='';
-  _yesterMissed=[]; _yesterTick={};
+  closeYesterCheck();
   // 2026-09-18 (round 2): persist unconditionally. creditYesterday() is documented
   // as staying silent for batch use, so persistence is the caller's job, and this
   // used to delegate it entirely to runCron() below. But runCron()'s FIRST

@@ -48,6 +48,8 @@ const missedYesterdayDailiesFn = extractFunction(appSrc, /^function missedYester
 const openYesterCheckFn = extractFunction(appSrc, /^function openYesterCheck\(missed\)\{/, 'openYesterCheck');
 const toggleYesterTickFn = extractFunction(appSrc, /^function toggleYesterTick\(id\)\{/, 'toggleYesterTick');
 const drawYesterCheckFn = extractFunction(appSrc, /^function drawYesterCheck\(\)\{/, 'drawYesterCheck');
+const closeYesterCheckFn = extractFunction(appSrc, /^function closeYesterCheck\(\)\{/, 'closeYesterCheck');
+const refreshYesterCheckFn = extractFunction(appSrc, /^function refreshYesterCheck\(\)\{/, 'refreshYesterCheck');
 const commitYesterCheckFn = extractFunction(appSrc, /^function commitYesterCheck\(\)\{/, 'commitYesterCheck');
 
 assert('extraction: openYesterCheck seam extracted (assigns _yesterMissed, shows scrim)',
@@ -61,13 +63,15 @@ assert('extraction: toggleYesterTick seam extracted (flips tick, redraws)',
   toggleYesterTickFn.indexOf('drawYesterCheck()') !== -1);
 assert('extraction: commitYesterCheck seam extracted (re-resolves live, restores scrim)',
   commitYesterCheckFn.indexOf('S.tasks.find') !== -1 &&
-  commitYesterCheckFn.indexOf("classList.remove('show')") !== -1);
+  commitYesterCheckFn.indexOf('closeYesterCheck()') !== -1 &&
+  closeYesterCheckFn.indexOf("classList.remove('show')") !== -1);
 
 // ---- build the sandbox: real extracted code, small DOM stub ----
 const code = [
   'const DIFF = { trivial:0.1, easy:1, medium:1.5, hard:2, log:0 };',
   'let _yesterMissed = [];',
   'let _yesterTick = {};',
+  'let _yesterDay = 0;',
   clampFn,
   valueDeltaFn,
   xpToLevelFn,
@@ -87,6 +91,8 @@ const code = [
   openYesterCheckFn,
   toggleYesterTickFn,
   drawYesterCheckFn,
+  closeYesterCheckFn,
+  refreshYesterCheckFn,
   commitYesterCheckFn,
   'return { missedYesterdayDailies, openYesterCheck, toggleYesterTick, drawYesterCheck, commitYesterCheck, esc };'
 ].join('\n');

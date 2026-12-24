@@ -168,6 +168,10 @@ async function each(name, n, tasks, act, look, want){
     await each('F36 two rows of the same time (' + n + ')', n, null, async (D, w) => { const at = w.T; snap(D[0], 5, 8, at); snap(D[n - 1], 5, 9, at); }, row, '5,9');
   }
 
+  for(const n of [2, 3]) await each('F36 the storage falls back to before the last row of the day (' + n + ')', n, null, async (D, w) => {
+    snap(D[0], 5, 9); await w.sync(); await w.sync(); const old = copy(D[0].S);
+    snap(D[0], 4, 50); await w.sync(); await w.sync(); D[0].S = old; }, row, '4,50');
+
   // F49: the round of D[1] merges twice, because D[0] changes the daily in between
   if(!MIXED){
     const w = await start(2, [daily('d')]), [a, b] = w.devs, seen = [];

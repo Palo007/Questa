@@ -1971,9 +1971,10 @@ function _accumCounters(b, l, r, winner, localDeviceId, remoteDeviceId){
 
 // One row per LOCAL day for S.charHistory ({date:<ms>, lvl, xp, hp, ...}; S.history is always
 // empty). A row is one observation: it wins or loses as a whole, never mixed from two rows.
-// F36: the later row counts, because a death lowers level and XP. If only one side changed the
-// day since the base its row counts, or an app with the old rule (higher level) and this one
-// would upload in turns. A row missing on one side is no deletion; a malformed row is skipped.
+// F36: the later row counts, because a death lowers level and XP. If only the other side changed
+// the day since the base its row counts, or an app with the old rule (higher level) and this one
+// would upload in turns. Not so for the own side: its older row comes from storage that fell back.
+// A row missing on one side is no deletion; a malformed row is skipped.
 function mergeDayArray(localArr, remoteArr, baseArr){
   const later = (a, b) => (a.date || 0) !== (b.date || 0) ? (a.date || 0) > (b.date || 0)
     : stableStringify(a) > stableStringify(b);
@@ -1989,7 +1990,7 @@ function mergeDayArray(localArr, remoteArr, baseArr){
   const base = byDay(baseArr), out = byDay(localArr);
   byDay(remoteArr).forEach((r, day) => {
     const l = out.get(day), b = base.get(day);
-    if(!l || (b && deepEqual(l, b)) || (!(b && deepEqual(r, b)) && later(r, l))) out.set(day, r);
+    if(!l || (b && deepEqual(l, b)) || later(r, l)) out.set(day, r);
   });
   return [...out.values()].map(x => Object.assign({}, x)).sort((a, b) => (a.date || 0) - (b.date || 0));
 }

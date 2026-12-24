@@ -16,7 +16,7 @@ run([
   await A.ev('syncForcePull()');
   check('pulled', A.ev('S.char.gold') === 5, A.ev('S.char.gold'));
   const s = await safety(A);
-  const was = s.length && JSON.parse(s[0].payload).stateSnapshot;
+  const was = s.length && JSON.parse((await A.ev('readSnapshot(' + s[0].id + ')')).payload).stateSnapshot;
   check('one verified copy with the old data', s.length === 1 && s[0].verified && was.char.gold === 100 && was.tasks[0].title === 'only here', s.length);
   await A.ev('writeSnapshot("full")'); await A.ev('rotateSnapshots()');
   check('a later snapshot of the same day does not push it out', (await safety(A)).length === 1);

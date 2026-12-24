@@ -1,25 +1,61 @@
-/* Questa service worker - network-first for the app shell so updates appear
-   on the next launch; cache fallback keeps it working fully offline. */
+/* Questa service worker - the app opens from the stored copy, so a weak or
+   missing network never delays a start. The browser looks for a new sw.js at
+   every start; it stores the new build beside the old one, takes over when that
+   is complete, and the next start (or a tap on "Update ready") shows it. */
 /* VERSION must equal APP_VERSION (app.js line 3); tests/sw-update.test.js T5
-   fails when they differ. The cache is named after the build, so every stamp
-   bump is also a cache bump and activate drops the previous build's cache. */
+   fails when they differ. The cache is named after the build. Without a new
+   stamp NO installed copy ever gets the new files. */
 const VERSION = "v2026.12.24-0704";
 const CACHE = "questa-" + VERSION;
-const ASSETS = ["./", "./index.html", "./app.js", "./sync.js", "./manifest.json", "./icon.svg",
-                "./icon-192.png", "./icon-512.png"];
+/* These three belong together: they are always answered from one build. */
+const SHELL = ["./index.html", "./app.js", "./sync.js"];
+const ASSETS = SHELL.concat(["./manifest.json", "./icon.svg", "./icon-192.png", "./icon-512.png"]);
+const SCOPE = self.registration.scope;
+const at = file => new URL(file, SCOPE).href;
 
+/* A broken cache storage counts as "nothing stored": the network still answers. */
+const stored = file => caches.match(at(file), { cacheName: CACHE }).catch(() => undefined);
+/* The stored shell [index.html, app.js, sync.js], or null when a file is missing. */
+async function storedShell() {
+  const hits = await Promise.all(SHELL.map(stored));
+  return hits.every(Boolean) ? hits : null;
+}
+/* {cache:"reload"}: past the browser's HTTP cache, where GitHub Pages' files stay
+   10 minutes and could belong to different builds. */
+async function download(file) {
+  const res = await fetch(new Request(at(file), { cache: "reload" }));
+  if (!res || !res.ok || res.redirected) throw new Error("bad answer for " + file);
+  return res;
+}
+/* All or nothing: any bad file rejects the install, and the worker and the copy
+   in use stay as they are (the browser tries again at a later start). app.js
+   comes last. index.html, app.js and sync.js must all carry this stamp: a server
+   that still (or already) has another build for one of them shows here. */
+async function storeBuild() {
+  if (await storedShell()) return;       // same stamp = same build, possibly in use
+  const rest = ASSETS.filter(f => f !== "./app.js");
+  const files = await Promise.all(rest.map(async f => [f, await download(f)]));
+  files.push(["./app.js", await download("./app.js")]);
+  for (const [f, res] of files) {
+    if (!SHELL.includes(f)) continue;
+    const mark = f === "./app.js" ? 'APP_VERSION = "' + VERSION + '"' : "build: " + VERSION;
+    if (!(await res.clone().text()).includes(mark)) throw new Error(f + " is another build");
+  }
+  try {
+    const c = await caches.open(CACHE);
+    for (const [f, res] of files) await c.put(at(f), res);
+  } catch (err) { await caches.delete(CACHE); throw err; }
+}
 self.addEventListener("install", e => {
-  /* 2026-09-18: fill the versioned cache FROM THE NETWORK. Cache.addAll fetches
-     with the default RequestCache, so each asset could come from the browser's
-     HTTP cache instead. GitHub Pages serves max-age=600 and app.js / sync.js
-     enter that window at different moments, so one bumped CACHE could end up
-     holding build N's app.js beside build N+1's sync.js -- and the pair then
-     merges and uploads with no version handshake between them. register()'s
-     updateViaCache:'none' (app.js) covers sw.js only, not these fetches. */
-  e.waitUntil(caches.open(CACHE)
-    .then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: "reload" }))))
-    .then(() => self.skipWaiting()));
+  e.waitUntil(storeBuild().then(() => self.skipWaiting()));
 });
+
+/* A page can be half loaded when this worker takes over: its index.html and app.js
+   came from the old build, sync.js would come from this one. Such a page is not in
+   `mine`; its script request is answered with a reload instead. `takeover` limits
+   that to three answers, so it can never become an endless loop. */
+const mine = new Set();
+let takeover = 0;
 self.addEventListener("activate", e => {
   /* 2026-09-26 (D4, F-D4b): only delete Questa's OWN old caches. This worker
      shares the palo007.github.io origin with other apps; deleting every cache
@@ -27,57 +63,44 @@ self.addEventListener("activate", e => {
      update too. */
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k.startsWith("questa-") && k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => {
+        const old = keys.filter(k => k.startsWith("questa-") && k !== CACHE);
+        if (old.length) takeover = 3;
+        return Promise.all(old.map(k => caches.delete(k)));
+      })
       .then(() => self.clients.claim())
   );
 });
+
+function reloadAnswer() {
+  return new Response("location.reload();", { headers: { "Content-Type": "text/javascript" } });
+}
+let refill = null;
+async function answer(e, file) {
+  const shell = await storedShell();
+  const isNav = e.request.mode === "navigate";
+  /* The browser can drop the cache and keep the worker: fill it again. */
+  if (isNav && !shell) e.waitUntil(refill || (refill = storeBuild().catch(() => {}).then(() => { refill = null; })));
+  if (isNav) {
+    if (!e.resultingClientId) takeover = 0;      // old browser: pages cannot be told apart
+    else if (shell) mine.add(e.resultingClientId);
+  } else if (file === "./app.js" || file === "./sync.js") {
+    const own = mine.has(e.clientId);
+    if (own && !shell) return reloadAnswer();    // the copy vanished under a loading page
+    if (!own && takeover > 0) { takeover--; return reloadAnswer(); }
+  }
+  const i = SHELL.indexOf(file);
+  const hit = i < 0 ? await stored(file) : shell && shell[i];
+  /* Without a complete copy everything comes from the network. Only storeBuild
+     writes, and only whole builds. */
+  return hit || fetch(e.request, { cache: "no-cache" }).catch(() => Response.error());
+}
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
-  const url = new URL(e.request.url);
-  const isNav = e.request.mode === "navigate";
-  const isShell = isNav
-    || url.pathname.endsWith("/")
-    || url.pathname.endsWith("index.html")
-    || url.pathname.endsWith("app.js")
-    || url.pathname.endsWith("sync.js")
-    || url.pathname.endsWith("manifest.json");
-  if (isShell) {
-    /* network-first: always try GitHub, fall back to cache when offline */
-    e.respondWith(
-      /* 2026-09-18: fetch only REJECTS on a network failure, so a 404 (Pages
-         mid-rebuild) or a captive-portal 200 used to bypass the .catch, get
-         served to the page, AND get written into CACHE -- poisoning the offline
-         copy until the next CACHE bump. Treat a bad status like being offline,
-         and only cache a response we would be willing to serve. */
-      /* 2026-09-26 (D4, PWA-11): {cache:"no-cache"} revalidates every shell GET
-         with Pages (304 when unchanged) instead of reading the max-age=600 HTTP
-         cache, so a live load cannot pair build N's app.js with build N+1's
-         sync.js. It is the fetch-path twin of the install comment above. */
-      fetch(e.request, { cache: "no-cache" }).then(res => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
-          return res;
-        }
-        /* 2026-09-26 (D4, PWA-12): index.html is a fallback for NAVIGATIONS only.
-           Served in place of app.js/sync.js it failed as "Unexpected token '<'". */
-        return caches.match(e.request)
-          .then(hit => hit || (isNav ? caches.match("./index.html") : undefined))
-          .then(hit => hit || res);   // nothing cached -> the real response still beats nothing
-      }).catch(() => caches.match(e.request)
-        .then(hit => hit || (isNav ? caches.match("./index.html") : undefined))
-        .then(hit => hit || Response.error()))
-    );
-  } else {
-    /* cache-first for static assets (icons) */
-    e.respondWith(
-      caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {
-        const copy = res.clone();
-        caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
-        return res;
-      }).catch(() => {}))
-    );
-  }
+  /* Every start address (?tab=, ?nr=1, the return from Dropbox) is the same page. */
+  const url = e.request.url.split(/[?#]/)[0];
+  const file = url === SCOPE ? "./index.html" : ASSETS.find(f => at(f) === url);
+  if (file) e.respondWith(answer(e, file));      // anything else: the browser's own way
 });
 self.addEventListener("message", e => {
   if (e.data && e.data.type === "SHOW_NOTIFICATION") {
@@ -101,7 +124,8 @@ self.addEventListener("notificationclick", e => {
   e.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(clients => {
       for (const client of clients) {
-        if (client.url && "focus" in client) {
+        /* other apps share this origin: only a Questa window counts */
+        if (client.url.startsWith(SCOPE) && "focus" in client) {
           return client.focus();
         }
       }

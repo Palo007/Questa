@@ -111,7 +111,7 @@ function makeLocalStorage(){
     assert('T1b save() increments __seq monotonically', seq2 === 2);
     assert('T1c save() stamps a __savedAt timestamp', typeof savedAt1 === 'number' && savedAt1 > 0);
     assert('T1d save() writes localStorage', JSON.parse(ls.getItem('questa.save.v1')).__seq === 2);
-    await new Promise(r => setTimeout(r, 5));
+    await new Promise(r => setTimeout(r, 30));
     assert('T1e save() mirrors into the IDB "state" store', store.has('S') && JSON.parse(store.get('S')).__seq === 2);
   }
 

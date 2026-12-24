@@ -85,20 +85,21 @@ that backup to confirm every changed line was intentional.
 
 ## 3. Mandatory on every edit that touches shipped files
 
-1. **Bump the version stamp in BOTH files, to the same value** — `app.js` line 3
-   `const APP_VERSION = "vYYYY.MM.DD-HHMM";` and `sw.js`
-   `const VERSION = "vYYYY.MM.DD-HHMM";`. Generate with `date +v%Y.%m.%d-%H%M`.
+1. **Bump the version stamp in ALL FOUR files, to the same value** — `app.js` line 3
+   `const APP_VERSION = "vYYYY.MM.DD-HHMM";`, `sw.js`
+   `const VERSION = "vYYYY.MM.DD-HHMM";`, and the `build: vYYYY.MM.DD-HHMM` comment
+   at the top of `sync.js` and `index.html` (sw.js refuses a download whose stamps differ). Generate with `date +v%Y.%m.%d-%H%M`.
    APP_VERSION renders at the bottom of Settings (`.appVersion`) so the user can see
    which build they are on; GitHub Pages strips file dates, so this stamp is the
    only version signal. It must change on **every** edit. The SW cache is derived
    (`const CACHE = "questa-" + VERSION;`), so this is also the cache bump — without
    it, existing installs keep the old files. Never write a literal cache name.
-   `tests/sw-update.test.js` (T5) and `morning-rollover-contract` (V2) fail when
-   the two stamps differ.
+   `tests/sw-update.test.js` (T5) fails when any of the four differs
+   (`morning-rollover-contract` V2 checks app.js against sw.js).
 2. *(merged into step 1, 2026-09-26: there is no separate cache counter any more.)*
-3. **Added or renamed a shipped file?** Add it to `ASSETS` in `sw.js` **and** to
-   the network-first "shell" condition in the fetch handler, so updates appear on
-   next launch instead of serving stale cache.
+3. **Added or renamed a shipped file?** Add it to `ASSETS` in `sw.js` (a script
+   the page loads also to `SHELL`). The app is served from the stored copy; a
+   file that is not listed there is missing offline.
 4. **`node --check` both JS files** (§2).
 5. **`node tests/run.js`** — the whole suite must pass. Hard deploy gate (§4).
 6. **`index.html` integrity check** (§2).
@@ -221,9 +222,10 @@ Confirm these on a **real device**; a headless environment cannot reproduce them
 Merge/sync **logic** can and must be unit-tested in Node. On-device checklist:
 `.omo/plans/2026-07-10-dropbox-sync.md` §8.
 
-To force a fresh load after deploy: the SW is network-first for the shell +
-`app.js` + `sync.js`, so a normal reload usually suffices. A hard refresh or
-clearing site cache guarantees it.
+To force a fresh load after deploy: the SW serves the stored copy, so reload twice
+(the first load fetches the new `sw.js` and its files, the second shows them) or
+use the app's refresh button. Without a new version stamp nothing arrives.
+Never clear the site data for this: it deletes the user's tasks too.
 
 ---
 

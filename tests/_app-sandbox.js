@@ -87,7 +87,7 @@ function open(p, c, opt){
   };
   tab.ls = ls; tab.frozen = !!opt.frozen;
   const sb = {
-    console: { log(){}, warn(){}, error(){}, info(){}, debug(){} }, setTimeout: () => 0, clearTimeout(){}, setInterval: () => 0, clearInterval(){},
+    console: { log(){}, warn(){}, error(){}, info(){}, debug(){} }, setTimeout: opt.setTimeout || (() => 0), clearTimeout(){}, setInterval: () => 0, clearInterval(){},
     requestAnimationFrame: () => 0, cancelAnimationFrame(){}, Date: FakeDate, TextEncoder, TextDecoder,
     URL: Object.assign(function(){}, { createObjectURL: () => '', revokeObjectURL(){} }), URLSearchParams, Blob, crypto: globalThis.crypto, structuredClone, performance, Intl, AbortController,
     indexedDB: p.idb, IDBKeyRange: { bound: (a, b) => x => x >= a && x <= b, lowerBound: a => x => x >= a, upperBound: (a, o) => x => o ? x < a : x <= a },

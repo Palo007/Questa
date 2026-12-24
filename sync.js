@@ -272,14 +272,6 @@ async function syncHandleRedirect(){
       if(typeof toast === "function") toast("Performing initial force push\u2026");
       syncForcePush();
     } else {
-      // 2026-07-15: if a reset-while-disconnected stashed a device id for an
-      // event-log purge, delete that device's now-stale /events files before
-      // any pull can resurrect them into the Activity Feed.
-      const pend = (typeof localStorage !== "undefined") ? localStorage.getItem("questa.events.pendingPurgeDev") : null;
-      if(pend){
-        try{ localStorage.removeItem("questa.events.pendingPurgeDev"); }catch(e){}
-        if(typeof syncEventsDeleteDevice === "function") syncEventsDeleteDevice(pend).catch(function(){});
-      }
       syncNow();
     }
   }catch(e){
@@ -3315,14 +3307,17 @@ async function syncEventsPush(opts){
   if(typeof getEvents !== "function") return;
   const myDev = syncDeviceId();
   const cfg = syncCfg();
-  const since = cfg.evtLastUploadTs || 0;
+  // F84: marks written while the clock was ahead are not believed; else nothing goes up until that date.
+  const ahead = t => t > Date.now() + MAX_FUTURE_SKEW_MS;
+  const since = ahead(cfg.evtLastUploadTs) ? 0 : (cfg.evtLastUploadTs || 0);
+  const fullPushDue = !!cfg.evtFullPushAt && ((Date.now() - cfg.evtFullPushAt) > 86400000 || ahead(cfg.evtFullPushAt));
   const forceFullPush = !!(opts && opts.forceFullPush);
   const forcePush = !!(opts && opts.force); // T1: force-push override for shrink guard
   // 24h full re-push: ignore watermark if due
   let effectiveSince = since;
   if(forceFullPush){
     effectiveSince = 0;
-  } else if(cfg.evtFullPushAt && (Date.now() - cfg.evtFullPushAt) > 86400000){
+  } else if(fullPushDue){
     effectiveSince = 0;
   }
   // diagnostics sync cross-device for remote debugging; the Activity Feed
@@ -3355,12 +3350,23 @@ async function syncEventsPush(opts){
     // strict: part of a month would overwrite the full file in Dropbox
     const monthRows = await getEvents({ from: r.from, to: r.to, includeDiag: true, strict: true });
     if(monthRows == null) throw new Error("event log could not be read");
-    const recs = evtOwnMonthRecords(monthRows, myDev);
+    let recs = evtOwnMonthRecords(monthRows, myDev);
     if(!recs.length) continue;
     const fname = myDev + "-" + mk + ".json";
     const known = fileCounts[fname];
+    // F68: events this device uploaded once are gone here. An upload would delete them in Dropbox too,
+    // so they come back from there first. With force always: the file is the only one who knows.
+    let complete = false;
+    if(forcePush || (_evtLost(known, recs) && r.from >= Date.now() - ageLimit)){
+      complete = await _evtRestoreOwn(fname, recs, myDev, ageLimit, forcePush);
+      if(complete){
+        const all = await getEvents({ from: r.from, to: r.to, includeDiag: true, strict: true });
+        if(all == null) throw new Error("event log could not be read");
+        recs = evtOwnMonthRecords(all, myDev);
+      }
+    }
     // T1: Shrink guard - check if local set is smaller than known remote
-    if(known != null && !forcePush){
+    if(known != null && !forcePush && !complete){
       const localCount = recs.length;
       const knownCount = known.count;
       const localHash = await uidHash(recs);
@@ -3474,15 +3480,42 @@ async function syncEventsPush(opts){
     // set it. Own-device events that land BELOW the watermark (a restored backup
     // re-inserts them with their original ts) therefore never left the device.
     // Start the cycle on the first successful push, like evtFullScanAt does on pull.
-    evtFullPushAt: (forceFullPush || !cfg.evtFullPushAt || (Date.now() - cfg.evtFullPushAt) > 86400000) ? Date.now() : cfg.evtFullPushAt,
+    evtFullPushAt: (forceFullPush || !cfg.evtFullPushAt || fullPushDue) ? Date.now() : cfg.evtFullPushAt,
     evtFileCounts: fileCounts,
     evtPushBlocked: pushBlocked
   });
   // T1: Surface blocked push to user
-  if(anyBlocked && typeof toast === "function"){
-    const blockedFiles = Object.keys(pushBlocked);
-    toast('Sync blocked: ' + blockedFiles.length + ' month file(s) would shrink. Use "Force Push Events" in Settings to override.');
+  if(anyBlocked){
+    const msg = 'Sync blocked: ' + Object.keys(pushBlocked).length + ' month file(s) would shrink. Use "Force Push Events" in Settings to override.';
+    if(typeof toast === "function") toast(msg);
+    return msg;
   }
+}
+// An event of the last upload (`known`) is not here any more.
+function _evtLost(known, recs){
+  if(!known || !Array.isArray(known.uids)) return false;
+  const here = new Set(recs.map(e => e.uid));
+  return known.uids.some(u => !here.has(u));
+}
+// Stores the own events of the file that are missing here. true = everything in the file is here now.
+// With force a failed download fails the push; without it the shrink guard decides as before.
+async function _evtRestoreOwn(fname, recs, myDev, ageLimit, force){
+  let file = null, rows = null;
+  try{ file = await dbxDownloadRaw(EVENTS_DIR + "/" + fname); }catch(e){ if(force) throw e; return false; }
+  try{ rows = file && JSON.parse(file.text); }catch(e){}
+  if(!Array.isArray(rows)) return false;
+  const seen = new Set(recs.map(e => e.uid)), cutoff = Date.now() - ageLimit, missing = [];
+  for(const e of rows){
+    if(!e || !e.uid || e.dev !== myDev || typeof e.ts !== "number" || e.ts < cutoff || seen.has(e.uid)) continue;
+    seen.add(e.uid);
+    const rec = Object.assign({}, e); delete rec.id; missing.push(rec);
+  }
+  if(!missing.length) return true;
+  if(typeof _qDiagPush === "function") _qDiagPush('evtPushRestored', { file: fname, count: missing.length });
+  const res = await evtInsertNew(missing);
+  if(res && res.ok && res.added === missing.length) return true;
+  if(force) throw new Error("events of " + fname + " could not be stored");
+  return false;
 }
 
 // Pull other devices' files whose rev changed; union-insert by uid.
@@ -3504,7 +3537,7 @@ async function syncEventsPull(opts){
   }
   const now = Date.now();
   const cfg = syncCfg();
-  if(!force && now - (cfg.evtLastPullAt || 0) < EVT_PULL_MIN_INTERVAL_MS){
+  if(!force && !(cfg.evtLastPullAt > now) && now - (cfg.evtLastPullAt || 0) < EVT_PULL_MIN_INTERVAL_MS){ // F84: a mark in the future is no reason to wait
     // The throttle can fire far more often than an actual pull would run (any
     // scheduleSync/syncNow tick inside the 60s window), so logging every hit
     // would flood the 50-entry ring before the user opens the diag overlay.
@@ -3528,12 +3561,13 @@ async function syncEventsPull(opts){
   // ~24h later, matching "self-heals within a day" rather than instantly
   // re-scanning every existing install the moment this ships.
   const lastFullScanAt = cfg.evtFullScanAt || 0;
-  const isFullScan = lastFullScanAt > 0 && (now - lastFullScanAt) > EVT_FULL_SCAN_INTERVAL_MS;
+  const isFullScan = lastFullScanAt > now || lastFullScanAt > 0 && (now - lastFullScanAt) > EVT_FULL_SCAN_INTERVAL_MS;
   const ignoreRevCache = force || isFullScan;
   const entries = await dbxListFolder(EVENTS_DIR);
   if(isFullScan && typeof _qDiagPush === "function") _qDiagPush('evtFullScan', { entries: entries.length });
   const revs = Object.assign({}, cfg.evtFileRevs || {});
   const badRevs = Object.assign({}, cfg.evtBadRevs || {});
+  let failed = null;
   for(const ent of entries){
     const parsed = evtParseFileName(ent.name);
     if(!parsed){                             // not an event file (ignore strangers)
@@ -3551,7 +3585,7 @@ async function syncEventsPull(opts){
       continue;
     }
     const bad = badRevs[ent.name];
-    if(!ignoreRevCache && bad && (now - (bad.at || 0)) < EVT_BAD_REV_RETRY_MS){
+    if(!ignoreRevCache && bad && !(bad.at > now) && (now - (bad.at || 0)) < EVT_BAD_REV_RETRY_MS){
       // A corrupt/failed payload backs off at a slower cadence than a normal
       // unchanged-rev skip, instead of being pinned alongside healthy files.
       if(typeof _qDiagPush === "function") _qDiagPush('evtPullSkip', { name: ent.name, reason: 'badRevBackoff' });
@@ -3561,7 +3595,15 @@ async function syncEventsPull(opts){
       if(typeof _qDiagPush === "function") _qDiagPush('evtPullSkip', { name: ent.name, reason: 'revUnchanged' });
       continue; // unchanged since last pull
     }
-    const dl = await dbxDownloadRaw(EVENTS_DIR + "/" + ent.name);
+    let dl;
+    try{ dl = await dbxDownloadRaw(EVENTS_DIR + "/" + ent.name); }
+    catch(e){
+      // F99: one file that fails must not keep the others away. Without network or login all would fail.
+      failed = failed || e;
+      if(!e || !e.status || e.status === 401 || e.status === 429) break;
+      badRevs[ent.name] = { rev: ent.rev || null, at: now };
+      continue;
+    }
     if(!dl){
       if(typeof _qDiagPush === "function") _qDiagPush('evtPullSkip', { name: ent.name, reason: 'downloadFailed' });
       badRevs[ent.name] = { rev: ent.rev || null, at: now };
@@ -3632,8 +3674,10 @@ async function syncEventsPull(opts){
     evtFileRevs: revs,
     evtBadRevs: badRevs,
     evtLastPullAt: now,
-    evtFullScanAt: isFullScan ? now : (lastFullScanAt || now)
+    // A scan that was cut short is done again; the files already read are kept.
+    evtFullScanAt: (isFullScan && !failed || !lastFullScanAt) ? now : Math.min(lastFullScanAt, now)
   });
+  if(failed) throw failed;
 }
 
 // Delete a single device's own /events files from Dropbox. Used by
@@ -3642,15 +3686,26 @@ async function syncEventsPull(opts){
 // Activity Feed's own-device filter means a same-deviceId reconnect already
 // skips these, but deleting them also covers the identity-changed case and
 // stops stale files from ever being re-pulled. No-op if not connected.
+// Tries every file, then throws if one is left.
 async function syncEventsDeleteDevice(devId){
   if(!devId || typeof dbxListFolder !== "function" || typeof dbxDelete !== "function") return;
   const entries = await dbxListFolder(EVENTS_DIR);
+  let left = null;
   for(const ent of entries){
     const parsed = evtParseFileName(ent.name);
     if(parsed && parsed.dev === devId){
-      try{ await dbxDelete(EVENTS_DIR + "/" + ent.name); }catch(e){ /* best-effort */ }
+      try{ await dbxDelete(EVENTS_DIR + "/" + ent.name); }catch(e){ left = e; }
     }
   }
+  if(left) throw left;
+}
+// F58: a reset that could not delete the old event files left a note. They go before the first upload:
+// a delete that ran beside it took the new file too. While one is left, nothing is uploaded.
+async function _evtConsumePurge(){
+  const dev = localStorage.getItem("questa.events.pendingPurgeDev");
+  if(!dev) return;
+  await syncEventsDeleteDevice(dev);
+  localStorage.removeItem("questa.events.pendingPurgeDev");
 }
 
 // Fire-and-forget wrapper, called from syncNow()'s success path. Own in-flight
@@ -3662,9 +3717,15 @@ function syncEventsSync(){
   if(!cfg.enabled || !cfg.refreshToken) return;
   if(typeof navigator !== "undefined" && navigator.onLine === false) return;
   _evtSyncInFlight = true;
-  syncEventsPush()
-    .then(() => syncEventsPull())
-    .catch(e => { syncCfgSave({ lastError: "event sync failed: " + ((e && e.message) || String(e)) }); })
+  let err = null;
+  _evtConsumePurge()
+    // The one alarm for a lost event log: it stays in the sync status, a toast alone is easily missed.
+    .then(() => syncEventsPush()).then(blocked => { if(blocked) syncCfgSave({ lastError: blocked }); })
+    .catch(e => { err = e; })
+    .then(() => syncEventsPull())   // a blocked upload (Dropbox full, say) is no reason not to load
+    .catch(e => { err = err || e; })
+    .then(() => { if(err) syncCfgSave({ lastError: "event sync failed: " + (err.message || String(err)) }); })
+    .catch(() => {})
     .then(() => { _evtSyncInFlight = false; });
 }
 
@@ -4078,7 +4139,7 @@ if(typeof window !== "undefined"){
 // and QuestaSync.eventsForcePush, neither of which runs inside a held lock, so
 // taking it here rather than at the call site covers both without nesting.
 async function syncEventsForcePush(){
-  return _withSyncLock(() => syncEventsPush({ force: true, forceFullPush: true }));
+  return _withSyncLock(() => _evtConsumePurge().then(() => syncEventsPush({ force: true, forceFullPush: true })));
 }
 // ROUND-1 FINDING 8 (2026-09-19). app.js's republishImportedEvents() flagged the
 // records and stopped there: it set `republish: true`, toasted "Republished N

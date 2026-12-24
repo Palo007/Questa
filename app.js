@@ -7639,7 +7639,9 @@ function resetEverything() {
     const cfgAtReset = (typeof syncCfg==='function') ? syncCfg() : {};
     if(oldDev && cfgAtReset.refreshToken && typeof syncEventsDeleteDevice==='function'){
       // Still connected: token is valid, so delete the remote own files now.
-      await syncEventsDeleteDevice(oldDev).catch(function(){});
+      await syncEventsDeleteDevice(oldDev).catch(function(){
+        try{ localStorage.setItem("questa.events.pendingPurgeDev", oldDev); }catch(e){}   // F58: the next connection tries again
+      });
     } else if(oldDev && typeof localStorage!=='undefined'){
       // Disconnected at reset time: stash so the delete runs on next connect.
       try{ localStorage.setItem("questa.events.pendingPurgeDev", oldDev); }catch(e){}
@@ -7648,7 +7650,8 @@ function resetEverything() {
     // to leave it intact, contradicting "erase ALL progress".
     if(typeof clearAllEvents==='function'){ await clearAllEvents().catch(function(){}); }
     // Reset event-sync watermarks so no stale ts/rev state survives the reset.
-    if(typeof syncCfgSave==='function') syncCfgSave({ evtLastUploadTs: 0, evtFileRevs: {} });
+    if(typeof syncCfgSave==='function') syncCfgSave({ evtLastUploadTs: 0, evtFileRevs: {},
+      evtFileCounts: {}, evtPushBlocked: {} });   // F27: the old counts made the upload guard take the new log for a lost one
     // Keep deviceId (same device) -- do NOT null it. syncDisconnect preserves it.
     if(typeof syncDisconnect==='function') syncDisconnect();
     if(typeof syncBasePut==='function') syncBasePut(null);

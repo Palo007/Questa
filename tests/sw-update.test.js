@@ -7,8 +7,9 @@
 //
 //   T1  offline, app.js not cached -> network error, NOT index.html
 //   T2  online 404 for sync.js, not cached -> the real 404, NOT index.html
-//   T3  offline navigation (?tab= shortcut) still gets index.html
-//   T4  shell GETs revalidate: fetch(..., {cache:"no-cache"})
+//   T3  offline navigation (?tab= shortcut) gets the stored index.html
+//   T4  without a stored copy the shell comes from the network, revalidated:
+//       fetch(..., {cache:"no-cache"}); with one there is no request at all (F75)
 //   T5  sw.js VERSION === app.js APP_VERSION and CACHE === "questa-" + VERSION
 //   T6  register() rejection is logged (swRegisterFail) and reminders still start
 //   T7a shouldOfferSwUpdate truth table
@@ -70,19 +71,23 @@ function makeSw(opts){
     open: name => Promise.resolve(cacheObj(name)),
     keys: () => Promise.resolve([...store.keys()]),
     delete: name => Promise.resolve(store.delete(name)),
-    match: req => { for(const m of store.values()){ const h = m.get(keyOf(req)); if(h) return Promise.resolve(h); } return Promise.resolve(undefined); },
+    match: (req, o) => { if(o && o.cacheName) return Promise.resolve((store.get(o.cacheName) || new Map()).get(keyOf(req))); for(const m of store.values()){ const h = m.get(keyOf(req)); if(h) return Promise.resolve(h); } return Promise.resolve(undefined); },
   };
   class Request { constructor(url, init){ this.url = keyOf(url); this.init = init || {}; } }
   const Response = { error: () => ({ type: 'error' }) };
   const fetch = (req, init) => {
     calls.fetch.push({ url: keyOf(req), init: init });
+    if(req.init && req.init.cache === 'reload'){   // the install's own downloads
+      const text = 'const APP_VERSION = "' + (swSrc.match(/^const VERSION\s*=\s*"([^"]+)"/m) || [])[1] + '";';
+      return Promise.resolve({ ok: true, status: 200, init: req.init, text: () => Promise.resolve(text), clone(){ return this; } });
+    }
     return opts.fetch ? opts.fetch(req, init) : Promise.reject(new TypeError('offline'));
   };
   const self = {
     addEventListener: (t, fn) => { handlers[t] = fn; },
     skipWaiting: () => { calls.skipWaiting++; return Promise.resolve(); },
     clients: { claim: () => { calls.claim++; return Promise.resolve(); }, matchAll: () => Promise.resolve([]) },
-    registration: { showNotification: (t, o) => { calls.notify.push({ t, o }); return Promise.resolve(); } },
+    registration: { scope: BASE, showNotification: (t, o) => { calls.notify.push({ t, o }); return Promise.resolve(); } },
   };
   const ctx = { self, caches, fetch, Request, Response, URL, console };
   vm.createContext(ctx);
@@ -116,7 +121,8 @@ function seedIndexOnly(sw){ sw.store.set('seed', new Map([[keyOf('./index.html')
     ok(r === r404, 'T2 online 404 uncached sync.js -> the real 404, not index.html');
   }
   {
-    const sw = makeSw(); seedIndexOnly(sw);
+    const sw = makeSw(); await waitEv(sw, 'install');
+    sw.store.get(vm.runInContext('CACHE', sw.ctx)).set(keyOf('./index.html'), INDEX);
     const r = await fire(sw, { url: BASE + '?tab=habits', mode: 'navigate' });
     ok(r === INDEX, 'T3 offline navigation ?tab=habits -> index.html');
   }
@@ -128,6 +134,10 @@ function seedIndexOnly(sw){ sw.store.set('seed', new Map([[keyOf('./index.html')
     }
     const allNoCache = sw.calls.fetch.length === 3 && sw.calls.fetch.every(c => c.init && c.init.cache === 'no-cache');
     ok(allNoCache, 'T4 shell fetches pass {cache:"no-cache"} (got ' + JSON.stringify(sw.calls.fetch.map(c => c.init)) + ')');
+    await waitEv(sw, 'install');
+    sw.calls.fetch.length = 0;
+    await fire(sw, { url: BASE + 'app.js', mode: 'no-cors' });
+    ok(sw.calls.fetch.length === 0, 'T4b with a stored copy the network is not asked');
   }
 
   // --- T5 one version stamp ------------------------------------------------------

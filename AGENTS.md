@@ -96,9 +96,9 @@ that backup to confirm every changed line was intentional.
    `tests/sw-update.test.js` (T5) and `morning-rollover-contract` (V2) fail when
    the two stamps differ.
 2. *(merged into step 1, 2026-09-26: there is no separate cache counter any more.)*
-3. **Added or renamed a shipped file?** Add it to `ASSETS` in `sw.js` **and** to
-   the network-first "shell" condition in the fetch handler, so updates appear on
-   next launch instead of serving stale cache.
+3. **Added or renamed a shipped file?** Add it to `ASSETS` in `sw.js` (a script
+   the page loads also to `SHELL`). The app is served from the stored copy; a
+   file that is not listed there is missing offline.
 4. **`node --check` both JS files** (§2).
 5. **`node tests/run.js`** — the whole suite must pass. Hard deploy gate (§4).
 6. **`index.html` integrity check** (§2).
@@ -221,9 +221,10 @@ Confirm these on a **real device**; a headless environment cannot reproduce them
 Merge/sync **logic** can and must be unit-tested in Node. On-device checklist:
 `.omo/plans/2026-07-10-dropbox-sync.md` §8.
 
-To force a fresh load after deploy: the SW is network-first for the shell +
-`app.js` + `sync.js`, so a normal reload usually suffices. A hard refresh or
-clearing site cache guarantees it.
+To force a fresh load after deploy: the SW serves the stored copy, so reload twice
+(the first load fetches the new `sw.js` and its files, the second shows them) or
+use the app's refresh button. Without a new version stamp nothing arrives.
+Never clear the site data for this: it deletes the user's tasks too.
 
 ---
 

@@ -13,6 +13,8 @@
 //   R5  reloadApp('newDay') saves BEFORE it reloads, and reloads exactly once
 //   R6  reloadApp('button') asks the service worker for an update, then reloads once
 //   R7  reloadApp('button') still reloads when the SW update never settles (3 s cap)
+//   R7d reloadApp('button') with a new build being stored: reloads when its worker
+//       has taken over, not before (F75: the page comes from the stored copy)
 //   R8  wiring: index.html has the refresh button beside the gear, calling reloadApp
 //   R9  wiring: a visibilitychange listener calls shouldReloadForNewDay -> reloadApp
 //
@@ -94,6 +96,18 @@ function makeCtx(swMode){
   ok(!!cap, 'R7b a 3000 ms cap timer is scheduled');
   if(cap) cap.fn();
   ok(c7.log.filter(x => x === 'reload').length === 1, 'R7c hung SW update: the cap reloads once');
+
+  const c7d = makeCtx('ok');
+  let takeOver = null;
+  const reg = { installing: null, update(){ reg.installing = {}; return Promise.resolve(); } };
+  c7d.navigator.serviceWorker = { getRegistration: () => Promise.resolve(reg), addEventListener(t, f){ if(t === 'controllerchange') takeOver = f; } };
+  c7d.reloadApp('button');
+  await new Promise(r => setImmediate(r));
+  const early = c7d.log.includes('reload');
+  if(takeOver) takeOver();
+  await new Promise(r => setImmediate(r));
+  c7d.timers.forEach(t => t.fn());
+  ok(!early && !!takeOver && c7d.log.filter(x => x === 'reload').length === 1, 'R7d button while a new build is being stored: one reload, after the takeover');
 
   // --- R8-R9: wiring ----------------------------------------------------------
   const refreshIdx = htmlSrc.indexOf('id="refreshBtn"');

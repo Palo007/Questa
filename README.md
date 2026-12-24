@@ -89,8 +89,9 @@ until you register your own Dropbox app. It takes about two minutes —
 
 - **Client-side only.** No login, no tracking, no analytics, no Questa server.
   State lives in `localStorage`; the event history lives in IndexedDB.
-- **Offline-first.** A service worker caches the app shell network-first, so
-  updates land on the next launch and the app still opens with no connection.
+- **Offline-first.** A service worker keeps a complete copy, so the app
+  opens at once with a weak or no connection. An update is stored in the
+  background and shows at the start after that.
 - **Data portability.** Full JSON export and import, plus local snapshots.
 - **The one exception** to "nothing leaves this device" is Dropbox sync, above.
   Leave it off and nothing ever does.

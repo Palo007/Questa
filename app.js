@@ -9989,8 +9989,9 @@ function shouldReloadForNewDay(loadStamp, nowStamp, sheetOpen){
 }
 // Save, then reload. The header refresh button (reason 'button') also asks the
 // service worker to check for a new build first, capped at 3 s so a hung network
-// never blocks the reload. The shell is network-first, so the reload itself fetches
-// the newest app.js/index.html whenever the network is up.
+// never blocks the reload. The page comes from the stored copy, so when a new build is
+// being stored the reload waits until its worker has taken over (F75). If that takes
+// longer than the cap, the "Update ready" banner offers it after the reload.
 function reloadApp(reason){
   if(typeof logEvent==="function") logEvent({kind:'lifecycle', detail:'reload:'+reason});
   try{ saveScroll(); save(); }catch(e){}
@@ -9999,7 +10000,11 @@ function reloadApp(reason){
   try{
     if(reason==='button' && typeof navigator!=='undefined' && navigator.serviceWorker && navigator.serviceWorker.getRegistration){
       setTimeout(go, 3000);
-      navigator.serviceWorker.getRegistration().then(function(r){ return r && r.update(); }).then(go, go);
+      navigator.serviceWorker.getRegistration().then(function(r){
+        return r && Promise.resolve(r.update()).then(function(){
+          if(r.installing || r.waiting) return new Promise(function(res){ navigator.serviceWorker.addEventListener('controllerchange', res); });
+        });
+      }).then(go, go);
       return;
     }
   }catch(e){}

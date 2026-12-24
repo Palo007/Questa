@@ -86,10 +86,11 @@ After that it launches full-screen and runs with no network.
 
 ## Updating
 
-`sw.js` uses a network-first strategy for the app shell, so a new version
-appears **on the next launch** after you deploy it. There is nothing to press.
+The app always opens from its stored copy. After you deploy a new version, the
+first start still shows the old one and stores the new one in the background;
+the **start after that** shows it. The refresh button at the top gets it sooner.
 
-The new service worker takes over at once. An app that is already open keeps
+The new service worker takes over as soon as its copy is complete. An app that is already open keeps
 running the old code until you tap the **Update ready - Tap to reload** banner
 (or reload it yourself); it never reloads on its own.
 

@@ -4285,6 +4285,13 @@ function updateHeaderHeightVar() {
     document.documentElement.style.setProperty('--sticky-header-height', stickyHeaderEl.getBoundingClientRect().height + 'px');
   }
 }
+// A chosen chip (1y, All) keeps its own days; with little data they must not be stored shortened.
+function anNormRange(p,totalDays){
+  if(p.snap){ p.fromOff=p.snap==='all'?totalDays:parseInt(p.snap); p.toOff=0; return; }
+  p.fromOff=clamp(Math.round(p.fromOff==null?totalDays:p.fromOff),0,totalDays);
+  p.toOff=clamp(Math.round(p.toOff==null?0:p.toOff),0,totalDays);
+  if(p.fromOff<p.toOff){ const t=p.fromOff; p.fromOff=p.toOff; p.toOff=t; }
+}
 let _anBound=false;
 function initAnalytics(){
   const p=anPrefs();
@@ -4296,14 +4303,9 @@ function initAnalytics(){
   const _span=Math.max(1,mx-mn);
   function offToFrac(off){ const t=Date.now()-off*DAY; return clamp((t-mn)/_span,0,1); }
   function fracToOff(fr){ const t=mn+fr*_span; return Math.round((Date.now()-t)/DAY); }
-  function normRange(){
-    p.fromOff=clamp(Math.round(p.fromOff==null?totalDays:p.fromOff),0,totalDays);
-    p.toOff=clamp(Math.round(p.toOff==null?0:p.toOff),0,totalDays);
-    if(p.fromOff<p.toOff){ const t=p.fromOff; p.fromOff=p.toOff; p.toOff=t; }
-  }
   function layout(){
     const w=slider.clientWidth||300;
-    normRange();
+    anNormRange(p,totalDays);
     let f0=offToFrac(p.fromOff), f1=offToFrac(p.toOff);
     if(f0>f1){ const t=f0; f0=f1; f1=t; }
     const PAD=12, tw=Math.max(1,w-2*PAD);   // inset by handle radius so a handle at 0/1 stays fully on-track
@@ -5653,7 +5655,8 @@ function anHeatmapHTML(from,to,inten,maxI){
   // local day whenever the window edge's local time-of-day fell in the early-morning
   // band that maps to the prior UTC day — shifting the whole heatmap by one column
   // for every timezone ahead of UTC. The cell lookup below already uses localDayKey.
-  const start=new Date(localDayKey(from));
+  // the same cap as the other charts: one event with a wrong, very old date must not build a huge grid
+  const start=new Date(Math.max(localDayKey(from),localDayKey(to-AN_FILL_MAX_DAYS*DAY)));
   start.setDate(start.getDate()-((start.getDay()+6)%7)); // week starts Monday: top cell = Mon, bottom = Sun
   const end=new Date(localDayKey(to));
   let cols='', col='', dow=0;

@@ -1599,9 +1599,13 @@ function mergeCollection(baseArr, localArr, remoteArr, remoteSavedAt, localSaved
     // can't arbitrate completion-vs-reset conflicts for dailies any more; hand
     // those off to resolveDailyConflict (doneAt/missedOn channel). Every other
     // type (todos, habits, rewards, tags, an.views/metrics) is unaffected.
-    let winner;
+    let winner, missed = null;
     if((l && l.type==='daily') || (r && r.type==='daily')){
       winner = resolveDailyConflict(l, r, _localDev, remoteDeviceId, b);
+      // Won only by the miss that a new day wrote (no edit): the newer copy of the user counts,
+      // with the result of that new day (see runCron).
+      const other = winner === l ? r : l, day = dailyEventDay(winner);
+      if(!winner.done && day > dailyEventDay(other) && winner.missedOn === day && _ua(other) > _ua(winner)){ missed = winner; winner = other; }
     } else {
       const lu = (l && l.updatedAt) || 0;
       const ru = (r && r.updatedAt) || 0;
@@ -1627,6 +1631,7 @@ function mergeCollection(baseArr, localArr, remoteArr, remoteSavedAt, localSaved
     // and swapped winnerDev/loserDev. tests/conflict-attribution.test.js T5 missed it
     // because its fixture is a checklist-less todo, so identity happened to survive.
     const _winIsLocal = (winner === l);
+    if(missed) winner = Object.assign({}, winner, { done: false, missedOn: missed.missedOn, streak: missed.streak, value: missed.value, history: missed.history });
     // F4 (2026-07-11): the whole-object winner above still discards the
     // OTHER side's checklist wholesale. Splice in a per-subtask merge
     // whenever either side carries a checklist array (todos and dailies;

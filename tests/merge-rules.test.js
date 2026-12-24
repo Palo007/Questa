@@ -150,5 +150,9 @@ async function each(name, n, tasks, act, look, want){
     check('F49 the log names the rule that decided', seen, ['conflictResolved: daily event day']);
   }
 
+  // The new day of a device is no edit: the edit of the other side stays, and so does the miss.
+  await each('a note stays although the other device had its new day', 2, [daily('d')],
+    async (D, w) => { note(D[0], 'd', 'n'); w.T += 864e5; cron(D[1]); }, d => [task(d, 'd').notes, task(d, 'd').missedOn], ['n', 20261201]);
+
   process.exit(failed ? 1 : 0);
 })();

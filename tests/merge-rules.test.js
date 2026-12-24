@@ -154,5 +154,10 @@ async function each(name, n, tasks, act, look, want){
   await each('a note stays although the other device had its new day', 2, [daily('d')],
     async (D, w) => { note(D[0], 'd', 'n'); w.T += 864e5; cron(D[1]); }, d => [task(d, 'd').notes, task(d, 'd').missedOn], ['n', 20261201]);
 
+  // Ticked yesterday, cleared by the new day, ticked again today: the same value as in the base, but an edit.
+  await each('a subtask ticked again today stays although the other device had its new day', 2, [daily('d')],
+    async (D, w) => { sub(D[0], 'd', 'a'); await w.sync(); await w.sync(); w.T += 864e5; w.devs.forEach(cron); sub(D[0], 'd', 'a'); note(D[1], 'd', 'n'); },
+    d => [task(d, 'd').checklist.filter(c => c.done).map(c => c.id).join(''), task(d, 'd').notes], ['a', 'n']);
+
   process.exit(failed ? 1 : 0);
 })();

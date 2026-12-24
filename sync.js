@@ -1240,9 +1240,12 @@ function mergeChecklist(baseArr, localArr, remoteArr, preferLocal){
       // produce a genuine two-sided disagreement once both sides "changed"
       // it; the touchedAt fallback below only fires for an inconsistent
       // legacy/imported state, defensively.
+      // A new day clears `done` but not touchedAt. Against that, a tick of the user counts even
+      // when it only brings back the value of the base (ticked yesterday and again today).
+      const bt = (b && b.touchedAt) || 0;
       let done;
-      if(lDoneChanged && !rDoneChanged) done = !!l.done;
-      else if(!lDoneChanged && rDoneChanged) done = !!r.done;
+      if(lDoneChanged && !rDoneChanged) done = (lt === bt && rtc > bt) ? !!r.done : !!l.done;
+      else if(!lDoneChanged && rDoneChanged) done = (rt === bt && ltc > bt) ? !!l.done : !!r.done;
       else if(!lDoneChanged && !rDoneChanged) done = (bDone !== undefined ? bDone : !!r.done);
       else if(!!l.done === !!r.done) done = !!l.done;
       else if(ltc !== rtc) done = ltc > rtc ? !!l.done : !!r.done;

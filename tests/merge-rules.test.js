@@ -128,5 +128,17 @@ async function each(name, n, tasks, act, look, want){
   await each('F53 ... and it does not win against the tick of today', 2, [daily('d')],
     async (D, w) => { await wrongDay(D, w); cron(D[1]); tick(D[1], 'd'); note(D[0], 'd', 'n'); }, d => task(d, 'd').doneDay, 20261202);
 
+  // F49: the round of D[1] merges twice, because D[0] changes the daily in between
+  if(!MIXED){
+    const w = await start(2, [daily('d')]), [a, b] = w.devs, seen = [];
+    b.logEvent = e => { if(/missReverted|conflictResolved/.test(e.kind)) seen.push(e.kind + (e.reason ? ': ' + e.reason : '')); };
+    tick(b, 'd'); w.T += 864e5; cron(a); await a.sync();
+    b.hook = () => { note(a, 'd', 'm'); return a.sync(); };
+    await b.sync();
+    check('F49 a merge that runs twice is logged once', seen.sort(), ['conflictResolved: updatedAt recency', 'missReverted']);
+    await settle(w); seen.length = 0; b.window.QuestaSync._testOnly._conflictLogThrottleReset(); note(a, 'd', 'n'); cron(b); tick(b, 'd'); await a.sync(); await b.sync();
+    check('F49 the log names the rule that decided', seen, ['conflictResolved: daily event day']);
+  }
+
   process.exit(failed ? 1 : 0);
 })();

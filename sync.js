@@ -1086,13 +1086,14 @@ function resolveDailyConflict(l, r, localDeviceId, remoteDeviceId, b){
   const rDoneToday = !!(r && red && doneDayOf(r) === red);
   const lMissToday = !!(l && led && (l.missedOn || 0) === led);
   const rMissToday = !!(r && red && (r.missedOn || 0) === red);
-  if(lDoneToday && rMissToday && !rDoneToday){
-    if(typeof logEvent === "function") logEvent({kind:'missReverted', taskType:'daily', taskId:l.id, taskTitle:l.title, day:led});
-    return l;
-  }
-  if(rDoneToday && lMissToday && !lDoneToday){
-    if(typeof logEvent === "function") logEvent({kind:'missReverted', taskType:'daily', taskId:r.id, taskTitle:r.title, day:red});
-    return r;
+  const won = lDoneToday && rMissToday && !rDoneToday ? l : rDoneToday && lMissToday && !lDoneToday ? r : null;
+  if(won){
+    const key = 'miss:' + won.id;   // once per round, like conflictResolved
+    if(typeof logEvent === "function" && !_conflictLogThrottle.has(key)){
+      _conflictLogThrottle.add(key);
+      logEvent({kind:'missReverted', taskType:'daily', taskId:won.id, taskTitle:won.title, day:led});
+    }
+    return won;
   }
   // rule 3: no day-level signal distinguishes them -- fall back to the original
   // updatedAt tiebreak (remote wins on tie/missing), unchanged from before F3.
@@ -1663,9 +1664,10 @@ function mergeCollection(baseArr, localArr, remoteArr, remoteSavedAt, localSaved
       // new-build backup becomes unimportable by an old build (hash refusal).
       // tools/join_exports.py already documents and maps these three names.
       // Legacy winner/loser stay so older readers keep rendering.
+      const _byDay = !!(winner && winner.type==='daily') && dailyEventDay(_winIsLocal ? l : r) > dailyEventDay(_winIsLocal ? r : l);
       const _cLd = _localDev;
       const _cRd = (remoteDeviceId != null) ? remoteDeviceId : null;
-      logEvent({kind:'conflictResolved', taskType:(winner&&winner.type)||'task', taskId:id, taskTitle:(winner&&winner.title)||'', winner:_winIsLocal?'local':'remote', loser:_winIsLocal?'remote':'local', winnerDev:_winIsLocal?_cLd:_cRd, loserDev:_winIsLocal?_cRd:_cLd, reason:'updatedAt recency'});
+      logEvent({kind:'conflictResolved', taskType:(winner&&winner.type)||'task', taskId:id, taskTitle:(winner&&winner.title)||'', winner:_winIsLocal?'local':'remote', loser:_winIsLocal?'remote':'local', winnerDev:_winIsLocal?_cLd:_cRd, loserDev:_winIsLocal?_cRd:_cLd, reason:_byDay?'daily event day':'updatedAt recency'});
     }
     resultMap.set(id, winner);
     return;

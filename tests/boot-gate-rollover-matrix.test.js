@@ -263,6 +263,18 @@ function gateClear(env) {
     env.fireAppTimer(); await tick();
     assert('H3 unconfigured: later 8s timer is a no-op', env.S.lastCron === YESTERDAY && env.startDayCount() === 1);
   }
+  // -- Configured, but today is already open (F113) -----------------------------
+  {
+    const env = bootEnv({ configured: true, lastCron: TODAY });
+    assert('N1 no new day: first paint synchronous', env.order[0] === 'paint');
+    await tick();
+    assert('N1 no new day: the gate opens after the mirror, not after the sync', gateClear(env) && env.sb._done() === true);
+    env.scheduleSyncTimer(); await env.fireSyncCallback(); env.fireAppTimer(); await tick();
+    assert('N1 no new day: later triggers do nothing', env.startDayCount() === 1 && env.S.lastCron === TODAY);
+    const hung = bootEnv({ configured: true, lastCron: TODAY, reconcile: 'never' }); await tick();
+    assert('N2 no new day, hung mirror: still waits for it', hung.sb._pending() === true);
+    hung.fireAppTimer(); assert('N2 no new day, hung mirror: 8s releases', gateClear(hung));
+  }
   // -- Failure: never-settling reconcile -> 8s fallback releases ---------------
   {
     const env = bootEnv({ configured: false, reconcile: 'never' });

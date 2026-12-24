@@ -44,6 +44,19 @@ run([
     b.fire(22000);
     check('then it starts with what is here', b.asked() && b.ev('_bootRolloverPending') === false);
   }],
+  ['the day is already open', async () => {
+    const b = await morning(); b.ev('_dayRolloverDone=false; S.lastCron=dayStamp(new Date()); save(); bootStartDay()'); await wait(20);
+    check('the cards are free at once, no question', b.ev('bootGateBlocksInput()') === false && b.banner() === '' && !b.asked());
+    b.ev('syncNow()'); b.release(); await wait(20); b.fire(8000); b.fire(22000);
+    check('and stay free', b.ev('bootGateBlocksInput()') === false && b.banner() === '' && !b.asked());
+  }],
+  ['damaged data, the mirror is from yesterday', async () => {
+    const p = profile(), a = open(p, null, { id: 'a' }); await wait(20);
+    a.sb.__t = [task('d', 'daily', 'Read', { streak: 9, history: [] })];
+    a.ev('S.tasks=structuredClone(__t); S.lastCron=dayStamp(new Date(localDayDateAtOffset(Date.now(),-1))); save()'); await wait(20);
+    p.ls.set('questa.save.v1', '{damaged'); const b = open(p); await wait(30);
+    check('the new day still waits for the sync', b.S.tasks.length === 1 && b.ev('bootGateBlocksInput()') === true && b.ev('_yesterDay') === 0, b.S.tasks.length);
+  }],
   ['no round is running', async () => {
     const b = await morning(); b.fire(8000);
     check('it starts after 8 s', b.asked());

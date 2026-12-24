@@ -3313,7 +3313,11 @@ function bootStartDay(){
   // AGENTS.md S1: a missing or broken sync.js must never break the app.
   var cfgConnected = false;
   try{ cfgConnected = _syncConfiguredForBoot(); }catch(e){ cfgConnected = false; }
-  if(shouldDeferDayRollover(cfgConnected, Date.now() - _bootRolloverT0, BOOT_ROLLOVER_TIMEOUT_MS)){
+  // F113: sync matters only when a new day starts. With today already open there is nothing to
+  // decide, only the mirror is awaited (below). Damaged data says nothing about the day.
+  var newDay = true;
+  try{ newDay = !!(typeof LOAD_FAILED !== 'undefined' && LOAD_FAILED) || dayStamp(new Date()) > cronDay(Date.now()); }catch(e){}
+  if(shouldDeferDayRollover(cfgConnected && newDay, Date.now() - _bootRolloverT0, BOOT_ROLLOVER_TIMEOUT_MS)){
     _bootRolloverPending = true; // ONLY in the branch that actually defers (todo 11)
     render();                    // constraint 1: first paint stays synchronous and ungated
     // Scheduled unconditionally here, BEFORE anything can await -- it is the only real
@@ -3324,7 +3328,7 @@ function bootStartDay(){
     setTimeout(_bootRolloverTimeout, BOOT_ROLLOVER_TIMEOUT_MS);
     return;
   }
-  // Not configured (or already past the timeout): roll over synchronously, exactly as
+  // Not configured, or no new day (or already past the timeout): roll over synchronously, exactly as
   // before -- but THROUGH THE RUNNER, never by calling startDay() directly.
   // 2026-09-18 (round 2): even with sync NOT configured, the rollover must wait for
   // reconcileDurableState(). _runDayRollover -> startDay -> runCron ends in save(),
@@ -3491,19 +3495,25 @@ function toastLong(msg, onSeen){
   setTimeout(()=>{ if(document.visibilityState!=='hidden') mark(); }, 10000);
   setTimeout(()=>e.remove(), 20000);
 }
-let TAB=(S.prefs && S.prefs.lastTab) || 'habits', EDIT=null;
+// The open screen and the scroll positions have their own small key: they are no change of the
+// data, so they must not store all of S and ask for a sync. S.prefs has the ones of older versions.
+const VIEW_KEY = "questa.view.v1";
+let _view = null;
+try{ _view = JSON.parse(localStorage.getItem(VIEW_KEY)); }catch(e){}
+if(!_view || typeof _view !== "object") _view = { tab: S.prefs && S.prefs.lastTab, scroll: S.prefs && S.prefs.scroll };
+_view.scroll = Object.assign({}, _view.scroll);
+let TAB=_view.tab || 'habits', EDIT=null;
 // Pristine copy of the task as it was when the edit sheet opened, so saveTask()
 // can tell "the user changed this field" from "this field is just old"
 // (2026-09-18 round 2 — see openEdit / saveTask).
 let EDIT_BASE=null;
-// FILTER, FILTEROPEN, and per-tab scroll positions persist in S.prefs
+// FILTER and FILTEROPEN persist in S.prefs
 function ensureUiPrefs(){
   S.prefs = S.prefs || {};
   if(!S.prefs.filter) S.prefs.filter = {habits:'all', dailies:'all', todos:'active'};
   if(!S.prefs.sort) S.prefs.sort = {habits:'manual', dailies:'manual', todos:'manual', rewards:'manual'};
   if(!S.prefs.tagFilter) S.prefs.tagFilter = {habits:[], dailies:[], todos:[]};
   if(S.prefs.filterOpen===undefined) S.prefs.filterOpen=false;
-  if(!S.prefs.scroll) S.prefs.scroll = {};
   if(S.prefs.paused===undefined) S.prefs.paused=false;
   if(!Array.isArray(S.prefs.pausedDays)) S.prefs.pausedDays = [];
   return S.prefs;
@@ -5719,9 +5729,10 @@ function anHeatmapHTML(from,to,inten,maxI){
   return '<div class="anHeat">'+cols+'</div>';
 }
 
-function saveScroll(){ if(S.prefs&&S.prefs.scroll){ S.prefs.scroll[TAB]=window.scrollY||window.pageYOffset||0; } }
+function saveView(){ _view.tab = TAB; try{ localStorage.setItem(VIEW_KEY, JSON.stringify(_view)); }catch(e){} }
+function saveScroll(){ _view.scroll[TAB]=window.scrollY||window.pageYOffset||0; saveView(); }
 function restoreScroll(){
-  const y=(S.prefs&&S.prefs.scroll&&S.prefs.scroll[TAB])||0;
+  const y=_view.scroll[TAB]||0;
   // wait a frame so the freshly-rendered content has height
   requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo(0,y)));
 }
@@ -5745,7 +5756,7 @@ function render(){
 }
 // persist scroll continuously (lightweight, debounced)
 let _scrollT=null;
-window.addEventListener('scroll',()=>{ if(_scrollT)return; _scrollT=setTimeout(()=>{ _scrollT=null; saveScroll(); save(); },400); });
+window.addEventListener('scroll',()=>{ if(_scrollT)return; _scrollT=setTimeout(()=>{ _scrollT=null; saveScroll(); },400); });
 // Mobile PWAs (esp. Android Chrome) can freeze/discard a backgrounded page before a
 // tap-triggered localStorage write is committed, reverting to an older snapshot on
 // relaunch (e.g. filter re-opens). Force a synchronous flush on the durable
@@ -5769,7 +5780,7 @@ function flushState(){
   _lastFlushAt = _t;
   if(_scrollT){ clearTimeout(_scrollT); _scrollT=null; }
   saveScroll();
-  save();
+  if(IS_DIRTY) save();   // set from an edit until a snapshot has it
 }
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') flushState(); });
 window.addEventListener('pagehide', flushState);
@@ -7797,6 +7808,7 @@ function resetEverything() {
     if(typeof syncBasePut==='function') syncBasePut(null);
     if(typeof _idbWriteState==='function') _idbWriteState(null).catch(function(){});
     localStorage.removeItem(STORE_KEY);
+    try{ localStorage.removeItem(VIEW_KEY); _view.scroll = {}; }catch(e){}
     const seq = _topSeq();
     S = freshState();
     S.__seq = seq;
@@ -9736,7 +9748,7 @@ function switchTab(tab,dir){
   if(!tab||tab===TAB) return;
   saveScroll();
   TAB=tab;
-  if(S.prefs){ S.prefs.lastTab=TAB; save(); }
+  saveView();
   if(dir){
     const v=document.getElementById('view');
     if(v){

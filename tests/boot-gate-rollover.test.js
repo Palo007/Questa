@@ -356,9 +356,11 @@ function boot(opts) {
   // Total startDay() call sites: 2 imports + 1 restore (a snapshot of an earlier day
   // must not show its ticks as today's) + exactly 1 from the runner + 1 when the open
   // question is out of date (refreshYesterCheck, which closes the question first).
+  // F3/F67: checkDay starts a day the state still waits for (_startNewDay), never over an
+  // open question.
   // Excludes the `function startDay(){` declaration itself.
-  assert('S1d exactly five startDay() call sites in total (2 import + 1 restore + 1 runner + 1 refresh)',
-    (bare.match(/(?<!function )(?<![A-Za-z_$])startDay\(\)/g) || []).length === 5);
+  assert('S1d exactly six startDay() call sites in total (2 import + 1 restore + 1 runner + 1 refresh + 1 new day)',
+    (bare.match(/(?<!function )(?<![A-Za-z_$])startDay\(\)/g) || []).length === 6);
   assert('S1e bootStartDay() never calls startDay() directly -- only via the runner',
     !/(?<![A-Za-z_$])startDay\(\)/.test(stripComments(P.bootStartDay)));
   assert('S1f the runner calls startDay()', /(?<![A-Za-z_$])startDay\(\)/.test(stripComments(P.runner)));

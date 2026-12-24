@@ -84,10 +84,10 @@ assertEq('C1 neither side reset, both added: base carries + both deltas',
   accum(10, 13, 12, false, false), 15);
 assertEq('C2 BOTH sides reset: the base is gone, sum the new taps',
   accum(10, 3, 2, true, true), 5);
-assertEq('C3 ONLY LOCAL reset: local\'s 3 new taps are KEPT (was 12, losing all 3)',
-  accum(10, 3, 12, true, false), 5);
+assertEq('C3 ONLY LOCAL reset: local\'s 3 new taps, and nothing of the old period (F23)',
+  accum(10, 3, 12, true, false), 3);
 assertEq('C4 ONLY REMOTE reset: mirror of C3',
-  accum(10, 12, 3, false, true), 5);
+  accum(10, 12, 3, false, true), 3);
 
 console.log('--- C: decrements ---');
 assertEq('C5 both sides lowered: the counter goes DOWN (was 15, an increase)',
@@ -101,8 +101,8 @@ console.log('--- C: no-op and first-period shapes ---');
 assertEq('C8 nothing changed anywhere', accum(10, 10, 10, false, false), 10);
 assertEq('C9 first period, both add from zero', accum(0, 5, 3, false, false), 8);
 assertEq('C10 only local added', accum(4, 9, 4, false, false), 9);
-assertEq('C11 a side that reset and then added nothing contributes nothing',
-  accum(10, 0, 12, true, false), 2);
+assertEq('C11 one side reset and added nothing: the new period is at 0 (F23)',
+  accum(10, 0, 12, true, false), 0);
 
 // ===========================================================================
 // L-series: the legacy path (null flags) must behave EXACTLY as before, so data
@@ -140,7 +140,7 @@ function mergeOne(b, l, r){
   const local = habit({ cUp:3,  cResetOn:20260918, updatedAt:T0+1000 });
   const remote= habit({ cUp:12, cResetOn:20260917, updatedAt:T0+2000 });
   const m = mergeOne(base, local, remote);
-  assertEq('M1 the reset device\'s 3 taps survive the merge', m.cUp, 5);
+  assertEq('M1 the reset device\'s 3 taps survive the merge, the old period\'s do not (F23)', m.cUp, 3);
   assertEq('M2 the merged record carries the newest reset stamp forward', m.cResetOn, 20260918);
 }
 

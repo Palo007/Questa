@@ -2685,6 +2685,7 @@ function scoreHabit(id, dir, ev, meta){
   if(bootGateBlocksInput()){ toast('Syncing…'); return; } // D3 todo 11: MUST stay the first statement
   if(_suppressHabitClick===id){ _suppressHabitClick=null; return; }  // ignore the click fired right after a long-press
   const t=S.tasks.find(x=>x.id===id); if(!t)return;
+  if(!meta && tapStartsNewDay()) return;
   const _mEvt=(meta&&meta.evt)||null, _mAt=(meta&&meta.atMs)||undefined;
   if(t.difficulty==='log'){
     // Log habit: a pure tally. NO xp/gold/mp/hp, and value/color never changes.
@@ -2960,8 +2961,37 @@ function refreshYesterCheck(){
   _yesterMissed = left;
   drawYesterCheck();
 }
+// F3, F67: does the state in memory still wait for the start of today? True after midnight in
+// an open page, and when a force pull brings back a state of an earlier day.
+function newDayOwed(){ const nowMs = Date.now(); return dayStamp(new Date(nowMs)) > cronDay(nowMs); }
+// Starts it, by asking the state and not once per page. Runs after every sync round and every
+// minute. A new calendar day reloads the page (it also brings a new build); with a sheet, a
+// dialog or half-typed text open it waits for the next minute.
+function checkDay(){
+  if(_yesterDay){ refreshYesterCheck(); return; }    // never ask a second time over an open question
+  if(!_dayRolloverDone) return;                      // the start of the page does it
+  if(['scrim','confirmOverlay','optScrim'].some(id=>{ const el=document.getElementById(id); return !!(el && el.classList.contains('show')); })) return;
+  const a = document.activeElement;
+  if(a && /^(INPUT|TEXTAREA)$/.test(a.tagName||'') && a.value) return;
+  _startNewDay();
+}
+function _startNewDay(){
+  if(shouldReloadForNewDay(_loadDayStamp, dayStamp(new Date()), false)) reloadApp('newDay');
+  else if(newDayOwed()) startDay();
+}
+// F67: a tap on yesterday's board after midnight would count for the wrong day. The first one
+// starts the new day instead. Only once: if the day does not start, the next tap counts.
+let _newDayTap = 0;
+function tapStartsNewDay(){
+  const today = dayStamp(new Date());
+  if(_newDayTap === today || !newDayOwed()) return false;
+  _newDayTap = today;
+  toast("New day, loading today's board");
+  _startNewDay();
+  return true;
+}
 // sync.js calls this at the end of every round, also after a force pull.
-function onQuestaSyncRound(){ refreshYesterCheck(); }
+function onQuestaSyncRound(){ checkDay(); }
 function toggleYesterTick(id){
   _yesterTick[id] = !_yesterTick[id];
   drawYesterCheck();
@@ -3260,7 +3290,7 @@ function runCron(){
     // on their own boundary; the old early-return skipped the loop below and let
     // them accumulate for the whole pause window.
     S.tasks.forEach(t=>{
-      if(t.type==='habit' && periodBoundaryCrossed(t.resetFreq||'daily', _prevCron, _now)){ t.cUp=0; t.cDown=0; t.cResetOn=today; }
+      if(t.type==='habit' && t.cResetOn!==today && periodBoundaryCrossed(t.resetFreq||'daily', _prevCron, _now)){ t.cUp=0; t.cDown=0; t.cResetOn=today; }
     });
     _resetDailies();
     save();
@@ -3271,6 +3301,7 @@ function runCron(){
   const _cov=(S.prefs.pausedDays||[]).includes(yesterdayStamp);
   let totalDmg = 0;
   S.tasks.forEach(t=>{
+    // F28: a count that is already of today stays (the phone app starts it with the first tap).
     // 2026-09-18: t.cResetOn records WHICH local day cron last zeroed this habit's
     // tallies. sync.js's _accumCounter used to infer "cron reset it" from
     // `value < base`, which is both ambiguous (a user decrement looks identical)
@@ -3279,7 +3310,7 @@ function runCron(){
     // the reset side's whole post-reset count was discarded. A frozen day stamp
     // makes the reset observable per side. Still no updatedAt bump: cron is a
     // deterministic day-boundary transform, not a user edit.
-    if(t.type==='habit'){ if(periodBoundaryCrossed(t.resetFreq||'daily', _prevCron, _now)){ t.cUp=0; t.cDown=0; t.cResetOn=today; } return; } // F3 (2026-07-11): cron no longer bumps updatedAt — see .omo/plans/2026-07-11-cron-merge-recency.md §3.1.4
+    if(t.type==='habit'){ if(t.cResetOn!==today && periodBoundaryCrossed(t.resetFreq||'daily', _prevCron, _now)){ t.cUp=0; t.cDown=0; t.cResetOn=today; } return; } // F3 (2026-07-11): cron no longer bumps updatedAt — see .omo/plans/2026-07-11-cron-merge-recency.md §3.1.4
     if(t.type!=='daily') return;
     const scheduledYesterday = isDailyDueOn(t, (dow+6)%7);  // intentional YESTERDAY test — do NOT use isDailyDueToday
     if(scheduledYesterday && !(t.done && doneForYesterday(t, _now.getTime())) && !_cov){
@@ -3416,6 +3447,7 @@ function toggleExpand(id){ EXPANDED[id]=!EXPANDED[id]; render(); }
 function toggleSub(taskId, subId, idxFallback){
   if(bootGateBlocksInput()){ toast('Syncing…'); return; } // D3 todo 11: MUST stay the first statement
   const t=S.tasks.find(x=>x.id===taskId); if(!t||!t.checklist)return;
+  if(t.type==='daily' && tapStartsNewDay()) return;
   let c = (subId!=null) ? t.checklist.find(x=>x && x.id===subId) : null;
   if(!c && idxFallback!=null) c = t.checklist[idxFallback]; // fallback: stale cached markup mid-deploy, or a subId that no longer exists
   if(!c) return;
@@ -6324,6 +6356,7 @@ function bindHeatTooltips(){
 function toggle(id, ev){
   if(bootGateBlocksInput()){ toast('Syncing…'); return; } // D3 todo 11: MUST stay the first statement
   const t=S.tasks.find(x=>x.id===id); if(!t)return;
+  if(t.type==='daily' && tapStartsNewDay()) return;
   if(t.type==='daily'){
     if(t.done){ uncompleteDaily(t); return; }
     if(!isDailyDueToday(t)){ toast('Not due until '+nextDueWeekday(t)); return; }
@@ -9833,8 +9866,7 @@ document.addEventListener('visibilitychange', () => {
 // ONCE per page load -- _runDayRollover() is once-only by design, see its comment.
 // A TWA kept in memory overnight never reloads, so coming back to it after midnight
 // showed yesterday's board with no morning screen until the user swiped the app away.
-// Instead of re-entering startDay() in a live page (that re-entry is exactly the
-// double-run damage class the boot gate removed), reload the page: the same thing a
+// Instead of drawing the new day into a live page, reload the page: the same thing a
 // swipe-away + reopen does, but automatic. `>` not `!==`, matching runCron's rewind
 // hardening: a clock that moved BACKWARDS is not a new day. An open sheet defers the
 // reload so unsaved typing in an edit sheet is never thrown away; the next
@@ -9866,6 +9898,7 @@ document.addEventListener('visibilitychange', () => {
   var scrim = document.getElementById('scrim');
   if(shouldReloadForNewDay(_loadDayStamp, dayStamp(new Date()), !!(scrim && scrim.classList.contains('show')))) reloadApp('newDay');
 });
+setInterval(checkDay, 60000); // F67: a window that stays open over midnight never becomes visible again
 
 // One-time cleanup (2026-07-11, lifecycle-spam fix): purge any 'lifecycle'
 // diagnostic events an earlier build already wrote before getEvents()

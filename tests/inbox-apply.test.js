@@ -65,7 +65,7 @@ function makeSandbox() {
     S, console, JSON, Math, Date, Number, String, Boolean, Array, Object,
     document: { getElementById: () => null },
     _suppressHabitClick: null,
-    bootGateBlocksInput: () => false,
+    bootGateBlocksInput: () => false, tapStartsNewDay: () => false,
     repsPerTap: () => 1,
     completionReward: () => ({ xp: 1, gold: 1, mp: 1 }),
     gainXp: () => {},

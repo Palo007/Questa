@@ -372,6 +372,19 @@ pending.push((async function extras() {
     assert('extra: throttled window skips the list call', !listCalled);
   });
 
+  // F28: while the question about yesterday is open a tap waits, and the round after the answer takes it.
+  await attempt('F28: a new day that has not started yet', async () => {
+    const c = makeCtx(), id = 'f28-0000-1111-2222-333333333333', p = '/inbox/' + id + '.json';
+    let owed = true, lists = 0;
+    c.sandbox.newDayOwed = () => owed;
+    const real = c.sandbox.fetch;
+    c.sandbox.fetch = (u, i) => { if (/list_folder/.test(String(u))) lists++; return real(u, i); };
+    c.dbx.put(p, goodRecordJson(id, 'h1', Date.now()));
+    assert('F28: the tap waits, nothing is asked for', (await c.sandbox.syncInboxConsume(null)).length === 0 && lists === 0);
+    owed = false;
+    assert('F28: the next round takes it at once', (await c.sandbox.syncInboxConsume(null)).length === 1 && lists > 0);
+  });
+
   // evtLastUploadTs lowered to rec.ts-1 after apply, never raised.
   await attempt('extra: evtLastUploadTs lowered to ts-1, never raised past it', async () => {
     const c = makeCtx();

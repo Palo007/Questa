@@ -222,14 +222,14 @@ console.log('--- W6: GUARD signed deltas ---');
 
 // ---------------------------------------------------------------------------
 // W7 -- GUARD: a cron reset still zeroes; the side that reset contributes its
-// whole post-reset count and the old period's total is dropped.
+// whole post-reset count; the old period, with the other side's taps, is dropped (F23).
 // ---------------------------------------------------------------------------
 console.log('--- W7: GUARD cron reset ---');
 {
   const accum = QA.k3Helpers.accumCounter;
   assertEq('W7-a both sides reset -> only the new taps', accum(10, 3, 2, true, true), 5);
-  assertEq('W7-b local reset only',  accum(10, 3, 12, true, false), 5);
-  assertEq('W7-c remote reset only', accum(10, 12, 3, false, true), 5);
+  assertEq('W7-b local reset only',  accum(10, 3, 12, true, false), 3);
+  assertEq('W7-c remote reset only', accum(10, 12, 3, false, true), 3);
 
   // ...and through the real merge, with the reset marker moving on one side.
   const bse = habit(10, tick());
@@ -237,7 +237,7 @@ console.log('--- W7: GUARD cron reset ---');
   const rDoc = Object.assign(habit(13, tick()), { cResetOn: TODAY_STAMP - 1 });
   const bs2  = Object.assign(clone(bse), { cResetOn: TODAY_STAMP - 1 });
   const out  = mergeTask(QA, bs2, lDoc, rDoc, 'devB');
-  assertEq('W7-d the side that reset contributes its whole post-reset count', out.cUp, 7);
+  assertEq('W7-d only the count of the side that reset is of the new period', out.cUp, 4);
 }
 
 // ---------------------------------------------------------------------------

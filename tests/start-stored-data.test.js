@@ -36,6 +36,13 @@ run([
       check(n + ': no list is damaged', !t.err && [].concat(t.S.tasks, t.S.rewards).every(x => x && x.id !== undefined));
     }
   }],
+  ['damaged localStorage, one save ahead of the second copy', async () => {
+    const p = stored(state(41, [], { tasks: 'x' }), good), t = start(p); await wait(40);
+    check('the good second copy is used', ids(t.S) === 'a,b', ids(t.S));
+    t.ev('S.prefs.x=1; save()'); await wait(40);
+    check('and an edit keeps it in both stores', ids(mirror(p)) === 'a,b' && ids(disk(p)) === 'a,b', [ids(mirror(p)), ids(disk(p))]);
+    check('the number counts on from the damaged one', disk(p).__seq > 41, disk(p).__seq);
+  }],
   ['no second copy', async () => {
     const bad = '{"tasks":[', p = stored(bad);
     for(let i = 0; i < 3; i++){ start(p); await wait(20); }
@@ -69,6 +76,49 @@ run([
     check('for 5 s at most', done);
     t.ev('S.prefs.x=1; save()'); const w = t.ev('_stateWritePromise'); await wait(10); s.limit(); await w;
     check('a later save still works', disk(p).prefs.x === 1);
+  }],
+  ['the newer second copy was taken, the user only looks and leaves', async () => {
+    const p = stored(good, state(41, ['a', 'b', 'c'])), t = start(p); await wait(60);
+    t.ev('flushState()');
+    check('localStorage has it too', ids(disk(p)) === 'a,b,c', ids(disk(p)));
+  }],
+  ['an import while the database has not answered', async () => {
+    const p = stored(good, state(41, ['a', 'b', 'c'])), s = silent(p), t = start(p, s.opt); await wait(10);
+    t.sb.__d = state(1, ['z']);
+    const done = t.ev('applyImportSections(__d, ["todos"], "replace")'); await wait(10);
+    await s.answer(); await done; await wait(40);
+    check('the import stays', ids(t.S) === 'z' && ids(mirror(p)) === 'z', [ids(t.S), ids(mirror(p))]);
+  }],
+  ['another tab saved to the second store only, storage full', async () => {
+    for(const [name, act, want] of [
+      ['a restore holds', async B => { const id = await B.ev('writeSnapshot("full")'); return () => B.ev('confirmRestore(' + id + ')'); }, 'a,b'],
+      ['an import holds', async B => () => { B.sb.__d = state(1, ['z']); return B.ev('applyImportSections(__d, ["todos"], "replace")'); }, 'z'],
+      ['a merge import keeps the other change', async B => () => { B.sb.__d = state(1, ['z']); return B.ev('applyImportSections(__d, ["todos"], "merge")'); }, 'a,b,n,z']]){
+      const p = stored(good, good), c = cloud(), X = open(p, c), B = open(p, c); await wait(40);
+      const go = await act(B);
+      X.ls.setItem = B.ls.setItem = () => { throw new Error('quota'); };
+      X.ev('S.tasks=S.tasks.concat([{id:"n",type:"todo",title:"n"}]); save()'); await wait(40);
+      await go(); await wait(60);
+      const got = ids(mirror(p)).split(',').sort().join();
+      check(name, got === want, got);
+    }
+  }],
+  ['the default analytics views are saved when they are made', async () => {
+    const p = stored(good, good), t = start(p); await wait(40);
+    const made = t.ev('anPrefs().views.map(v=>v.id).join()');
+    const kept = (disk(p).prefs.an || {}).views || [];
+    check('they are stored at once', kept.map(v => v.id).join() === made, kept.length);
+    const seq = disk(p).__seq; t.ev('anPrefs()');
+    check('and only once', disk(p).__seq === seq);
+  }],
+  ['switching screens asks for a sync, after the usual delay', async () => {
+    const timers = [], t = start(stored(good, good), { setTimeout: (f, ms) => { timers.push({ f, ms }); return timers.length; } }); await wait(40);
+    let n = 0; t.sb.__n = () => n++; t.ev('_syncAuto=()=>__n()'); timers.length = 0;
+    t.ev('switchTab("todos",0)');
+    const due = timers.filter(x => x.ms === t.ev('SYNC_DEBOUNCE_MS'));
+    check('not at once', n === 0 && due.length === 1, [n, due.length]);
+    due.forEach(x => x.f());
+    check('after the delay', n === 1, n);
   }],
   ['the database answers after the limit', async () => {
     const make = () => { const p = stored(good, state(41, ['a', 'b', 'c'])), s = silent(p); return { p, s, t: start(p, s.opt) }; };

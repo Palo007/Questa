@@ -76,11 +76,11 @@ function makeSw(opts){
   class Request { constructor(url, init){ this.url = keyOf(url); this.init = init || {}; } }
   const Response = { error: () => ({ type: 'error' }) };
   const fetch = (req, init) => {
-    calls.fetch.push({ url: keyOf(req), init: init });
     if(req.init && req.init.cache === 'reload'){   // the install's own downloads
-      const text = 'const APP_VERSION = "' + (swSrc.match(/^const VERSION\s*=\s*"([^"]+)"/m) || [])[1] + '";';
+      const text = 'const APP_VERSION = "' + (swSrc.match(/^const VERSION\s*=\s*"([^"]+)"/m) || [])[1] + '";\n// build: ' + (swSrc.match(/^const VERSION\s*=\s*"([^"]+)"/m) || [])[1];
       return Promise.resolve({ ok: true, status: 200, init: req.init, text: () => Promise.resolve(text), clone(){ return this; } });
     }
+    calls.fetch.push({ url: keyOf(req), init: init });   // the page's requests, not the worker's own downloads
     return opts.fetch ? opts.fetch(req, init) : Promise.reject(new TypeError('offline'));
   };
   const self = {
@@ -96,7 +96,7 @@ function makeSw(opts){
 }
 function fire(sw, req){
   let p;
-  sw.handlers.fetch({ request: Object.assign({ method: 'GET' }, req), respondWith(x){ p = x; } });
+  sw.handlers.fetch({ request: Object.assign({ method: 'GET' }, req), waitUntil(){}, respondWith(x){ p = x; } });
   return p;
 }
 function waitEv(sw, type, extra){
@@ -149,6 +149,10 @@ function seedIndexOnly(sw){ sw.store.set('seed', new Map([[keyOf('./index.html')
     try { cache = vm.runInContext('CACHE', makeSw().ctx); } catch(e){}
     ok(appVer !== '' && swVersion === appVer, 'T5a sw.js VERSION "' + swVersion + '" === APP_VERSION "' + appVer + '"');
     ok(swVersion !== '' && cache === 'questa-' + swVersion, 'T5b CACHE "' + cache + '" === "questa-" + VERSION');
+    for(const f of ['sync.js', 'index.html']){
+      const m = fs.readFileSync(path.join(__dirname, '..', f), 'utf8').match(/build: (v[0-9.-]+)/);
+      ok(!!m && m[1] === swVersion, 'T5c ' + f + ' build stamp "' + (m && m[1]) + '" === sw.js VERSION');
+    }
   }
 
   // --- T8 install / message guards ------------------------------------------------

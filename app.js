@@ -338,11 +338,12 @@ let _mirrorRead = false;         // the copy was read, or there is none
 let _mirrorLate = false;         // the first try failed: no answer, blocked, broken
 let _mirrorUsed = false;         // S was taken from it
 let _reconcilePromise = null;
-// The state S comes from: load()'s, or the last one adopted. A damaged one counts as older.
+// The state S comes from: load()'s, or the last one adopted. A damaged one counts as older
+// than any good copy, whatever its number.
 let _mirrorKnown = _stampOf(S);
 const _loadBad = typeof LOAD_FAILED !== "undefined" && !!LOAD_FAILED;
-if(_loadBad) _mirrorKnown.__savedAt = 0;
-const _loadedSeq = _mirrorKnown.__seq;
+const _loadedSeq = _mirrorKnown.__seq;   // the real number: S counts on from it
+if(_loadBad) _mirrorKnown = { __seq: 0, __savedAt: 0 };
 function _stampOf(s){ return { __seq: Number(s && s.__seq) || 0, __savedAt: Number(s && s.__savedAt) || 0 }; }
 // D5 2026-09-26 (PWA-06, PWA-04): device-only durability readouts set by save().
 // None of these live in S, so syncSubset() never copies them and the export token
@@ -569,6 +570,16 @@ function _idbWriteState(json){
     return write(db).catch(function(e){ var again = _idbReopen(e); if(!again) throw e; return again.then(write); });
   }).then(function(other){ if(other) return _adoptMirror(other); });
 }
+// Before an import or a restore replaces S: the second copy is read first, and a newer state
+// that another tab could only store there is taken. Else its number wins against the new data.
+async function _adoptSecondCopy(){
+  await reconcileDurableState();
+  if(!_mirrorRead) return;
+  try{
+    const theirs = migrate(JSON.parse(await _idbReadState()));
+    if(_stateIsNewer(theirs, S)){ S = theirs; _adoptStateStamps(); }
+  }catch(e){}   // no copy, or not readable: go on with S
+}
 // The two stamps of a stored state, without parsing all of it.
 function _jsonStamp(json){
   var num = function(k){ var m = new RegExp('"' + k + '":(\\d+)').exec(json || ""); return m ? Number(m[1]) : 0; };
@@ -643,7 +654,7 @@ function _reconcileOnce(){
     var newer = _stateIsNewer(idbS, _mirrorKnown), saved = liveSeq !== _loadedSeq;
     if(newer && saved && _mirrorLate){
       // Read only now, and S was used meanwhile. Keep both: S stays, the other becomes a snapshot.
-      return writeSnapshot("delta", idbS).then(function(id){
+      return writeSnapshot("delta", null, idbS).then(function(id){
         if(!id) return;   // not kept, so it is not written over either
         _mirrorRead = true;
         _mirrorKnown = _stampOf(idbS);
@@ -656,10 +667,11 @@ function _reconcileOnce(){
       var top = _topSeq(), early = S;
       S = idbS;
       _mirrorUsed = true;
+      IS_DIRTY = true;   // localStorage gets it when the app is left
       if(typeof _adoptStateStamps==='function') _adoptStateStamps();   // 2026-09-18 round 2 — see _adoptStateStamps
       if(saved || _loadBad){   // localStorage holds the other state: repair it
         S.__seq = Math.max(top, idbSeq);
-        if(saved) writeSnapshot("delta", early);
+        if(saved) writeSnapshot("delta", null, early);
         save();
       }
       if(typeof logEvent==="function") logEvent({kind:'lifecycle', detail:'reconcile:idb-won', idbSeq:idbSeq, liveSeq:liveSeq});
@@ -1778,7 +1790,7 @@ async function listSnapshots(){
       req.onsuccess = ()=>{ const c=req.result;
         if(!c){ resolve(out.sort((a,b)=>b.ts-a.ts)); return; }
         const v = c.value;
-        out.push({ id:v.id, ts:v.ts, type:v.type, verified:v.verified, counts:v.counts, size:(v.payload||"").length });
+        out.push({ id:v.id, ts:v.ts, type:v.type, tier:v.tier, verified:v.verified, counts:v.counts, size:(v.payload||"").length });
         c.continue(); };
       req.onerror = ()=>reject(req.error);
     });
@@ -1903,7 +1915,7 @@ async function readSnapshot(id){
 // The newest full snapshot. One dated in the future (the clock was ahead) does not count, or
 // the deltas after it would hold no events; an unverified one cannot be restored.
 function _lastFull(snaps){ const t = Date.now(); return snaps.find(s => s.type === "full" && s.verified && s.ts <= t); }
-async function writeSnapshot(type, state){   // state: another one than S
+async function writeSnapshot(type, tier, state){   // state: another one than S
   const S0 = state || S;
   try{
     const db = await idbOpen();
@@ -1947,7 +1959,7 @@ async function writeSnapshot(type, state){   // state: another one than S
     const payload = JSON.stringify({stateSnapshot: _snapState, events, avatarRef: _avatarRef});
     const hash = await computeHash(payload);
     const rec = {
-      payload, hash, type,
+      payload, hash, type, tier: tier || null,
       appVersion: typeof APP_VERSION!=="undefined"?APP_VERSION:"unknown",
       ts: Date.now(),
       counts: {
@@ -3849,6 +3861,7 @@ function anPrefs(){
   S.prefs = S.prefs || {};
   if(!S.prefs.an) S.prefs.an = { fromOff:90, toOff:0, snap:'90d', metricKw:'klik' };
   const a=S.prefs.an;
+  const made=!a.metrics || !a.views || !a._viewsUpgraded;
   // saved named metrics (kliky, zdvihy, ...). Seed sensibly on first run.
   if(!a.metrics){
     a.metrics = [
@@ -3871,6 +3884,8 @@ function anPrefs(){
     if(a.views.length<20 && !a.views.some(v=>v.source==='overview')) a.views.unshift({id:uid(),name:'Overview', source:'overview', group:'day', chart:'list', tags:[], types:[]});
   }
   if(a.activeView===undefined) a.activeView = a.views[0] ? a.views[0].id : null;
+  // The new ids are saved at once, or the next start makes others and a sync shows both sets.
+  if(made && typeof save==='function'){ save(); return (S.prefs && S.prefs.an) || a; }   // save() may have taken a newer S
   return a;
 }
 function anActiveMetric(){
@@ -9179,6 +9194,7 @@ async function applyImportSections(data, keys, mode){
 
   // Work on the newest state. Otherwise save() below would take over what another tab
   // stored and drop the import. From here to save() everything is synchronous.
+  if(typeof _adoptSecondCopy==='function') await _adoptSecondCopy();
   _adoptStoredIfNewer();
   // A file from before the stamps: migrate() would date its character to now.
   if(data.char && data.char.updatedAt==null) data.char.updatedAt = 0;
@@ -9583,6 +9599,7 @@ async function confirmRestore(id){
     (existing||[]).forEach(r=>{ const s = eventMergeSig(r); if(r && r.uid) existingUidSet.set(r.uid, s); existingSigSet.add(s); });
 
     // Apply state
+    if(typeof _adoptSecondCopy==='function') await _adoptSecondCopy();
     _adoptStoredIfNewer();
     const prev = S, seq = _topSeq();
     S = migrate(stateSnapshot);
@@ -9668,6 +9685,7 @@ function switchTab(tab,dir){
   saveScroll();
   TAB=tab;
   saveView();
+  if(typeof scheduleSync==='function') scheduleSync();   // changes from other devices; debounced
   if(dir){
     const v=document.getElementById('view');
     if(v){

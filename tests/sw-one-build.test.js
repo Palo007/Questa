@@ -29,7 +29,8 @@ function answerOf(url){
   if(m === 404) return Promise.resolve(new Res('404 page', { status: 404 }));
   const b = typeof m === 'number' ? m : server.build;
   server.served++;
-  return Promise.resolve(new Res(f === 'app.js' ? 'const APP_VERSION = "v' + b + '"; b' + b : f + ' b' + b, { redirected: m === 'redirected' }));
+  const stamp = /^(index\.html|sync\.js)$/.test(f) ? 'build: v' + b + ' ' : '';
+  return Promise.resolve(new Res(f === 'app.js' ? 'const APP_VERSION = "v' + b + '"; b' + b : stamp + f + ' b' + b, { redirected: m === 'redirected' }));
 }
 function browser(){
   const store = new Map();
@@ -100,6 +101,8 @@ async function installed(){ online(); server.build = 1; const b = browser(); awa
     ['an icon is a 404', f => f === 'icon.svg' ? 404 : 'ok'],
     ['index.html is redirected (sign-in page)', f => f === 'index.html' ? 'redirected' : 'ok'],
     ['app.js is still the old build', f => f === 'app.js' ? 1 : 'ok'],
+    ['sync.js is still the old build', f => f === 'sync.js' ? 1 : 'ok'],
+    ['index.html is still the old build', f => f === 'index.html' ? 1 : 'ok'],
   ]){
     b = await installed(); server.build = 2; server.mode = mode;
     const done = await b.update(2);
@@ -124,6 +127,9 @@ async function installed(){ online(); server.build = 1; const b = browser(); awa
   b = await installed();
   b.store.get('questa-v1').delete(SCOPE + 'sync.js'); server.build = 2;
   ok(await b.open() === '2,2,2', 'S7a an incomplete copy is not used: all three files from the network');
+  b = await installed(); await b.caches.delete('questa-v1');
+  await b.open(); await new Promise(r => setTimeout(r, 5)); server.mode = () => 'offline';
+  ok(await b.open() === '1,1,1', 'S7c a dropped cache is filled again by an online start');
   b = await installed(); b.broken = true;
   ok(await b.open() === '1,1,1', 'S7b broken cache storage: the network answers');
 

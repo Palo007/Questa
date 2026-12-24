@@ -29,15 +29,18 @@ async function download(file) {
 }
 /* All or nothing: any bad file rejects the install, and the worker and the copy
    in use stay as they are (the browser tries again at a later start). app.js
-   comes last and must carry this stamp: if the server moved on to another build
-   in the meantime, that shows here. */
+   comes last. index.html, app.js and sync.js must all carry this stamp: a server
+   that still (or already) has another build for one of them shows here. */
 async function storeBuild() {
   if (await storedShell()) return;       // same stamp = same build, possibly in use
   const rest = ASSETS.filter(f => f !== "./app.js");
   const files = await Promise.all(rest.map(async f => [f, await download(f)]));
-  const app = await download("./app.js");
-  if (!(await app.clone().text()).includes('APP_VERSION = "' + VERSION + '"')) throw new Error("app.js is another build");
-  files.push(["./app.js", app]);
+  files.push(["./app.js", await download("./app.js")]);
+  for (const [f, res] of files) {
+    if (!SHELL.includes(f)) continue;
+    const mark = f === "./app.js" ? 'APP_VERSION = "' + VERSION + '"' : "build: " + VERSION;
+    if (!(await res.clone().text()).includes(mark)) throw new Error(f + " is another build");
+  }
   try {
     const c = await caches.open(CACHE);
     for (const [f, res] of files) await c.put(at(f), res);
@@ -72,9 +75,12 @@ self.addEventListener("activate", e => {
 function reloadAnswer() {
   return new Response("location.reload();", { headers: { "Content-Type": "text/javascript" } });
 }
+let refill = null;
 async function answer(e, file) {
   const shell = await storedShell();
   const isNav = e.request.mode === "navigate";
+  /* The browser can drop the cache and keep the worker: fill it again. */
+  if (isNav && !shell) e.waitUntil(refill || (refill = storeBuild().catch(() => {}).then(() => { refill = null; })));
   if (isNav) {
     if (!e.resultingClientId) takeover = 0;      // old browser: pages cannot be told apart
     else if (shell) mine.add(e.resultingClientId);
@@ -85,8 +91,8 @@ async function answer(e, file) {
   }
   const i = SHELL.indexOf(file);
   const hit = i < 0 ? await stored(file) : shell && shell[i];
-  /* Without a complete copy everything comes from the network. Nothing is stored
-     here: only install writes, and only whole builds. */
+  /* Without a complete copy everything comes from the network. Only storeBuild
+     writes, and only whole builds. */
   return hit || fetch(e.request, { cache: "no-cache" }).catch(() => Response.error());
 }
 self.addEventListener("fetch", e => {

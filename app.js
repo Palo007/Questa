@@ -3706,6 +3706,7 @@ const TAG_COLORS=['#bda8ff','#50b5e9','#48b677','#ffbe5c','#f9a03f','#f74e52','#
 function ensureTags(){ if(!Array.isArray(S.tags)) S.tags=[]; }
 function tagById(id){ ensureTags(); return S.tags.find(t=>t.id===id)||null; }
 function taskTags(t){ return (t&&Array.isArray(t.tags))?t.tags:[]; }
+function liveTags(t){ return taskTags(t).filter(id=>tagById(id)); }   // without ids of deleted tags (a normal result of a merge)
 function addTag(name){ name=(name||'').trim(); if(!name) return null; ensureTags();
   const ex=S.tags.find(t=>t.name.toLowerCase()===name.toLowerCase()); if(ex) return ex.id;
   const col=TAG_COLORS[S.tags.length%TAG_COLORS.length]; const tg={id:uid(),name:name,color:col,createdAt:Date.now(),updatedAt:now()}; S.tags.push(tg); return tg.id; }
@@ -4001,7 +4002,8 @@ function anAllEvents(){
         reps:reps, repCounted:repCounted, scored:scored,
         reward:('reward' in p)? p.reward : null,
         checklist:('checklist' in p)? p.checklist : null,
-        completed:('completed' in p)? !!p.completed : null });
+        completed:('completed' in p)? !!p.completed : null,
+        isDue:('isDue' in p)? p.isDue : null });
     });
   });
   return ev;
@@ -4017,7 +4019,7 @@ function anWindow(noFloor){
   const p=anPrefs(); const now=Date.now();
   const [mn]=anSpan();
   let to=now - (p.toOff||0)*DAY;
-  let from=now - (p.fromOff||90)*DAY;
+  let from=now - (p.fromOff==null?90:p.fromOff)*DAY;   // 0 is a choice: the left handle at today
   if(p.snap==='all'){ 
     if(noFloor){ from=0; to=now; } else { from=mn; to=now; }
   }
@@ -4077,13 +4079,13 @@ function anValueSeries(metric,from,to){
   });
   return Object.keys(day).sort((a,b)=>a-b).map(d=>({d:+d,v:day[d].sum/day[d].n}));
 }
-// activity-day series (1 if any matching habit was scored that day) for the metric
+// activity-day series (1 if any matching habit was scored or got reps from the rep sheet that day) for the metric
 function anActivitySeries(metric,from,to){
   const M=anMatcher(metric);
   const day={};
   anAllEvents().forEach(e=>{
     if(!M.match(e))return;
-    if(e.date<from||e.date>to||!e.scored)return;
+    if(e.date<from||e.date>to||!(e.scored||M.reps(e)>0))return;
     day[localDayKey(e.date)]=1;
   });
   return Object.keys(day).map(Number).sort((a,b)=>a-b);
@@ -4103,6 +4105,7 @@ function anAdherenceSeries(from,to){
   const day={};
   anAllEvents().forEach(e=>{
     if(e.type!=='daily'||e.completed===null)return;
+    if(e.isDue===false&&!e.completed)return;   // not due that day (imported history): not missed
     if(e.date<from||e.date>to)return;
     const d=localDayKey(e.date);
     day[d]=day[d]||{done:0,tot:0};
@@ -4116,6 +4119,7 @@ function anIntensity(from,to){
     if(e.date<from||e.date>to)return;
     const d=localDayKey(e.date);
     let w=e.scoredUp||0; if(e.completed) w+=1;
+    if(!w&&e.reps>0) w=1;   // reps from the rep sheet have no taps
     if(w>0) day[d]=(day[d]||0)+w;
   });
   return day;
@@ -4644,12 +4648,12 @@ function anSourceEvents(v){
     // with `total += r`. `if(val>0)` discarded the correcting event entirely, so a
     // +50 followed by a -50 read as 50 in every custom reps view while the
     // dashboard card correctly read 0.
-    anAllEvents().forEach(e=>{ const it=idset[e.taskId]; if(!it) return; const r=('reps'in e)?(e.reps||0):0; const val=r||e.scoredUp||0; if(val) out.push({ts:e.date,v:val,item:it,title:e.title}); });
+    anAllEvents().forEach(e=>{ const it=idset[e.taskId]; if(!it) return; const val=isNaN(e.reps)?(e.scoredUp||0):e.reps; if(val) out.push({ts:e.date,v:val,item:it,title:e.title}); });
   }
   else if(src==='metric'){
-    const m=anViewMetric(v); if(m){ const M=anMatcher(m);
+    const m=anViewMetric(v); if(m){ const M=anMatcher(m); const byId={}; (S.tasks||[]).forEach(t=>byId[t.id]=t);
       // signed, same reason as the 'reps' branch above (2026-09-18 round 2)
-      anAllEvents().forEach(e=>{ if(!M.match(e)) return; const r=M.reps?M.reps(e):0; const val=(r||0)||e.scoredUp||0; if(val) out.push({ts:e.date,v:val,item:null,title:e.title}); }); }
+      anAllEvents().forEach(e=>{ if(!M.match(e)) return; const r=M.reps(e), val=isNaN(r)?(e.scoredUp||0):r; if(val) out.push({ts:e.date,v:val,item:byId[e.taskId]||null,title:e.title}); }); }
   }
   return out;
 }
@@ -4671,7 +4675,7 @@ function anBucket(events,group,from,to){
   }
   if(group==='tag'){
     ensureTags(); const b={};
-    ev.forEach(e=>{ const ids=e.item?taskTags(e.item):[]; if(!ids.length){ b['__none']=(b['__none']||0)+e.v; } else ids.forEach(id=>{ b[id]=(b[id]||0)+e.v; }); });
+    ev.forEach(e=>{ const ids=e.item?liveTags(e.item):[]; if(!ids.length){ b['__none']=(b['__none']||0)+e.v; } else ids.forEach(id=>{ b[id]=(b[id]||0)+e.v; }); });
     return {kind:'cat',rows:anTagRows(b)};
   }
   // type
@@ -4694,7 +4698,7 @@ function anSnapshotRows(v){
   if(group==='type'){ const b={}; vals.forEach(x=>{ b[x.item.type]=(b[x.item.type]||0)+x.w; });
     return Object.keys(b).map(ty=>({label:ty,v:b[ty]})).sort((a,b)=>b.v-a.v); }
   ensureTags(); const b={};
-  vals.forEach(x=>{ const ids=taskTags(x.item); if(!ids.length){ b['__none']=(b['__none']||0)+x.w; } else ids.forEach(id=>{ b[id]=(b[id]||0)+x.w; }); });
+  vals.forEach(x=>{ const ids=liveTags(x.item); if(!ids.length){ b['__none']=(b['__none']||0)+x.w; } else ids.forEach(id=>{ b[id]=(b[id]||0)+x.w; }); });
   return anTagRows(b);
 }
 function anSnapshotHistoryBucket(v, from, to){
@@ -4711,6 +4715,9 @@ function anSnapshotHistoryBucket(v, from, to){
   // seeded keys stayed 0. Result: a flat all-zero series for every day/week/month
   // Incomplete/Streaks/Tag-count view, and a NaN max that broke heatmap colours.
   const midnightTo = localDayKey(to);
+  // today is not over yet and a paused day costs nothing: neither ends a streak (as cron)
+  const todayKey = localDayKey(Date.now()), paused = S.prefs.pausedDays || [];
+  const isPaused = ms => paused.length>0 && paused.includes(dayStamp(new Date(ms)));
   // at most AN_FILL_MAX_DAYS before `to`: an item without a date must not be walked from 1970 (as Android firstDay)
   const firstDay = ms => Math.max(localDayKey(ms), localDayKey(midnightTo - AN_FILL_MAX_DAYS*DAY));
   const midnightFrom = firstDay(from);
@@ -4738,7 +4745,7 @@ function anSnapshotHistoryBucket(v, from, to){
           const due = !t.repeat || t.repeat[new Date(d).getDay()];
           if (due) {
              if (compMap[d]) curStreak++;
-             else curStreak = 0;
+             else if (d !== todayKey && !isPaused(d)) curStreak = 0;
           }
        }
        if (d >= midnightFrom && d <= midnightTo) {
@@ -4746,10 +4753,10 @@ function anSnapshotHistoryBucket(v, from, to){
              dayMap[d] += curStreak;
           } else if (src === 'incomplete') {
              if (t.type === 'todo') {
-                if (!t.completedAt || localDayKey(t.completedAt) > d) dayMap[d]++;
+                if (!t.done || (t.completedAt && localDayKey(t.completedAt) > d)) dayMap[d]++;
              } else if (t.type === 'daily') {
                 const due = !t.repeat || t.repeat[new Date(d).getDay()];
-                if (due && !compMap[d]) dayMap[d]++;
+                if (due && !compMap[d] && !isPaused(d)) dayMap[d]++;
              }
           } else if (src === 'tagcount') {
              dayMap[d]++;
@@ -4911,7 +4918,8 @@ function drawViewBuilder(){
   h+='<div class="rowBtns">'+(VDRAFT.id?'<button class="btn danger" onclick="delView()">Delete</button>':'')+(VDRAFT.id?'<button class="btn ghost" onclick="cloneView()">Clone</button>':'')+'<button class="btn ghost" onclick="askCloseSheet()">Cancel</button><button class="btn primary" onclick="saveView()">Save</button></div>';
   sheet.innerHTML=h;
   document.getElementById('scrim').classList.add('show');
-  bindTips('.spkHit'); bindTips('.barHit'); bindHeatTooltips();
+  // only the preview: the charts behind the sheet have their tips already
+  bindTips('.vPreview .spkHit'); bindTips('.vPreview .barHit'); bindHeatTooltips('.vPreview ');
 }
 function viewMetaLabel(v){ if(V_SPECIAL.indexOf(v.source)>=0) return 'summary';
   if(v.source==='metric'){ const m=anViewMetric(v); return 'metric: '+(m?m.name:'\u2014')+' \u00b7 by '+v.group+' \u00b7 '+v.chart; }

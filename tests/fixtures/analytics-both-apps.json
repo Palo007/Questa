@@ -1,0 +1,535 @@
+{
+ "about": "The same file is in Questa-web/tests/fixtures and in the Android app/src/test/resources/analytics: both apps must give these numbers. Change both.",
+ "now": 1790244000000,
+ "tz": "Europe/Bratislava",
+ "from": 1789336800000,
+ "to": 1790244000000,
+ "pausedDays": [
+  20260919,
+  20260920
+ ],
+ "tags": [
+  {
+   "id": "sport",
+   "name": "Sport",
+   "color": "#48b677",
+   "createdAt": 1,
+   "updatedAt": 1
+  }
+ ],
+ "metrics": [
+  {
+   "id": "push",
+   "name": "Push",
+   "keyword": "push"
+  },
+  {
+   "id": "zero",
+   "name": "Zero per tap",
+   "keyword": "",
+   "exact": true,
+   "habits": [
+    {
+     "id": "h1",
+     "reps": 0
+    },
+    {
+     "id": "h3",
+     "reps": null
+    }
+   ]
+  }
+ ],
+ "tasks": [
+  {
+   "id": "h1",
+   "type": "habit",
+   "title": "Push 10",
+   "notes": "",
+   "tags": [
+    "sport",
+    "gone"
+   ],
+   "checklist": [],
+   "createdAt": 1788235200000,
+   "updatedAt": 1788235200000,
+   "history": [
+    {
+     "date": 1789812000000,
+     "value": 0,
+     "scoredUp": 0,
+     "scoredDown": 0,
+     "reps": -5,
+     "repCounted": true,
+     "scored": false
+    },
+    {
+     "date": 1789898400000,
+     "value": 0,
+     "scoredUp": 1,
+     "scoredDown": 0,
+     "reps": 10,
+     "repCounted": true,
+     "scored": true
+    },
+    {
+     "date": 1789984800000,
+     "value": 0,
+     "scoredUp": 0,
+     "scoredDown": 0,
+     "reps": 30,
+     "repCounted": true,
+     "scored": false
+    },
+    {
+     "date": 1790071200000,
+     "value": 0,
+     "scoredUp": 0,
+     "scoredDown": 0,
+     "reps": 5,
+     "repCounted": true,
+     "scored": false
+    }
+   ]
+  },
+  {
+   "id": "h2",
+   "type": "habit",
+   "title": "Squat 3",
+   "notes": "",
+   "tags": [
+    "gone"
+   ],
+   "checklist": [],
+   "createdAt": 1788235200000,
+   "updatedAt": 1788235200000,
+   "history": [
+    {
+     "date": 1789984800000,
+     "value": 0,
+     "scoredUp": 4,
+     "scoredDown": 0,
+     "reps": 0,
+     "repCounted": true,
+     "scored": true
+    }
+   ]
+  },
+  {
+   "id": "h3",
+   "type": "habit",
+   "title": "Row 2",
+   "notes": "",
+   "tags": [
+    "gone",
+    "gone2"
+   ],
+   "checklist": [],
+   "createdAt": 1788235200000,
+   "updatedAt": 1788235200000,
+   "history": [
+    {
+     "date": 1789898400000,
+     "value": 0,
+     "scoredUp": 1,
+     "scoredDown": 0,
+     "reps": 2,
+     "repCounted": true,
+     "scored": true
+    }
+   ]
+  },
+  {
+   "id": "d1",
+   "type": "daily",
+   "title": "Run",
+   "notes": "",
+   "tags": [
+    "sport"
+   ],
+   "checklist": [],
+   "createdAt": 1789358400000,
+   "updatedAt": 1788235200000,
+   "history": [
+    {
+     "date": 1789380000000,
+     "value": 0,
+     "completed": true,
+     "isDue": true
+    },
+    {
+     "date": 1789466400000,
+     "value": 0,
+     "completed": true,
+     "isDue": true
+    },
+    {
+     "date": 1789552800000,
+     "value": 0,
+     "completed": true,
+     "isDue": true
+    },
+    {
+     "date": 1789639200000,
+     "value": 0,
+     "completed": true,
+     "isDue": true
+    },
+    {
+     "date": 1789725600000,
+     "value": 0,
+     "completed": true,
+     "isDue": true
+    },
+    {
+     "date": 1789984800000,
+     "value": 0,
+     "completed": true,
+     "isDue": true
+    },
+    {
+     "date": 1790071200000,
+     "value": 0,
+     "completed": true,
+     "isDue": true
+    },
+    {
+     "date": 1790157600000,
+     "value": 0,
+     "completed": true,
+     "isDue": true
+    }
+   ],
+   "repeat": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "streak": 8,
+   "done": false
+  },
+  {
+   "id": "d2",
+   "type": "daily",
+   "title": "Read",
+   "notes": "",
+   "tags": [],
+   "checklist": [],
+   "createdAt": 1789963200000,
+   "updatedAt": 1788235200000,
+   "history": [
+    {
+     "date": 1789984800000,
+     "value": 0,
+     "completed": true,
+     "isDue": false
+    },
+    {
+     "date": 1790071200000,
+     "value": 0,
+     "completed": false,
+     "isDue": false
+    },
+    {
+     "date": 1790157600000,
+     "value": 0,
+     "completed": false,
+     "isDue": true
+    }
+   ],
+   "repeat": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "streak": 0,
+   "done": false
+  },
+  {
+   "id": "t1",
+   "type": "todo",
+   "title": "Done, no date",
+   "notes": "",
+   "tags": [],
+   "checklist": [],
+   "createdAt": 1789444800000,
+   "updatedAt": 1788235200000,
+   "history": [],
+   "done": true
+  },
+  {
+   "id": "t2",
+   "type": "todo",
+   "title": "Done on the 22nd",
+   "notes": "",
+   "tags": [],
+   "checklist": [],
+   "createdAt": 1789444800000,
+   "updatedAt": 1788235200000,
+   "history": [],
+   "done": true,
+   "completedAt": 1790071200000
+  },
+  {
+   "id": "t3",
+   "type": "todo",
+   "title": "Open",
+   "notes": "",
+   "tags": [],
+   "checklist": [],
+   "createdAt": 1789876800000,
+   "updatedAt": 1788235200000,
+   "history": [],
+   "done": false
+  }
+ ],
+ "expected": {
+  "windows": [
+   {
+    "fromOff": 0,
+    "toOff": 0,
+    "from": 1790244000000,
+    "to": 1790244000000
+   },
+   {
+    "fromOff": null,
+    "toOff": 0,
+    "from": 1782468000000,
+    "to": 1790244000000
+   },
+   {
+    "fromOff": 30,
+    "toOff": 2,
+    "from": 1787652000000,
+    "to": 1790071200000
+   }
+  ],
+  "activityDays": [
+   "2026-09-20",
+   "2026-09-21",
+   "2026-09-22"
+  ],
+  "repDays": 3,
+  "intensity": {
+   "2026-09-14": 1,
+   "2026-09-15": 1,
+   "2026-09-16": 1,
+   "2026-09-17": 1,
+   "2026-09-18": 1,
+   "2026-09-20": 2,
+   "2026-09-21": 7,
+   "2026-09-22": 2,
+   "2026-09-23": 1
+  },
+  "adherence": [
+   [
+    "2026-09-14",
+    1,
+    1
+   ],
+   [
+    "2026-09-15",
+    1,
+    1
+   ],
+   [
+    "2026-09-16",
+    1,
+    1
+   ],
+   [
+    "2026-09-17",
+    1,
+    1
+   ],
+   [
+    "2026-09-18",
+    1,
+    1
+   ],
+   [
+    "2026-09-21",
+    2,
+    2
+   ],
+   [
+    "2026-09-22",
+    1,
+    1
+   ],
+   [
+    "2026-09-23",
+    1,
+    2
+   ]
+  ],
+  "views": [
+   {
+    "source": "reps",
+    "group": "tag",
+    "metricId": null,
+    "rows": [
+     [
+      "Sport",
+      40
+     ],
+     [
+      "(untagged)",
+      2
+     ]
+    ]
+   },
+   {
+    "source": "metric",
+    "group": "tag",
+    "metricId": "zero",
+    "rows": [
+     [
+      "Sport",
+      30
+     ],
+     [
+      "(untagged)",
+      2
+     ]
+    ]
+   },
+   {
+    "source": "metric",
+    "group": "type",
+    "metricId": "zero",
+    "rows": [
+     [
+      "habit",
+      32
+     ]
+    ]
+   },
+   {
+    "source": "tagcount",
+    "group": "tag",
+    "metricId": null,
+    "rows": [
+     [
+      "(untagged)",
+      6
+     ],
+     [
+      "Sport",
+      2
+     ]
+    ]
+   },
+   {
+    "source": "streaks",
+    "group": "day",
+    "metricId": null,
+    "rows": [
+     [
+      "2026-09-14",
+      1
+     ],
+     [
+      "2026-09-15",
+      2
+     ],
+     [
+      "2026-09-16",
+      3
+     ],
+     [
+      "2026-09-17",
+      4
+     ],
+     [
+      "2026-09-18",
+      5
+     ],
+     [
+      "2026-09-19",
+      5
+     ],
+     [
+      "2026-09-20",
+      5
+     ],
+     [
+      "2026-09-21",
+      7
+     ],
+     [
+      "2026-09-22",
+      7
+     ],
+     [
+      "2026-09-23",
+      8
+     ],
+     [
+      "2026-09-24",
+      8
+     ]
+    ]
+   },
+   {
+    "source": "incomplete",
+    "group": "day",
+    "metricId": null,
+    "rows": [
+     [
+      "2026-09-14",
+      0
+     ],
+     [
+      "2026-09-15",
+      1
+     ],
+     [
+      "2026-09-16",
+      1
+     ],
+     [
+      "2026-09-17",
+      1
+     ],
+     [
+      "2026-09-18",
+      1
+     ],
+     [
+      "2026-09-19",
+      1
+     ],
+     [
+      "2026-09-20",
+      2
+     ],
+     [
+      "2026-09-21",
+      2
+     ],
+     [
+      "2026-09-22",
+      2
+     ],
+     [
+      "2026-09-23",
+      2
+     ],
+     [
+      "2026-09-24",
+      3
+     ]
+    ]
+   }
+  ]
+ }
+}

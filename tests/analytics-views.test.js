@@ -104,6 +104,12 @@ run([
     t.ev('__saves=0; save=()=>{__saves++}; TAB="analytics"; initAnalytics()');
     check('looking at the screen saves nothing', t.ev('__saves') === 0, t.ev('__saves'));
   }],
+  ['the view builder over the open page', async () => {
+    const t = await fresh();
+    t.ev('__sel=[]; bindTips=s=>__sel.push(s); bindHeatTooltips=w=>__sel.push((w||"")+"heat"); newView()');
+    const sel = [...t.ev('__sel')];
+    check('view builder: binds tips only in its own preview, not a second time on the page', sel.length === 3 && sel.every(s => s.startsWith('.vPreview ')), sel);
+  }],
   ['the note about "Updated"', async () => {
     const t = await fresh();
     check('"Updated" says what it counts', /last used or edited/.test(t.ev('anLifecycleHTML(0,Date.now())')));

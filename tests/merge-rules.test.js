@@ -17,6 +17,16 @@ function edit(d, id, change){ d.w.T += 1000; const t = task(d, id); change(t); t
 const tick = (d, id) => edit(d, id, t => { t.done = true; t.doneAt = d.clock(); t.doneDay = today(d); delete t.missedOn; t.streak = (t.streak || 0) + 1; });
 const untick = (d, id) => edit(d, id, t => { t.done = false; delete t.doneAt; delete t.doneDay; t.streak--; });
 const sub = (d, id, k) => edit(d, id, t => { const c = t.checklist.find(x => x.id === k); c.done = !c.done; c.touchedAt = d.now(); });
+const cron = d => {
+  const day = today(d), before = d.dayStampOf(d.clock() - 86400000), S = d.S;
+  if(day <= S.lastCron) return;
+  for(const t of S.tasks) if(t.type === 'daily'){
+    if(!t.done && !S.prefs.paused && !(S.prefs.pausedDays || []).includes(before)){ t.missedOn = before; t.streak = 0; }
+    t.done = false; (t.checklist || []).forEach(c => { c.done = false; });
+  }
+  if(S.prefs.paused) S.prefs.pausedDays = [...(S.prefs.pausedDays || []), day].slice(-7);
+  S.lastCron = day; d.save();
+};
 const note = (d, id, text) => edit(d, id, t => { t.notes = text; });
 const add = (d, id, type) => { d.w.T += 1000; const at = d.now(); d.S.tasks.unshift({ id, type: type || 'todo', title: id, done: false, createdAt: at, updatedAt: at }); d.save(); };
 const del = (d, id) => { d.w.T += 1000; d.S.tasks = d.S.tasks.filter(t => t.id !== id); d.S.deletions = [{ id, at: d.now() }, ...d.S.deletions.filter(x => x.id !== id)]; d.save(); };
@@ -77,6 +87,13 @@ async function each(name, n, tasks, act, look, want){
   const names = d => d.S.devices.map(x => x.id).join();
   for(const n of [2, 3]) await each('F48 (' + n + ') the list of devices settles too', n, four,
     async D => { D.forEach((d, i) => { d.S.devices = D.slice(i).concat(D.slice(0, i)).map((x, k) => ({ id: 'dev' + (i + k) % n, name: 'n', updatedAt: 5 })); d.save(); }); }, d => names(d).split(',').length, n);
+
+  // F52
+  const subs = d => task(d, 'd').checklist.filter(c => c.done).map(c => c.id).join('');
+  await each('F52 subtasks ticked yesterday do not come back after the new day of the other device', 2, [daily('d')],
+    async (D, w) => { sub(D[0], 'd', 'a'); w.T += 864e5; cron(D[1]); sub(D[1], 'd', 'b'); await D[1].sync(); }, subs, 'b');
+  await each('F52 a daily done today keeps the subtasks', 2, [daily('d')],
+    async (D, w) => { w.T += 864e5; D.forEach(cron); await w.sync(); sub(D[0], 'd', 'a'); tick(D[0], 'd'); note(D[1], 'd', 'n'); }, subs, 'a');
 
   process.exit(failed ? 1 : 0);
 })();

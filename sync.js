@@ -1118,7 +1118,14 @@ function resolveDailyConflict(l, r, localDeviceId, remoteDeviceId, b){
 function normalizeDailyResets(tasks, mergedLastCron){
   if(!Array.isArray(tasks)) return tasks;
   return tasks.map(t=>{
-    if(!t || t.type!=='daily' || !t.done) return t;
+    if(!t || t.type!=='daily') return t;
+    if(!t.done){
+      // F52: a subtask ticked before the new day is over too; the app clears it at its own new
+      // day, which does not run any more once lastCron came from the other device.
+      const old = c => !!(c && c.done && c.touchedAt) && dayStampOf(c.touchedAt) < (mergedLastCron || 0);
+      if(!Array.isArray(t.checklist) || !t.checklist.some(old)) return t;
+      return Object.assign({}, t, { checklist: t.checklist.map(c => old(c) ? Object.assign({}, c, {done:false}) : c) });
+    }
     // 2026-09-18: doneDayOf, not dayStampOf(doneAt) — same cross-timezone frame
     // problem as resolveDailyConflict. mergedLastCron is a frozen local day stamp,
     // so the value it is compared against must be frozen too, or a device one zone

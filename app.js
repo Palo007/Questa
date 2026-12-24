@@ -8468,7 +8468,8 @@ function _ioStampImported(prev, keys, mode){
     // would beat the current character when Dropbox is connected later.
     // Merge: the same, the first sync decides between it and the one in Dropbox.
     _adoptStateStamps();
-    if(wins) S.char.updatedAt = now();
+    // 'char' is the mark of a fresh start that was pushed by force (sync.js CHAR_MARK).
+    if(wins || gone.char>=(S.char.updatedAt||0)) S.char.updatedAt = now();
   }
 }
 // Added to the question before a restore: sync changes what Replace means.

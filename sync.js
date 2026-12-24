@@ -792,6 +792,12 @@ function syncBasePut(subset, rev, seq){
   })).catch(() => false).then(done);
 }
 
+// A character without any progress, and the id its deletion mark uses (no record has this id).
+const CHAR_MARK = "char";
+function _charUntouched(c){
+  return (Number(c.lvl)||0) <= 1 && (Number(c.xp)||0) <= 0 && (Number(c.gold)||0) <= 0 && (Number(c.maxHp)||50) <= 50;
+}
+
 // ---- 3.4 merge(base, local, remote, remoteSavedAt) -------------------------
 // Implements plan §2.2 per-id three-way merge for id-keyed collections, plus
 // the scalar/section rules from the §2.1 table.
@@ -1924,11 +1930,12 @@ function _mergeInner(base, local, remote, remoteSavedAt, localSavedAt, localDevi
       // .omo/evidence/K5-sync-backlog/cycle-1-findings.md §1 (D14).
       // The maxHp conjunct is KEPT deliberately: it costs one term and becomes live again
       // the day maxHp is level-scaled (gainXp already owns the write site).
-      const untouched = c => (Number(c.lvl)||0) <= 1 && (Number(c.xp)||0) <= 0
-                          && (Number(c.gold)||0) <= 0 && (Number(c.maxHp)||50) <= 50;
-      const lU = untouched(l), rU = untouched(r);
-      if(lU && !rU) return r;   // local is fresh/reset; remote is a real character
-      if(rU && !lU) return l;   // symmetric: protect real local from a stale default
+      // 2026-12-24: a fresh start that was pushed by force leaves a deletion mark for the character
+      // it replaced. That one, and any older, is gone; one that was changed later still wins.
+      const lU = _charUntouched(l), rU = _charUntouched(r);
+      const gone = c => _tomb.has(CHAR_MARK) && _tomb.get(CHAR_MARK) >= (Number(c.updatedAt)||0);
+      if(lU && !rU) return gone(r) ? l : r;   // local is fresh/reset; remote is a real character
+      if(rU && !lU) return gone(l) ? r : l;   // symmetric: protect real local from a stale default
       const localChanged = !deepEqual(l, b);
       const remoteChanged = !deepEqual(r, b);
       if(!localChanged && !remoteChanged) return b;
@@ -2305,9 +2312,8 @@ async function _syncForcePushAttempt(attempt){
   catch(e){ if(!e || e.message !== "remote corrupt") throw e; damaged = true; }   // F6: this is the way out of a damaged file
   const was = remote && remote.state;
   if(was && typeof ratchetHlc === "function") ratchetHlc(_maxOrderingTs(was));
-  _syncStampForced(was || {});
-  if(typeof save === "function") save();
-  const local = syncSubset(), seq = (typeof S !== "undefined" && S && S.__seq) || null;
+  const sent = syncSubset(), local = _syncForcedState(was || {});
+  let seq = S.__seq || null;
   await syncUploadPendingAttachments(local); // CR-KT-015: blobs before the state that names them
   let up;
   try{
@@ -2317,6 +2323,10 @@ async function _syncForcePushAttempt(attempt){
     if(e instanceof ConflictError && attempt < SYNC_CONFLICT_RETRY_LIMIT) return _syncForcePushAttempt(attempt + 1);
     throw e;
   }
+  const untouched = (S.__seq || null) === seq;
+  _syncKeepForced(sent, local);
+  save();
+  if(untouched) seq = S.__seq || null;   // else S has more than the base, see F63 in _syncMergeIn
   // syncBasePut returns false when the write fails. The old base would bring back, at the next
   // merge, what was just pushed away, so it is told.
   const baseOk = await syncBasePut(local, up.rev || null, seq);
@@ -2326,19 +2336,46 @@ async function _syncForcePushAttempt(attempt){
 // F73: a forced state has to hold. Other devices have newer stamps for what was pushed away, and their next
 // ordinary sync brought it back. So what differs from Dropbox (`was`) counts as edited now, and what only
 // Dropbox has as deleted now. An edit another device makes after this still wins.
-function _syncStampForced(was){
-  if(typeof S === "undefined" || !S) return;
-  const mine = syncSubset(), an = (S.prefs && S.prefs.an) || {}, wasAn = was.an || {};
-  const list = (live, sent, old) => {
+// Returns the state to upload. S gets the stamps from _syncKeepForced once Dropbox has it: a push that
+// failed must not take effect with a later sync. (Known limit: when only the answer of the upload got
+// lost, the push counts as failed and may hold in part, until it is repeated.)
+function _syncForcedState(was){
+  const out = syncSubset(), wasAn = was.an || {}, gone = new Map(out.deletions.map(d => [d && d.id, d]));
+  const mark = id => { const at = now(), d = gone.get(id); if(d) d.at = Math.max(at, Number(d.at) || 0); else { const n = { id, at }; gone.set(id, n); out.deletions.push(n); } };
+  const list = (rows, old) => {
     const there = new Map((_rows(old) || []).map(x => [x.id, x])), here = new Set();
-    (sent || []).forEach((x, i) => { here.add(x.id); if(!deepEqual(x, there.get(x.id))) live[i].updatedAt = now(); });
-    there.forEach((x, id) => { if(!here.has(id)) delMark(id); });
+    rows.forEach(x => { here.add(x.id); if(!deepEqual(x, there.get(x.id))) x.updatedAt = now(); });
+    there.forEach((x, id) => { if(id != null && !here.has(id)) mark(id); });
   };
-  ["tasks", "rewards", "tags"].forEach(k => list(S[k], mine[k], was[k]));
-  ["views", "metrics"].forEach(k => list(an[k], mine.an[k], wasAn[k]));
-  if(!deepEqual(mine.char, was.char)) S.char.updatedAt = now();
+  ["tasks", "rewards", "tags"].forEach(k => list(out[k], was[k]));
+  ["views", "metrics"].forEach(k => list(out.an[k], wasAn[k]));
+  if(!deepEqual(out.char, was.char)){
+    // A fresh character yields to a real one in merge(), unless the real one is marked as deleted.
+    if(was.char && _charUntouched(out.char) && !_charUntouched(was.char)) mark(CHAR_MARK);
+    out.char.updatedAt = now();
+  }
   const p = was.pause || {};
-  if(mine.pause.paused !== !!p.paused || !deepEqual(mine.pause.pausedDays, p.pausedDays || [])) S.prefs.pausedAt = now();
+  if(out.pause.paused !== !!p.paused || !deepEqual(out.pause.pausedDays, p.pausedDays || [])) out.pause.at = now();
+  return out;
+}
+// Gives S the stamps of the uploaded state. `sent` is that state without them: what the user changed
+// during the upload is not equal to it any more and keeps its own, newer stamp.
+function _syncKeepForced(sent, forced){
+  const mine = syncSubset(), an = (S.prefs && S.prefs.an) || {};
+  const list = (live, rows, was, is) => {
+    const a = new Map(was.map((x, i) => [x.id, i]));
+    rows.forEach((x, i) => { const k = a.get(x.id); if(k !== undefined && deepEqual(x, was[k])) live[i].updatedAt = is[k].updatedAt; });
+  };
+  ["tasks", "rewards", "tags"].forEach(k => list(S[k] || [], mine[k], sent[k], forced[k]));
+  ["views", "metrics"].forEach(k => list(an[k] || [], mine.an[k], sent.an[k], forced.an[k]));
+  if(deepEqual(mine.char, sent.char)) S.char.updatedAt = forced.char.updatedAt;
+  if(deepEqual(mine.pause, sent.pause) && forced.pause.at !== sent.pause.at) S.prefs.pausedAt = forced.pause.at;
+  const marks = new Map(mine.deletions.map((d, i) => [d && d.id, i]));
+  forced.deletions.forEach(d => {
+    const i = marks.get(d && d.id);
+    if(i === undefined) (S.deletions || (S.deletions = [])).push({ id: d.id, at: d.at });
+    else if(d && d.at > (Number(S.deletions[i].at) || 0)) S.deletions[i].at = d.at;
+  });
 }
 
 // ---- 3.56 syncForcePull() — overwrite THIS device with remote's data ------

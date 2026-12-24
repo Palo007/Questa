@@ -69,6 +69,16 @@ const FRESH={name:'Adventurer',face:'W',cls:'Warrior',lvl:1,xp:0,hp:50,maxHp:50,
   const m = Q.merge(sub({}), sub(localReal), sub(remoteReal), 5000, null);
   assert('C7 both-real updatedAt tie -> local wins', m.char.lvl === 14);
 })();
+// C9 -- the deletion mark 'char' of a forced fresh start: only a character older than the mark yields.
+(function(){
+  const at=Date.now()-1000, old=Object.assign({},REAL,{updatedAt:at-5}), later=Object.assign({},REAL,{updatedAt:at+5});
+  const fresh=Object.assign({},FRESH,{updatedAt:at}), mark=function(c){return Object.assign(sub(c),{deletions:[{id:'char',at:at}]});};
+  const lvl=function(b,l,r){return Q.merge(b,l,r,at,null).char.lvl;};
+  assert('C9 a marked fresh remote wins over the older character', lvl(sub(old),sub(old),mark(fresh))===1 && lvl(sub({}),sub(old),mark(fresh))===1);
+  assert('C9 and so does a marked fresh local (an old app sent the old one again)', lvl(mark(fresh),mark(fresh),sub(old))===1);
+  assert('C9 a character changed after the mark stays', lvl(sub(old),sub(later),mark(fresh))===14 && lvl(mark(fresh),mark(fresh),sub(later))===14);
+  assert('C9 without a mark the real one stays, also when it equals the base', lvl(sub(old),sub(old),sub(fresh))===14);
+})();
 // C8 -- commutativity: merge(A,B) and merge(B,A) pick the SAME winner (deterministic deviceId tiebreak).
 (function(){
   const a = Object.assign({}, REAL, {lvl:14, updatedAt:5000, name:'A'});

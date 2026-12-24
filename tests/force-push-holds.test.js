@@ -45,6 +45,31 @@ run([
   const { c, A } = await pair(); const at = JSON.stringify(A.S.tasks.map(t => t.updatedAt)); await A.ev('syncForcePush()'); await wait(10);
   check('same stamps, no marks', JSON.stringify(state(c).tasks.map(t => t.updatedAt)) === at && !state(c).deletions.length, state(c).deletions);
 }],
+['a fresh start that is pushed holds: the old character does not come back', async () => {
+  const { c, A, B } = await pair(); Object.assign(A.S.char, { lvl: 9, xp: 50, updatedAt: A.ev('now()') }); A.ev('save()'); await sync(A); await sync(B); await sync(A);
+  check('B has level 9', B.S.char.lvl === 9);
+  A.S.tasks = [task('n', 'todo', 'real life')]; A.ev('S.char=freshState().char'); A.ev('save()'); await A.ev('syncForcePush()'); await wait(10);
+  await sync(B); await sync(A); await sync(B);
+  check('level 1 everywhere', [state(c), A.S, B.S].every(s => s.char.lvl === 1 && s.char.gold === 0), [state(c).char, A.S.char, B.S.char]);
+  Object.assign(B.S.char, { xp: 7, updatedAt: B.ev('now()') }); B.ev('save()'); await sync(B); await sync(A);
+  check('and new progress counts', A.S.char.xp === 7 && state(c).char.xp === 7, A.S.char);
+}],
+['a failed force push changes nothing here, and nothing later', async () => {
+  const { c, A, B } = await pair(); await wrongByB(B); const before = A.ev('JSON.stringify(syncSubset())');
+  A.ev("__up=dbxUpload;dbxUpload=async()=>{throw new TypeError('Failed to fetch')}"); await A.ev('syncForcePush()'); await wait(10);
+  check('the failure is told', /force push failed/.test(err(A) || ''), err(A));
+  check('no new stamps and no deletion marks', A.ev('JSON.stringify(syncSubset())') === before);
+  A.ev('dbxUpload=__up'); await sync(A); await sync(B);
+  check('the changes of B are still there', ['unwanted', 'wrong'].every(t => titles(state(c)).includes(t) && titles(A.S).includes(t)), titles(state(c)));
+}],
+['a change made while the force push uploads is kept', async () => {
+  const { c, A, B } = await pair(); await wrongByB(B);
+  A.ev("__up=dbxUpload;dbxUpload=async(...a)=>{const t=S.tasks.find(t=>t.id==='k');t.title='edited meanwhile';t.updatedAt=now();save();return __up(...a)}");
+  await A.ev('syncForcePush()'); A.ev('dbxUpload=__up'); await wait(10);
+  check('it is still here', titles(A.S).includes('edited meanwhile'), titles(A.S));
+  await sync(A); await sync(B); await sync(A);
+  check('and reaches the others, the rest holds', [state(c), A.S, B.S].every(s => titles(s) === 'deleted by B,edited meanwhile,right'), [titles(state(c)), titles(A.S), titles(B.S)]);
+}],
 ['F6: a damaged file is replaced', async () => {
   const { c, A, B, clock } = await pair(); await wrongByB(B); const want = plain(A.S); c.files.get('/state.json').text = '{"state":'; clock.v = 5000;
   await A.ev('syncForcePush()'); await wait(10);

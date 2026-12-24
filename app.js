@@ -1965,6 +1965,8 @@ async function rotateSnapshots(){
     const monthSeen = new Set();
     for(const s of fulls){ const mk = snapshotBoundaryKeys(s.ts).month;
       if(!monthSeen.has(mk)){ monthSeen.add(mk); keep.add(s.id); if(monthSeen.size>=6) break; } }
+    // The copies taken before a force pull: the 5 newest stay, whatever the day keeps.
+    for(const s of fulls.filter(f => f.tier === "safety").slice(0, 5)) keep.add(s.id);
     // Son window floor = oldest retained DAILY full (keeps deltas within ~7 days)
     let oldestDailyFullTs = Infinity;
     for(const s of dailyKeptFulls){ oldestDailyFullTs = Math.min(oldestDailyFullTs, s.ts); }

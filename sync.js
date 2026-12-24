@@ -2360,6 +2360,11 @@ async function _syncForcePullAttempt(){
     syncCfgSave({ lastError: "remote corrupt — force pull aborted, local data untouched" });
     return;
   }
+  // A copy of this device first (Settings, Restore Snapshot). Without one nothing is replaced.
+  if(typeof writeSnapshot === 'function' && !(await writeSnapshot("full", "safety"))){
+    syncCfgSave({ lastError: "the safety copy could not be saved — force pull aborted, local data untouched" });
+    return;
+  }
   // 2026-09-18: ratchet the HLC before applying, exactly as _syncNowAttempt does on
   // its pull. Force pull is the path most likely to import a peer's higher stamps
   // wholesale; without the ratchet the next local edit was stamped BELOW the value
@@ -3715,7 +3720,7 @@ function confirmForcePull(){
   }
   confirmDialog(
     'Force pull — overwrite this device?',
-    "This replaces what's on THIS device with whatever is in Dropbox. Anything on this device that hasn't synced yet will be lost. To go back, use Restore Snapshot in Settings: it holds the copies saved on this device.\n\nNote: a Force Push from another device reaches this one at its next normal sync, so you rarely need this. Only what was changed here after that push stays."
+    "This replaces what's on THIS device with whatever is in Dropbox. Anything on this device that hasn't synced yet will be lost. A copy of this device is saved first; to go back, use Restore Snapshot in Settings.\n\nNote: a Force Push from another device reaches this one at its next normal sync, so you rarely need this. Only what was changed here after that push stays."
   ).then(async ok=>{
     if(!ok) return;
     if(_syncInFlight){   // F10: this can take a while, and what the user does meanwhile would be lost

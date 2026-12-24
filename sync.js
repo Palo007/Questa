@@ -1482,8 +1482,9 @@ function mergeCollection(baseArr, localArr, remoteArr, remoteSavedAt, localSaved
     const localHad = localMap.has(id), remoteHad = remoteMap.has(id);
     const l = localHad ? localMap.get(id) : null;
     const r = remoteHad ? remoteMap.get(id) : null;
-    const localChanged = !deepEqual(l, b);
-    const remoteChanged = !deepEqual(r, b);
+    // F4: the echo of the other device's new day (see _isCronEchoReset) is no change.
+    const localChanged = !deepEqual(l, b) && !(!b && _isCronEchoReset(r, l));
+    const remoteChanged = !deepEqual(r, b) && !_isCronEchoReset(b || l, r);
 
     if(!localChanged && !remoteChanged){
       if(b) resultMap.set(id, b);
@@ -1546,14 +1547,6 @@ function mergeCollection(baseArr, localArr, remoteArr, remoteSavedAt, localSaved
         // "Site 4 of 4" below; that site was left raw and this one was not. Both
         // operands must stay RAW. Skew protection here needs a different rule.
         _skewDiagNote('skewGuard1', r && r.updatedAt, id);
-        // GUARD 2 (K5, 2026-09-11) -- the cross-TZ daily echo; see _isCronEchoReset.
-        // GUARD 1 below only rescues local when _uaRaw(l) > _uaRaw(r), and the echo
-        // carries the SAME updatedAt on both sides, so it slipped straight through.
-        // Keep `l` WHOLESALE, with no F4 checklist splice: normalizeDailyResets clears
-        // the ENTIRE checklist whenever it resets, so the remote side is all-false by
-        // construction and holds no real subtask edit to preserve. Splicing it in here
-        // would re-clear the very ticks this guard exists to save.
-        if(localHad && _isCronEchoReset(l, r)){ resultMap.set(id, l); return; }
         // F63 (2026-12-23): only the LOCAL side is clamped. A stamp from the future on the
         // unchanged copy made this device refuse, and undo, every real edit of the others
         // until that date was reached. `r` stays raw as K1 above demands.
@@ -1634,29 +1627,13 @@ function mergeCollection(baseArr, localArr, remoteArr, remoteSavedAt, localSaved
     // habits carry an always-empty one; rewards/tags/an.views/an.metrics have
     // no checklist field at all, so Array.isArray guards them out here --
     // this is intentionally NOT gated on task `type`).
-    //
-    // K5 (2026-09-18, round 2): GUARD 2's cron-echo rule has to hold HERE too.
-    // _isCronEchoReset is only consulted in the one-sided branch above, but the
-    // moment the user ALSO edits the task locally (toggleSub and every other edit
-    // bumps updatedAt) control lands in this both-changed branch instead. The splice
-    // then reads every subtask the echo flipped as "remote changed, local didn't"
-    // and takes the remote's false -- re-clearing the very ticks GUARD 2 exists to
-    // save. normalizeDailyResets clears the ENTIRE checklist when it resets, so the
-    // echo side holds no real subtask edit to preserve: keep the completed side's
-    // list wholesale, exactly as GUARD 2 does.
-    let _echoKeep = null;
-    if(_isCronEchoReset(l, r)) _echoKeep = l;
-    else if(_isCronEchoReset(r, l)) _echoKeep = r;
     if(Array.isArray(l && l.checklist) || Array.isArray(r && r.checklist)){
       winner = Object.assign({}, winner, {
-        checklist: _echoKeep
-          ? ((_echoKeep.checklist || []).map(c => Object.assign({}, c)))
-          : mergeChecklist(b && b.checklist, (l && l.checklist) || [], (r && r.checklist) || [], _winIsLocal)
+        checklist: mergeChecklist(b && b.checklist, (l && l.checklist) || [], (r && r.checklist) || [], _winIsLocal)
       });
     }
     // CR-KT-015: image attachments are membership, not a field of the winner, so the
-    // whole-object winner would drop the other side's added image. The cron-echo rule
-    // (_echoKeep) does NOT apply: normalizeDailyResets never touches attachments.
+    // whole-object winner would drop the other side's added image.
     if(Array.isArray(l && l.attachments) || Array.isArray(r && r.attachments)){
       winner = _withAttachments(winner, mergeAttachments(b && b.attachments, l && l.attachments, r && r.attachments));
     }

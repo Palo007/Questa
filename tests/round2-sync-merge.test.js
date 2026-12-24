@@ -7,7 +7,7 @@
 //   R1  mergeCollection's BOTH-CHANGED branch spliced the cross-TZ cron echo's
 //       all-false checklist back over a live completion. GUARD 2 only covered
 //       the one-sided branch; the moment the user also touched the task
-//       locally, control landed here and the ticks were re-cleared. (_echoKeep)
+//       locally, control landed here and the ticks were re-cleared.
 //   R2  _isCronEchoReset re-derived the completion day from doneAt in the
 //       MERGING device's timezone instead of reading the frozen doneDay, so it
 //       disagreed with normalizeDailyResets about the same record.
@@ -120,21 +120,9 @@ function cronEcho(t){
 // =========================================================================
 // R1 -- the cross-TZ cron echo in mergeCollection's BOTH-CHANGED branch.
 // The user completed the daily and ticked c1; a peer one timezone ahead cron-
-// reset it and uploaded the echo; the user then ALSO ticked c2 locally, which
-// makes both sides differ from base and routes the record here instead of
-// through GUARD 2. Without _echoKeep the F4 splice reads c1 as "remote changed,
-// local didn't" -- because base and local agree -- and adopts the echo's false.
-//
-// NOTE on the fixture: the local edit bumps the SUBTASK's touchedAt but not the
-// task's updatedAt. _isCronEchoReset requires `_uaRaw(l) === _uaRaw(r)` (a real
-// edit always bumps updatedAt, and that is the discriminator against a genuine
-// un-tick), so bumping the task stamp would take the record out of the echo
-// shape entirely and there would be nothing for this fix to do.
-//
-// Device ids are chosen so resolveDailyConflict's deterministic id tiebreak
-// (both sides carry the same updatedAt and the same event day) resolves to the
-// local side; that is what keeps `done` true. The checklist assertion is the
-// one that is RED before the fix.
+// reset it and uploaded the echo; the user then ALSO ticked c2 locally, so both
+// sides differ from base. The echo is no change of the other side (F4), so the
+// local copy stays whole; the splice would adopt the echo's false for c1.
 // =========================================================================
 (function(){
   const QB = makeQ('devB'); // local device id
@@ -146,6 +134,7 @@ function cronEcho(t){
   const local = clone(base);
   local.checklist[1].done = true;             // the user ticks c2 after the echo arrives
   local.checklist[1].touchedAt = NEWER;
+  local.updatedAt = NEWER;                    // as toggleSub does
   const remote = cronEcho(base);              // peer's cron reset, updatedAt UNCHANGED
 
   const out = QB.mergeCollection([base], [local], [remote], NORMAL, NORMAL, null, 'devA');

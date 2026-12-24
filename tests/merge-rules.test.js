@@ -95,5 +95,18 @@ async function each(name, n, tasks, act, look, want){
   await each('F52 a daily done today keeps the subtasks', 2, [daily('d')],
     async (D, w) => { w.T += 864e5; D.forEach(cron); await w.sync(); sub(D[0], 'd', 'a'); tick(D[0], 'd'); note(D[1], 'd', 'n'); }, subs, 'a');
 
+  // F4: D[1] is 18 hours ahead and starts its new day, for D[0] the daily is still done today.
+  // Until D[0] has its new day too, both really show different things.
+  for(const order of [[0, 1], [1, 0]]){
+    const w = await start(2, [daily('d')]), [a, b] = w.devs, by = order.map(i => w.devs[i]);
+    a.tz = -8; b.tz = 10;
+    sub(a, 'd', 'a'); sub(a, 'd', 'b'); tick(a, 'd'); await w.sync(); await w.sync();
+    w.T += 7 * 36e5; cron(b); await b.sync();
+    sub(a, 'd', 'c'); await w.sync(...by); await w.sync(...by);
+    if(!process.env.QUESTA_SYNC_JS) check('F4 a third subtask keeps the first two (order ' + order.join('') + ')', [done(a), subs(a), done(b), subs(b)], [true, 'abc', false, '']);
+    w.T += 18 * 36e5; cron(a);
+    check('F4 ... and after both had their new day all is equal', [await settle(w, by), done(a), subs(a), done(b), subs(b)], [true, false, '', false, '']);
+  }
+
   process.exit(failed ? 1 : 0);
 })();

@@ -133,7 +133,8 @@ var lastIssued = 0;
 let LOAD_FAILED = null;   // {key, error} when the stored state could not be read; load() sets it
 let S = load();
 lastIssued = (S && S.__hlcLast) || 0;
-_hlcHeal(); // K2: the poison is restored from S.__hlcLast, so heal it at the source
+// K2: the poison is restored from S.__hlcLast; _hlcHeal() runs at the end of this file (F18:
+// here its event was never stored, the database code is further down).
 // K2 (2026-09-11): now() HEALS a poisoned clock. `lastIssued` used to move only
 // forward, and it is persisted to S.__hlcLast, so ONE forward clock excursion (manual
 // change, bad NTP, dual boot, dead RTC) pinned it in the future FOREVER -- surviving
@@ -327,7 +328,8 @@ var _prevCharSig = _charSig(S && S.char);
 // same treatment: the adopted state may carry a higher __hlcLast than this tab has.
 function _adoptStateStamps(){
   try{ _prevCharSig = _charSig(S && S.char); }catch(e){}
-  try{ _mirrorKnown = _stampOf(S); }catch(e){}
+  // Only upwards: a restored backup carries the old time.
+  try{ if(_stateIsNewer(S, _mirrorKnown)) _mirrorKnown = _stampOf(S); }catch(e){}
   try{ if(S && S.__hlcLast) lastIssued = Math.max(lastIssued, S.__hlcLast); }catch(e){}
 }
 /* BEGIN_DURABLE_STATE_HELPERS */
@@ -545,17 +547,49 @@ function _idbWriteState(json){
     if(!_mirrorRead) throw new Error("the backup store could not be read yet");
     return _idbWriteState(JSON.stringify(S));   // S may be the copy that was just read
   });
-  return idbOpen().then(function(db){
+  var write = function(db){
     return new Promise(function(resolve, reject){
-      try{
-        var tx = db.transaction("state", "readwrite");
-        tx.objectStore("state").put(json, "S");
-        tx.oncomplete = function(){ resolve(); };
-        tx.onerror = function(){ reject(tx.error || new Error("state write failed")); };
-        tx.onabort = function(){ reject(tx.error || new Error("state write aborted")); };
-      }catch(e){ reject(e); }
+      var tx = db.transaction("state", "readwrite"), store = tx.objectStore("state"), other = null;
+      tx.oncomplete = function(){ resolve(other); };
+      tx.onerror = function(){ reject(tx.error || new Error("state write failed")); };
+      tx.onabort = function(){ reject(tx.error || new Error("state write aborted")); };
+      if(json === null){ store.put(null, "S"); return; }
+      var req = store.get("S");
+      req.onsuccess = function(){
+        var cur = _jsonStamp(req.result), mine = _jsonStamp(json);
+        // F66: with a full localStorage this store is the only place where another tab's newer
+        // state shows. It is not written over, see _adoptMirror.
+        if(_stateIsNewer(cur, _mirrorKnown)){ other = req.result; return; }
+        // S was replaced by a newer state while this write was waiting.
+        if(_stateIsNewer(cur, mine) && _mirrorKnown.__seq !== Infinity) return;
+        store.put(json, "S");
+        _mirrorKnown = mine;
+      };
     });
-  });
+  };
+  return idbOpen().then(function(db){
+    return write(db).catch(function(e){ var again = _idbReopen(e); if(!again) throw e; return again.then(write); });
+  }).then(function(other){ if(other) return _adoptMirror(other); });
+}
+// The two stamps of a stored state, without parsing all of it.
+function _jsonStamp(json){
+  var num = function(k){ var m = new RegExp('"' + k + '":(\\d+)').exec(json || ""); return m ? Number(m[1]) : 0; };
+  return { __seq: num("__seq"), __savedAt: num("__savedAt") };
+}
+// Another tab stored a newer state in IndexedDB only. Take it; the change made here is dropped,
+// as save() does when it finds a newer state in localStorage. Rejects, or writes S again.
+function _adoptMirror(raw){
+  var top = _topSeq(), seq = _jsonStamp(raw).__seq, theirs;
+  try{ theirs = migrate(JSON.parse(raw)); }
+  catch(e){ _mirrorKnown = { __seq: Infinity, __savedAt: 0 }; return _idbWriteState(JSON.stringify(S)); }   // damaged: no use
+  var mineStored = false;
+  try{ mineStored = Number(localStorage.getItem(STORE_KEY + ".seq")) >= seq; }catch(e){}
+  S = theirs;
+  _adoptStateStamps();
+  if(mineStored){ S.__seq = Math.max(top, seq); save(); }   // localStorage has the dropped state
+  try{ toast('Another tab saved first — your last change here was not kept'); }catch(_){}
+  render();
+  throw new Error("another tab has stored a newer state");
 }
 // Rejects when the store cannot be read: that is not the same as "there is no copy".
 function _idbReadState(){
@@ -616,6 +650,8 @@ function _reconcileOnce(){
       return writeSnapshot("delta", null, idbS).then(function(id){
         if(!id) return;   // not kept, so it is not written over either
         _mirrorRead = true;
+        _mirrorKnown = _stampOf(idbS);
+        if(idbSeq >= S.__seq) S.__seq = idbSeq + 1;
         alertDialog("A second copy of your data was found", "The backup store of this device answered late and holds changes that are not in what you see now. That copy was kept: Settings, Restore Snapshot, the newest entry.");
       });
     }
@@ -1102,11 +1138,19 @@ function idbOpen(){
       if(typeof _mirrorLate !== "undefined" && _mirrorLate) setTimeout(reconcileDurableState, 0);   // take a newer copy before the next edit
       // Let a NEWER version in another tab upgrade instead of blocking it forever.
       try{ db.onversionchange = ()=>{ try{ db.close(); }catch(e){} _idbPromise = null; }; }catch(e){}
+      db.onclose = ()=>{ _idbPromise = null; };   // F102: closed by the browser (data cleared, storage fault)
       resolve(db); schedulePrune(db);
     };
     req.onerror = ()=>{ clearTimeout(limit); if(!late) _idbPromise = null; reject(req.error || new Error("IndexedDB open failed")); };
   });
   return _idbPromise;
+}
+// F102: a connection the browser has closed throws InvalidStateError for ever. Returns a new one
+// for that error, null for any other.
+function _idbReopen(e){
+  if(!e || e.name !== "InvalidStateError") return null;
+  _idbPromise = null;
+  return idbOpen();
 }
 // Fire-and-forget event append. Callers (toggleSub, scoreHabit, completeTask,
 // runCron, creditYesterday) stay synchronous; all async + failure handling is
@@ -1158,7 +1202,11 @@ function logEvent(ev){
       tx.onerror = function(){
         _logEventDiag('logEventTxError', {kind:rec.kind, taskId:rec.taskId, msg:(tx.error&&tx.error.message)||String(tx.error)});
       };
-    }catch(e){ _logEventDiag('logEventSync', {kind:rec.kind, taskId:rec.taskId, msg:String((e&&e.message)||e)}); }
+    }catch(e){
+      const again = (!isRetry && typeof _idbReopen==="function") ? _idbReopen(e) : null;
+      if(again){ again.then(db2=>attempt(db2, true)).catch(()=>{}); return; }
+      _logEventDiag('logEventSync', {kind:rec.kind, taskId:rec.taskId, msg:String((e&&e.message)||e)});
+    }
   }
   idbOpen().then(db=>attempt(db, false)).catch(()=>{ /* IDB unavailable (e.g. private mode) — silently skip logging */ });
 }
@@ -1658,22 +1706,15 @@ function eventImportSummaryHTML(sum){
     + '</div>';
 }
 function bulkAddEvents(list){
-  // Returns {added, failed, aborted} on ALL paths (including 4 failure paths):
-  // 0. synchronous db.transaction() throw (store missing, DB closing)
-  // 1. tx.onerror (constraint violation, quota, etc.)
-  // 2. tx.onabort (explicit abort)
-  // 3. idbOpen() rejection (DB unavailable)
-  // Pushes _qDiagPush('bulkAddEventsFailed', {...}) on paths 1-3 for diagnostics.
+  // Always resolves {added, failed, aborted}. All or nothing: after one failed row IndexedDB
+  // takes back the whole transaction, so a failure means added 0 (F77).
+  const nothing = path => {
+    if(typeof _qDiagPush === "function") _qDiagPush('bulkAddEventsFailed', { attempted: (list||[]).length, added: 0, failed: (list||[]).length, aborted: true, path });
+    return {added:0, failed:(list||[]).length, aborted:true};
+  };
   return idbOpen().then(db=>new Promise((resolve)=>{
-    let added=0, failed=0, aborted=false, tx;
-    try{ tx = db.transaction(EVENTS_STORE,"readwrite"); }catch(e){
-      // Path 0: synchronous transaction throw
-      if(typeof _qDiagPush === "function"){
-        _qDiagPush('bulkAddEventsFailed', { attempted: (list||[]).length, added: 0, failed: (list||[]).length, aborted: true, path: 'txThrow' });
-      }
-      resolve({added:0, failed:(list||[]).length, aborted:true});
-      return;
-    }
+    let added=0, tx;
+    try{ tx = db.transaction(EVENTS_STORE,"readwrite"); }catch(e){ resolve(nothing('txThrow')); return; }
     const store = tx.objectStore(EVENTS_STORE);
     list.forEach(ev=>{
       if(!ev || typeof ev!=="object") return;
@@ -1681,30 +1722,10 @@ function bulkAddEvents(list){
       if(typeof rec.ts!=="number") rec.ts = Date.now();
       const req = store.add(rec);
       req.onsuccess = ()=>{ added++; };
-      req.onerror = ()=>{ failed++; };
     });
-    tx.oncomplete = ()=>resolve({added, failed, aborted:false});
-    tx.onerror = ()=>{
-      // Path 1: transaction error
-      if(typeof _qDiagPush === "function"){
-        _qDiagPush('bulkAddEventsFailed', { attempted: (list||[]).length, added, failed, aborted: false, path: 'txError' });
-      }
-      resolve({added, failed, aborted:false});
-    };
-    tx.onabort = ()=>{
-      // Path 2: transaction abort
-      if(typeof _qDiagPush === "function"){
-        _qDiagPush('bulkAddEventsFailed', { attempted: (list||[]).length, added, failed, aborted: true, path: 'txAbort' });
-      }
-      resolve({added, failed, aborted:true});
-    };
-  })).catch(()=>{
-    // Path 3: idbOpen() rejection
-    if(typeof _qDiagPush === "function"){
-      _qDiagPush('bulkAddEventsFailed', { attempted: (list||[]).length, added: 0, failed: (list||[]).length, aborted: true, path: 'idbOpenReject' });
-    }
-    return {added:0, failed:(list||[]).length, aborted:true};
-  });
+    tx.oncomplete = ()=>resolve({added, failed:0, aborted:false});
+    tx.onabort = ()=>resolve(nothing('txAbort'));   // also follows every failed request
+  })).catch(()=>nothing('idbOpenReject'));
 }
 // SHA-256 hash for backup integrity verification. Falls back to a simple
 // length-based digest when Web Crypto is unavailable (e.g. insecure context).
@@ -9853,6 +9874,7 @@ applyCardThick();
 // 2026-09-18 (round 2): if load() could not read the stored state, say so. The
 // original bytes are kept under LOAD_FAILED.key so they can still be recovered by
 // hand; without this the user just saw a brand-new empty character.
+_hlcHeal();
 if(LOAD_FAILED) reconcileDurableState().then(function(){
   try{
     toastLong(_mirrorUsed ? 'The saved data was damaged. The second copy on this device was used.'

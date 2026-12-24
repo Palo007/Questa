@@ -2348,6 +2348,17 @@ function startReminderScheduler() {
   _schedulerInterval = setInterval(runReminderPass, 60000);
 }
 
+// Slots of today that this device has shown (device-local, not synced). True when `key` is
+// one of them; otherwise it is added.
+function reminderFiredHere(key) {
+  try {
+    const day = key.slice(key.lastIndexOf('|')).split('-')[0];
+    const list = JSON.parse(localStorage.getItem('questa.firedReminders.v1') || '[]').filter(k => String(k).includes(day + '-'));
+    if (list.includes(key)) return true;
+    localStorage.setItem('questa.firedReminders.v1', JSON.stringify(list.concat(key)));
+  } catch (e) {}
+  return false;
+}
 function checkReminders() {
   if (!S.prefs || !S.prefs.notificationsEnabled) return;
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
@@ -2369,6 +2380,9 @@ function checkReminders() {
         return;
       }
 
+      // A sync can bring back a task copy without the lastFiredKey written below.
+      const fired = t.id + '|' + reminderFireKey(r, now);
+      if (typeof reminderFiredHere === 'function' && reminderFiredHere(fired)) return;
       const payload = getReminderNotificationPayload(t, r, missed);
       payload.tag = reminderNotificationTag(t, r); // PWA-17: one tag per slot, not per task
       if (navigator.serviceWorker && navigator.serviceWorker.controller) {
@@ -3483,7 +3497,7 @@ function restoreFocus() {
   }
 }
 function applySearch(list, tabKey) {
-  const q = SEARCH_TERM[tabKey];
+  const q = (SEARCH_TERM[tabKey] || '').toLowerCase();
   if (!q) return list;
   return list.filter(t => (t.title||'').toLowerCase().includes(q) || (t.notes||'').toLowerCase().includes(q));
 }
@@ -3647,7 +3661,7 @@ function colTitle(title, addType, customTabKey){
   if(tabKey) {
     const q = SEARCH_TERM[tabKey] || '';
     h += '<div class="searchBox"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" onclick="this.nextElementSibling.focus()"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>'+
-      '<input type="text" id="searchInput_'+tabKey+'" placeholder="Search..." value="'+esc(q)+'" oninput="SEARCH_TERM[\''+tabKey+'\']=this.value.toLowerCase(); render();">';
+      '<input type="text" id="searchInput_'+tabKey+'" placeholder="Search..." value="'+esc(q)+'" oninput="SEARCH_TERM[\''+tabKey+'\']=this.value; render();">';
     if (q) {
       h += '<svg class="clearSearch" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" onclick="SEARCH_TERM[\''+tabKey+'\']=\'\'; render();"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
     }
@@ -3724,20 +3738,30 @@ function tagFilterBar(tab){
 }
 // tag editing inside the task sheet
 function addTagToEdit(){ const inp=document.getElementById('eTagInput'); if(!inp) return;
-  const id=addTag(inp.value); if(id){ EDIT.tags=EDIT.tags||[]; if(EDIT.tags.indexOf(id)<0) EDIT.tags.push(id); }
-  inp.value=''; save(); drawSheet(); }
+  draftTag(inp.value); EDIT._tagText=''; inp.value=''; drawSheet(); }
+// A new tag lives in the draft (EDIT._newTags) until the task is saved; Cancel leaves no tag behind.
+function draftTag(name){ name=(name||'').trim(); if(!name) return; ensureTags(); const fresh=EDIT._newTags||[];
+  let g=S.tags.concat(fresh).find(t=>t.name.toLowerCase()===name.toLowerCase());
+  if(!g){ g={id:uid(),name:name,color:TAG_COLORS[(S.tags.length+fresh.length)%TAG_COLORS.length]}; EDIT._newTags=fresh.concat(g); }
+  EDIT.tags=EDIT.tags||[]; if(EDIT.tags.indexOf(g.id)<0) EDIT.tags.push(g.id); }
+function commitDraftTags(){
+  if(!EDIT.id || S.tasks.some(x=>x.id===EDIT.id)){
+    if((EDIT._tagText||'').trim()) draftTag(EDIT._tagText);  // typed, but "+ Add" was not tapped
+    (EDIT._newTags||[]).forEach(g=>{ const i=(EDIT.tags||[]).indexOf(g.id); if(i>=0) EDIT.tags[i]=addTag(g.name); });
+  }
+  delete EDIT._newTags; delete EDIT._tagText; }
 function toggleEditTag(id){ EDIT.tags=EDIT.tags||[]; const i=EDIT.tags.indexOf(id);
   if(i<0) EDIT.tags.push(id); else EDIT.tags.splice(i,1); drawSheet(); }
 function tagEditorBlock(t){
-  ensureTags(); const own=taskTags(t);
+  ensureTags(); const own=taskTags(t), all=S.tags.concat(t._newTags||[]);
   let h='<label>Tags</label><div class="tagEdit">';
-  h+= own.length? own.map(id=>{ const g=tagById(id); if(!g) return '';
+  h+= own.length? own.map(id=>{ const g=all.find(x=>x.id===id); if(!g) return '';
       return '<span class="tagChip on" style="--tc:'+esc(cssColor(g.color))+'" onclick="toggleEditTag(\''+jsq(id)+'\')">'+esc(g.name)+' \u00d7</span>'; }).join('')
     : '<span class="tagNone">No tags yet.</span>';
   h+='</div>';
-  const others=S.tags.filter(g=>own.indexOf(g.id)<0);
+  const others=all.filter(g=>own.indexOf(g.id)<0);
   if(others.length){ h+='<div class="tagEdit tagPick">'+others.map(g=>'<span class="tagChip" style="--tc:'+esc(cssColor(g.color))+'" onclick="toggleEditTag(\''+jsq(g.id)+'\')">+ '+esc(g.name)+'</span>').join('')+'</div>'; }
-  h+='<div class="tagAddRow"><input type="text" id="eTagInput" placeholder="New tag\u2026" autocomplete="off" onkeydown="if(event.key===\'Enter\'){event.preventDefault();addTagToEdit();}"><button type="button" class="btn ghost" onclick="addTagToEdit()">+ Add</button></div>';
+  h+='<div class="tagAddRow"><input type="text" id="eTagInput" value="'+esc(t._tagText)+'" oninput="EDIT._tagText=this.value" placeholder="New tag\u2026" autocomplete="off" onkeydown="if(event.key===\'Enter\'){event.preventDefault();addTagToEdit();}"><button type="button" class="btn ghost" onclick="addTagToEdit()">+ Add</button></div>';
   return h;
 }
 function setFilter(tab,val){ FILTER[tab]=val; S.prefs.filter=FILTER; save(); render(); }
@@ -4341,14 +4365,18 @@ function initAnalytics(){
       document.querySelectorAll('#anSnapChips .anChip').forEach(c=>c.classList.remove('on'));
       layout();   // cheap: reposition handles + live date label only
     };
-    const mm=e=>{ e.preventDefault(); onMove(e.touches?e.touches[0].clientX:e.clientX); };
+    const mm=e=>{ if(slider.isConnected===false) return; // redrawn meanwhile
+      e.preventDefault(); onMove(e.touches?e.touches[0].clientX:e.clientX); };
     const up=()=>{ document.removeEventListener('mousemove',mm); document.removeEventListener('mouseup',up);
-      document.removeEventListener('touchmove',mm); document.removeEventListener('touchend',up);
+      ['touchend','touchcancel'].forEach(k=>handle.removeEventListener(k,up)); handle.removeEventListener('touchmove',mm);
+      if(slider.isConnected===false) return;
       save(); refreshAnalytics();   // commit the heavier chart re-render once, on release
     };
+    // Touch: on the handle itself. A touch belongs to the element it began on, and its events
+    // do not reach document once a render has removed that element.
     const down=e=>{ e.preventDefault();
-      document.addEventListener('mousemove',mm); document.addEventListener('mouseup',up);
-      document.addEventListener('touchmove',mm,{passive:false}); document.addEventListener('touchend',up); };
+      if(e.touches){ handle.addEventListener('touchmove',mm,{passive:false}); ['touchend','touchcancel'].forEach(k=>handle.addEventListener(k,up)); }
+      else { document.addEventListener('mousemove',mm); document.addEventListener('mouseup',up); } };
     handle.addEventListener('mousedown',down); handle.addEventListener('touchstart',down,{passive:false});
   }
   drag(h0,0); drag(h1,1);
@@ -4509,11 +4537,11 @@ function renderSelectedHabits(){
   });
 }
 // ---- reps-metric editor embedded in the view builder ------------------
-function bAddMetric(){ MEDIT={id:null,name:'',keyword:'',exact:false,habits:[],_mid:null}; MBUILD=true; drawMetricEditor(); }
+function bAddMetric(){ MEDIT={id:null,name:'',keyword:'',exact:false,habits:[],_mid:null}; MBUILD=true; MEDIT_OPENED=JSON.stringify(MEDIT); drawMetricEditor(); }
 function bEditMetric(id){ const src=(anPrefs().metrics||[]).find(x=>x.id===id); if(!src) return;
   MEDIT={ id:src.id, name:src.name||'', keyword:src.keyword||'', exact:!!src.exact,
           habits:(src.habits||[]).map(h=>({id:h.id, reps:(h.reps==null?'':h.reps)})), _mid:id };
-  MBUILD=true; drawMetricEditor(); }
+  MBUILD=true; MEDIT_OPENED=JSON.stringify(MEDIT); drawMetricEditor(); }
 function bCancelMetric(){ MEDIT=null; MBUILD=false; drawViewBuilder(); }
 function bSaveMetric(){
   const p=anPrefs(); const m=MEDIT;
@@ -4523,7 +4551,8 @@ function bSaveMetric(){
   else { m.keyword=(document.getElementById('mKw').value||'').trim(); if(!m.keyword){ toast('Keyword required'); return; } }
   const habits=m.habits.map(h=>({id:h.id, reps:(h.reps===''||h.reps==null)?null:Number(h.reps)}));
   let id;
-  if(m._mid){ const tgt=p.metrics.find(x=>x.id===m._mid); tgt.name=name; tgt.keyword=m.keyword; tgt.exact=m.exact; tgt.habits=habits; tgt.updatedAt=now(); id=m._mid; }
+  const tgt=m._mid && p.metrics.find(x=>x.id===m._mid); // gone when another device deleted it: saved as a new one
+  if(tgt){ tgt.name=name; tgt.keyword=m.keyword; tgt.exact=m.exact; tgt.habits=habits; tgt.updatedAt=now(); id=m._mid; }
   else { const nm={id:uid(), name, keyword:m.keyword, exact:m.exact, habits, createdAt:Date.now(), updatedAt:now()}; p.metrics.push(nm); id=nm.id; }
   MEDIT=null; MBUILD=false;
   if(VDRAFT){ VDRAFT.source='metric'; VDRAFT.metricId=id; }
@@ -4550,8 +4579,8 @@ function saveMetricEditor(){
   }
   // normalize habit reps: '' -> null (read from title)
   const habits=m.habits.map(h=>({id:h.id, reps:(h.reps===''||h.reps==null)?null:Number(h.reps)}));
-  if(m._mid){
-    const tgt=p.metrics.find(x=>x.id===m._mid);
+  const tgt=m._mid && p.metrics.find(x=>x.id===m._mid); // gone when another device deleted it: saved as a new one
+  if(tgt){
     tgt.name=name; tgt.keyword=m.keyword; tgt.exact=m.exact; tgt.habits=habits; tgt.updatedAt=now();
   } else {
     const nm={id:uid(), name, keyword:m.keyword, exact:m.exact, habits, createdAt:Date.now(), updatedAt:now()};
@@ -4800,8 +4829,8 @@ let VDRAFT=null;
 function selectView(id){ const a=anPrefs(); a.activeView=id; VDRAFT=null; save(); refreshAnalytics(); }
 function moveView(id,dir){ const a=anPrefs(); const arr=a.views||[]; const i=arr.findIndex(x=>x.id===id);
   if(i<0) return; const j=i+dir; if(j<0||j>=arr.length) return; const t=arr[i]; arr[i]=arr[j]; arr[j]=t; save(); refreshAnalytics(); }
-function newView(){ const a=anPrefs(); if((a.views||[]).length>=20){ toast('Max 20 view sections'); return; } VDRAFT={id:null,name:'',source:'completed',group:'day',chart:'line',tags:[],types:[]}; drawViewBuilder(); }
-function editView(id){ const v=anPrefs().views.find(x=>x.id===id); if(!v)return; VDRAFT=JSON.parse(JSON.stringify(v)); if(!VDRAFT.tags)VDRAFT.tags=[]; if(!VDRAFT.types)VDRAFT.types=[]; drawViewBuilder(); }
+function newView(){ const a=anPrefs(); if((a.views||[]).length>=20){ toast('Max 20 view sections'); return; } VDRAFT={id:null,name:'',source:'completed',group:'day',chart:'line',tags:[],types:[]}; VDRAFT_OPENED=JSON.stringify(VDRAFT); drawViewBuilder(); }
+function editView(id){ const v=anPrefs().views.find(x=>x.id===id); if(!v)return; VDRAFT=JSON.parse(JSON.stringify(v)); if(!VDRAFT.tags)VDRAFT.tags=[]; if(!VDRAFT.types)VDRAFT.types=[]; VDRAFT_OPENED=JSON.stringify(VDRAFT); drawViewBuilder(); }
 function vSet(f,val){ if(!VDRAFT)return; const inp=document.getElementById('vName'); if(inp)VDRAFT.name=inp.value; VDRAFT[f]=val;
   if(f==='source' && val==='metric' && !VDRAFT.metricId){ const ms=(anPrefs().metrics||[]); VDRAFT.metricId=ms[0]?ms[0].id:null; }
   drawViewBuilder(); }
@@ -4849,7 +4878,7 @@ function drawViewBuilder(){
   }
   const w=anWindow();
   h+='<label>Preview</label><div class="anViewBody vPreview">'+renderView(VDRAFT,w[0],w[1])+'</div>';
-  h+='<div class="rowBtns">'+(VDRAFT.id?'<button class="btn danger" onclick="delView()">Delete</button>':'')+(VDRAFT.id?'<button class="btn ghost" onclick="cloneView()">Clone</button>':'')+'<button class="btn ghost" onclick="cancelView()">Cancel</button><button class="btn primary" onclick="saveView()">Save</button></div>';
+  h+='<div class="rowBtns">'+(VDRAFT.id?'<button class="btn danger" onclick="delView()">Delete</button>':'')+(VDRAFT.id?'<button class="btn ghost" onclick="cloneView()">Clone</button>':'')+'<button class="btn ghost" onclick="askCloseSheet()">Cancel</button><button class="btn primary" onclick="saveView()">Save</button></div>';
   sheet.innerHTML=h;
   document.getElementById('scrim').classList.add('show');
   bindTips('.spkHit'); bindTips('.barHit'); bindHeatTooltips();
@@ -5094,9 +5123,11 @@ function evOpenActivityRange(from,to){
 function evOpenTaskHistory(id){
   const t=(S.tasks||[]).find(x=>x.id===id);
   const title=(EDIT&&EDIT.id===id&&EDIT.title)||(t&&t.title)||'';
-  closeSheet();
-  _evTaskId=id; _evTaskTitle=title; _evPage=0; _evFilterType='all'; _evSearchQuery='';
-  if(TAB==='activity') render(); else switchTab('activity',0);
+  const go=()=>{
+    _evTaskId=id; _evTaskTitle=title; _evPage=0; _evFilterType='all'; _evSearchQuery='';
+    if(TAB==='activity') render(); else switchTab('activity',0);
+  };
+  if(typeof askCloseSheet==='function') askCloseSheet(go); else { closeSheet(); go(); }
 }
 function viewActivity(){
   let h='<div class="anWrap"><div class="anHeaderRow"><h2>&#128203; Activity</h2></div>';
@@ -5343,7 +5374,7 @@ function renderEventDetail(from,to){
 
       // Search bar
       h+='<div class="evSearchRow">'+
-         '<input type="text" class="evSearchInput" placeholder="Search events or tasks..." value="'+esc(_evSearchQuery)+'" oninput="evSetSearch(this.value)">'+
+         '<input type="text" id="evSearch" class="evSearchInput" placeholder="Search events or tasks..." value="'+esc(_evSearchQuery)+'" oninput="evSetSearch(this.value)">'+
          '<button class="evSearchReset" style="display:'+(_evSearchQuery?'block':'none')+'" onclick="evSetSearch(\'\')">&times;</button>'+
          '</div>';
 
@@ -5427,7 +5458,7 @@ function renderEventDetail(from,to){
 
       else if (_NEWK[e.kind]) {
         badgeName=_evCatBadgeName(cat); badgeClass=_evCatBadgeClass(cat);
-        if (e.kind==='create'){ icon='🆕'; desc='Created '+(e.taskType||'task')+' '+titleHtml; }
+        if (e.kind==='create'){ icon='🆕'; desc='Created '+esc(String(e.taskType||'task'))+' '+titleHtml; }
         else if (e.kind==='edit'){ icon='✏️';
           const _summ=[]; let _detail='';
           if(Array.isArray(e.changes)){
@@ -5458,7 +5489,7 @@ function renderEventDetail(from,to){
           }
           desc='Edited '+titleHtml+(_summ.length?' &middot; <span class="evNotes">'+_summ.join(', ')+'</span>':'')+_detail;
         }
-        else if (e.kind==='delete'){ icon='🗑️'; desc='Deleted '+(e.taskType||'task')+' '+titleHtml; }
+        else if (e.kind==='delete'){ icon='🗑️'; desc='Deleted '+esc(String(e.taskType||'task'))+' '+titleHtml; }
         else if (e.kind==='uncomplete'){ icon='↩️'; desc='Reverted '+titleHtml; }
         else if (e.kind==='rewardCreate'){ icon='🎁'; desc='Created reward '+titleHtml; badgeName='System'; badgeClass='evBadge-system'; }
         else if (e.kind==='rewardEdit'){ icon='🎁'; desc='Edited reward '+titleHtml; badgeName='System'; badgeClass='evBadge-system'; }
@@ -5691,9 +5722,15 @@ function render(){
   renderStats();
   updateHeaderHeightVar();
   const v=document.getElementById('view');
+  // Activity: the list is read later, so keep the shown one until then (no jump, the search stays).
+  const evOld = TAB==='activity' ? document.getElementById('anEventDetail') : null;
   v.innerHTML = _bootGateBanner() + (TAB==='habits'?viewHabits() : TAB==='dailies'?viewDailies() : TAB==='todos'?viewTodos() : TAB==='analytics'?viewAnalytics() : TAB==='activity'?viewActivity() : viewRewards());
   if(TAB==='analytics') initAnalytics();
-  if(TAB==='activity') evRenderActivity();
+  if(TAB==='activity'){
+    const evNew = evOld && document.getElementById('anEventDetail');
+    if(evNew && evNew!==evOld) evNew.replaceWith(evOld);
+    evRenderActivity();
+  }
   document.body.classList.toggle('tab-analytics', TAB==='analytics');
   document.body.classList.toggle('bootSyncing', _bootRolloverPending); // D3 todo 11 layer 2
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===TAB));
@@ -5840,17 +5877,19 @@ function enableTouchDrag(card){
       }
       _lastY=tt.clientY;
     };
+    // On the card, not on window: a touch ends on the element it began on, also when a
+    // render removed that card, and then the event does not reach window.
     const onEnd=()=>{
       clearTimeout(_tTimer); _tTimer=null;
       card.removeEventListener('touchmove',onMove);
-      window.removeEventListener('touchend',onEnd);
-      window.removeEventListener('touchcancel',onEnd);
+      card.removeEventListener('touchend',onEnd);
+      card.removeEventListener('touchcancel',onEnd);
       if(_tActive){ endTouchDrag(); }              // finish an active drag (no fling)
       else if(_isScroll && !_tSubActive){ startInertia(_vel); }    // coast after a manual scroll flick
     };
     card.addEventListener('touchmove',onMove,{passive:false});
-    window.addEventListener('touchend',onEnd);
-    window.addEventListener('touchcancel',onEnd);
+    card.addEventListener('touchend',onEnd);
+    card.addEventListener('touchcancel',onEnd);
   },{passive:false});
 }
 
@@ -5920,6 +5959,7 @@ function resetDragState(){
   if(_tGhost){ _tGhost.remove(); _tGhost=null; }
   if(_tDrag){ _tDrag.style.touchAction=''; _tDrag.classList.remove('dragging'); _tDrag=null; }
   _tActive=false;
+  _dragEl=null; _dragSubEl=null; // a removed card gets no dragend
   if(typeof resetSubDragState==='function') resetSubDragState();
   if(typeof resetEditDragState==='function') resetEditDragState();
 }
@@ -6033,8 +6073,8 @@ function enableSubTouchDrag(subitem) {
       clearTimeout(_tSubTimer);
       _tSubTimer = null;
       subitem.removeEventListener('touchmove', onMove);
-      window.removeEventListener('touchend', onEnd);
-      window.removeEventListener('touchcancel', onEnd);
+      subitem.removeEventListener('touchend', onEnd);
+      subitem.removeEventListener('touchcancel', onEnd);
       
       if (_tSubActive) {
         commitSubOrder(_dragSubTaskId);
@@ -6043,8 +6083,8 @@ function enableSubTouchDrag(subitem) {
     };
 
     subitem.addEventListener('touchmove', onMove, { passive: false });
-    window.addEventListener('touchend', onEnd);
-    window.addEventListener('touchcancel', onEnd);
+    subitem.addEventListener('touchend', onEnd);
+    subitem.addEventListener('touchcancel', onEnd);
   }, { passive: false });
 }
 
@@ -6093,13 +6133,17 @@ function commitSubOrder(taskId) {
   const currentSubitems = [...document.querySelectorAll('#view .subitem[data-task-id="' + taskId + '"]')];
   if (!currentSubitems.length) return;
   
-  const newChecklist = [];
+  const newChecklist = [], taken = new Set();
   currentSubitems.forEach(subitem => {
     const idx = parseInt(subitem.dataset.idx, 10);
-    if (task.checklist[idx]) {
+    if (task.checklist[idx] && !taken.has(idx)) {
+      taken.add(idx);
       newChecklist.push(task.checklist[idx]);
     }
   });
+  // The rows on screen are not this checklist (a sync changed it): no order to store,
+  // and writing only the rows found would delete the others.
+  if (newChecklist.length !== task.checklist.length) { render(); return; }
   
   task.checklist = newChecklist;
   task.updatedAt = now();
@@ -6203,8 +6247,8 @@ function enableEditChecklistDragReorder(){
         
         const onEnd = () => {
           handle.removeEventListener('touchmove', onMove);
-          window.removeEventListener('touchend', onEnd);
-          window.removeEventListener('touchcancel', onEnd);
+          handle.removeEventListener('touchend', onEnd);
+          handle.removeEventListener('touchcancel', onEnd);
           
           if (_tEditActive) {
             commitEditChecklistOrder();
@@ -6213,8 +6257,8 @@ function enableEditChecklistDragReorder(){
         };
         
         handle.addEventListener('touchmove', onMove, { passive: false });
-        window.addEventListener('touchend', onEnd);
-        window.addEventListener('touchcancel', onEnd);
+        handle.addEventListener('touchend', onEnd);
+        handle.addEventListener('touchcancel', onEnd);
       }, { passive: true });
     }
   });
@@ -6253,7 +6297,7 @@ function commitOrder(){
   const cards=[...document.querySelectorAll('#view .task[draggable="true"]')];
   if(!cards.length) return;
   const list=cards[0].dataset.list;
-  const order=cards.map(c=>c.dataset.id);
+  const order=[...new Set(cards.map(c=>c.dataset.id))]; // two cards with one id must not store the record twice
   if(list==='rewards'){
     // 2026-09-18 (round 2): in-place permutation of the VISIBLE rows only, the same
     // shape the task branch below was given. `sort((a,b)=>order.indexOf(a.id)-...)`
@@ -6461,6 +6505,7 @@ function openEdit(id,type){
     EDIT._tempReminderDays = [true,true,true,true,true,true,true];
   }
   drawSheet();
+  EDIT_OPENED = JSON.stringify(EDIT); // for sheetDirty()
   document.getElementById('scrim').classList.add('show');
   // 2026-09-23 (edit-title-autofocus): land focus + full selection on Title so a
   // freshly opened sheet is typable at once -- the first keystroke replaces the
@@ -6489,14 +6534,14 @@ function drawReminderEditor(t) {
     // Time picker
     h += '<div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">';
     h += '<label style="margin:0;white-space:nowrap;font-size:12px;width:60px">Time</label>';
-    h += '<input type="time" id="eReminderTime" value="' + (t._tempReminderTime || '09:00') + '" onchange="EDIT._tempReminderTime=this.value" style="margin:0;flex:1">';
+    h += '<input type="time" id="eReminderTime" value="' + esc(String(t._tempReminderTime || '09:00')) + '" onchange="EDIT._tempReminderTime=this.value" style="margin:0;flex:1">';
     h += '</div>';
     
     if (t.type === 'todo') {
       // Date picker for to-dos
       h += '<div style="display:flex;gap:12px;align-items:center">';
       h += '<label style="margin:0;white-space:nowrap;font-size:12px;width:60px">Date</label>';
-      h += '<input type="date" id="eReminderDate" value="' + (t._tempReminderDate || '') + '" onchange="EDIT._tempReminderDate=this.value" style="margin:0;flex:1">';
+      h += '<input type="date" id="eReminderDate" value="' + esc(String(t._tempReminderDate || '')) + '" onchange="EDIT._tempReminderDate=this.value" style="margin:0;flex:1">';
       h += '</div>';
     } else if (t.type === 'habit') {
       // Day selector for habits
@@ -6528,6 +6573,7 @@ function drawReminderEditor(t) {
 // Deleting a task or an image never deletes a blob (orphan sweep is deferred).
 const ATT_MAX = 5;
 const ATT_FULL_EDGE = 1600, ATT_THUMB_EDGE = 256;
+let ATT_ADDING = null;    // the EDIT that pictures are being added to
 const ATT_URLS = {};      // blob key -> object URL (memory only)
 const ATT_INFLIGHT = {};  // blob key -> Promise (de-duplicates downloads)
 const ATT_MISS = {};      // blob key -> last failed attempt (ms), 60 s cool-down
@@ -6676,7 +6722,8 @@ function attRailItem(t){
 // Editor sheet section (reads EDIT).
 function attEditorBlock(t){
   const a = attList(t);
-  let h = '<label>Images</label><div class="attGrid" id="eAtt">';
+  const adding = ATT_ADDING !== null && ATT_ADDING === t;
+  let h = '<div id="eAttBlock"><label>Images</label><div class="attGrid" id="eAtt">';
   a.forEach(function(x, i){
     h += '<div class="attItem" onclick="attOpenViewerEdit(' + i + ')">' + attThumbImg(x.sha, 'attThumb') +
       '<button type="button" class="attDel" title="Remove image" onclick="event.stopPropagation();attRemove(' + i + ')">✕</button></div>';
@@ -6684,31 +6731,38 @@ function attEditorBlock(t){
   h += '</div>';
   const full = a.length >= ATT_MAX;
   h += '<input type="file" id="eAttFile" accept="image/*" multiple style="display:none" onchange="attPickFiles(this)">';
-  h += '<button type="button" class="btn ghost" style="padding:8px" ' + (full ? 'disabled' : '') + ' onclick="document.getElementById(\'eAttFile\').click()">+ Add image</button>';
+  h += '<button type="button" class="btn ghost" style="padding:8px" ' + (full || adding ? 'disabled' : '') + ' onclick="document.getElementById(\'eAttFile\').click()">' + (adding ? 'Adding…' : '+ Add image') + '</button>';
   if(full) h += '<div class="small" style="margin-top:6px">Up to ' + ATT_MAX + ' images per task.</div>';
-  return h;
+  return h + '</div>';
+}
+// Redraws only the picture block, so the text field in use keeps its focus.
+function attRedrawBlock(){
+  const el = document.getElementById('eAttBlock');
+  if(el) el.outerHTML = attEditorBlock(EDIT); else drawSheet();
 }
 async function attPickFiles(input){
   const files = Array.from((input && input.files) || []);
   if(input) input.value = '';
-  if(!EDIT || !files.length) return;
+  if(!EDIT || !files.length || ATT_ADDING === EDIT) return;
+  const ed = EDIT;  // the pictures belong to this task, also when another editor opens meanwhile
   let failed = 0;
-  for(const f of files){
-    if(!EDIT) return; // sheet closed mid-processing
+  ATT_ADDING = ed; attRedrawBlock();
+  try{ for(const f of files){
+    if(EDIT !== ed) return; // sheet closed mid-processing
     if(attList(EDIT).length >= ATT_MAX){ toast('Up to ' + ATT_MAX + ' images per task'); break; }
     try{
       const r = await attProcessFile(f);
       await attPut(r.sha, r.fullBlob, true);
       await attPut(r.sha + '_t', r.thumbBlob, true);
-      if(!EDIT) return;
+      if(EDIT !== ed) return;
       if(!Array.isArray(EDIT.attachments)) EDIT.attachments = [];
       if(!EDIT.attachments.some(function(x){ return x && x.sha === r.sha; })){
         EDIT.attachments.push({id:uid(), sha:r.sha, mime:'image/jpeg', w:r.w, h:r.h, bytes:r.bytes, addedAt:Date.now()});
       }
     }catch(e){ failed++; }
-  }
+  } } finally { if(ATT_ADDING === ed) ATT_ADDING = null; }
   if(failed) toast(failed + ' image' + (failed > 1 ? 's' : '') + ' could not be added');
-  if(EDIT) drawSheet();
+  if(EDIT === ed) attRedrawBlock();
 }
 function attRemove(i){
   if(!EDIT || !Array.isArray(EDIT.attachments)) return;
@@ -6769,23 +6823,30 @@ function attViewerGo(d){
 }
 function attViewerApply(){
   const img = ATTV.el.querySelector('img');
+  // the picture cannot be moved off the screen
+  const w = ATTV.el.clientWidth, h = ATTV.el.clientHeight;
+  if(w > 0 && h > 0){
+    ATTV.tx = Math.min(0, Math.max(w * (1 - ATTV.s), ATTV.tx));
+    ATTV.ty = Math.min(0, Math.max(h * (1 - ATTV.s), ATTV.ty));
+  }
   img.style.transform = 'translate(' + ATTV.tx + 'px,' + ATTV.ty + 'px) scale(' + ATTV.s + ')';
 }
 function attViewerLoad(){
   const el = ATTV.el, img = el.querySelector('img'), msg = el.querySelector('.avMsg');
-  const it = ATTV.items[ATTV.i], sha = it.sha, mine = ATTV.i;
+  const it = ATTV.items[ATTV.i], sha = it.sha, mine = ATTV.load = (ATTV.load || 0) + 1;
   ATTV.s = 1; ATTV.tx = 0; ATTV.ty = 0; attViewerApply();
   el.querySelector('.avCount').textContent = ATTV.items.length > 1 ? (ATTV.i + 1) + ' / ' + ATTV.items.length : '';
   el.querySelector('.avPrev').style.display = el.querySelector('.avNext').style.display = ATTV.items.length > 1 ? '' : 'none';
   img.removeAttribute('src'); msg.textContent = 'Loading…';
   attEnsure(sha).then(function(url){
-    if(ATTV.i !== mine || !el.classList.contains('show')) return;
+    if(ATTV.load !== mine || !el.classList.contains('show')) return;
     if(url){ img.src = url; msg.textContent = ''; return; }
     attEnsure(sha + '_t').then(function(turl){
-      if(ATTV.i !== mine || !el.classList.contains('show')) return;
+      if(ATTV.load !== mine || !el.classList.contains('show')) return;
       if(turl) img.src = turl;
     });
-    msg.textContent = 'Image not available yet (it will load after the next sync)';
+    let on = false; try{ on = !!window.QuestaSync.cfg().enabled; }catch(e){}
+    msg.textContent = on ? 'Image not available yet (it will load after the next sync)' : 'Image is not on this device (sync is off)';
   });
 }
 function attPtrDown(e){
@@ -6944,12 +7005,13 @@ function drawSheet(){
   h+=tagEditorBlock(t);
   h+='<div class="rowBtns">'+(t.id?'<button class="btn danger" onclick="deleteTask()">Delete</button>':'')+
     (t.id?'<button class="btn ghost" onclick="evOpenTaskHistory(\''+jsq(String(t.id))+'\')">History</button>':'')+
-    '<button class="btn ghost" onclick="closeSheet()">Cancel</button>'+
+    '<button class="btn ghost" onclick="askCloseSheet()">Cancel</button>'+
     (S.prefs.saveBtnTop?'':'<button class="btn primary" onclick="saveTask()">Save</button>')+'</div>';
   sheet.innerHTML=h;
   if(typeof enableEditChecklistDragReorder==='function') enableEditChecklistDragReorder();
 }
 function saveTask(){
+  if(typeof ATT_ADDING!=='undefined' && ATT_ADDING && ATT_ADDING===EDIT){ toast('Images are still being added. Save again in a moment.'); return; }
   EDIT.title=document.getElementById('eTitle').value.trim()||'Untitled';
   EDIT.notes=document.getElementById('eNotes').value;
   document.querySelectorAll('#eCheck .ci input[type=text]').forEach((inp,i)=>{ if(EDIT.checklist[i]) EDIT.checklist[i].text=inp.value; });
@@ -6984,10 +7046,13 @@ function saveTask(){
     } else if (kind === 'daily') {
       r.days = EDIT.repeat || [true,true,true,true,true,true,true];
     }
-    EDIT.reminders = [r];
+    EDIT.reminders = [r].concat((EDIT.reminders || []).slice(1)); // the sheet shows only the first one
   } else {
-    EDIT.reminders = [];
+    // switched off here: the first one goes. One that was already off when the sheet opened stays.
+    const _r0 = ((typeof EDIT_BASE !== 'undefined' && EDIT_BASE && EDIT_BASE.reminders) || [])[0];
+    EDIT.reminders = (EDIT.reminders || []).slice(_r0 && _r0.enabled ? 1 : 0);
   }
+  if(EDIT._tagText || EDIT._newTags) commitDraftTags(); else delete EDIT._tagText;
   delete EDIT._reminderEnabled;
   delete EDIT._tempReminderTime;
   delete EDIT._tempReminderDate;
@@ -7133,6 +7198,7 @@ function copyEditTask(){
 // tests/paste-edit-task.test.js matches these two functions as ONE adjacent span,
 // so nothing may be inserted between them.
 async function pasteEditTask(){
+  const ed = EDIT; // the paste belongs to this editor only
   if (!navigator.clipboard || !navigator.clipboard.readText) {
     toast('Clipboard paste is blocked or unsupported in this browser');
     return;
@@ -7148,7 +7214,7 @@ async function pasteEditTask(){
     text = '';
   }
   if (text) {
-    applyPaste(text);
+    if (EDIT === ed) applyPaste(text);
     return;
   }
   if (clipboardWorked) {
@@ -7166,7 +7232,7 @@ async function pasteEditTask(){
     ta.removeEventListener('paste', onPaste);
     if (ta.parentNode) document.body.removeChild(ta);
     const v = ta.value.trim();
-    if (v) applyPaste(v);
+    if (v && EDIT === ed) applyPaste(v);
     else toast('Paste cancelled');
   };
   const onPaste = () => setTimeout(() => {
@@ -7174,7 +7240,7 @@ async function pasteEditTask(){
     ta.removeEventListener('paste', onPaste);
     if (ta.parentNode) document.body.removeChild(ta);
     const v = ta.value.trim();
-    if (v) applyPaste(v);
+    if (v && EDIT === ed) applyPaste(v);
     else toast('Paste cancelled');
   }, 100);
   const onKey = (e) => {
@@ -7183,6 +7249,7 @@ async function pasteEditTask(){
       finish();
     }
     if (e.key === 'Escape') {
+      e.preventDefault(); // closes this box, not the editor behind it
       ta.removeEventListener('keydown', onKey);
       ta.removeEventListener('paste', onPaste);
       if (ta.parentNode) document.body.removeChild(ta);
@@ -7193,6 +7260,7 @@ async function pasteEditTask(){
   ta.addEventListener('keydown', onKey);
 }
 function applyPaste(text){
+  if (!EDIT) return;
   const lines = text.split(/\r?\n/);
   if (lines.length === 1) {
     EDIT.title = text;
@@ -7234,7 +7302,8 @@ function applyPaste(text){
     }
   }
   if (!hasChecklistMarker && checklistItems.length === 0) {
-    const firstSubtaskIdx = lines.findIndex(l => /^\s*-\s*\[([ xX]?)\]/.test(l) || /^\s*-\s/.test(l));
+    const notesIdx = lines.findIndex(l => l.trim() === 'Notes:'); // "- " lines in the notes are notes
+    const firstSubtaskIdx = (notesIdx < 0 ? lines : lines.slice(0, notesIdx)).findIndex(l => /^\s*-\s*\[([ xX]?)\]/.test(l) || /^\s*-\s/.test(l));
     if (firstSubtaskIdx > 0) {
       titleLines = lines.slice(0, firstSubtaskIdx);
       for (let i = firstSubtaskIdx; i < lines.length; i++) {
@@ -7255,11 +7324,19 @@ function applyPaste(text){
       }
     }
   }
+  // With a checklist or notes the first line is the title; other lines before them are notes.
+  let extra = '';
+  if (checklistItems.length > 0 || hasNotesMarker) {
+    while (titleLines.length && !titleLines[0].trim()) titleLines.shift();
+    extra = titleLines.slice(1).join('\n').trim();
+    titleLines = titleLines.slice(0, 1);
+  }
   const parsedTitle = titleLines.join(' ').trim();
   if (parsedTitle) EDIT.title = parsedTitle;
-  if (checklistItems.length > 0) EDIT.checklist = checklistItems;
+  if (checklistItems.length > 0) EDIT.checklist = (EDIT.checklist || []).concat(checklistItems);
   const parsedNotes = notesLines.join('\n').trim();
   if (parsedNotes) EDIT.notes = parsedNotes;
+  if (extra) EDIT.notes = parsedNotes ? extra + '\n' + parsedNotes : [EDIT.notes, extra].filter(Boolean).join('\n');
   drawSheet();
   toast('Task pasted');
 }
@@ -7273,6 +7350,26 @@ function deleteTask(){
   });
 }
 function closeSheet(){ document.getElementById('scrim').classList.remove('show'); EDIT=null; if(VDRAFT){ VDRAFT=null; MEDIT=null; MBUILD=false; if(TAB==='analytics') refreshAnalytics(); } }
+// What the open sheet would lose when it is closed now: 'task', 'view', 'reward' or ''.
+let EDIT_OPENED='', VDRAFT_OPENED='', MEDIT_OPENED='';
+function sheetDirty(){
+  const el=id=>document.getElementById(id), val=(id,was)=>{ const x=el(id); return x?x.value:was; };
+  if(EDIT && el('eTitle')) return (ATT_ADDING===EDIT || JSON.stringify(EDIT)!==EDIT_OPENED)?'task':'';
+  if(VDRAFT && MBUILD && MEDIT) return (JSON.stringify(VDRAFT)!==VDRAFT_OPENED || JSON.stringify(MEDIT)!==MEDIT_OPENED || val('mName',MEDIT.name)!==MEDIT.name || val('mKw',MEDIT.keyword)!==MEDIT.keyword)?'view':'';
+  if(VDRAFT) return (JSON.stringify(VDRAFT)!==VDRAFT_OPENED || val('vName',VDRAFT.name)!==(VDRAFT.name||''))?'view':'';
+  if(REDIT && el('rTitle') && !REP) return (el('rTitle').value!==(REDIT.title||'') || el('rCost').value!==String(REDIT.cost) || el('rNotes').value!==(REDIT.notes||''))?'reward':'';
+  return '';
+}
+// Every way out of a sheet that does not save (Cancel, a tap beside it, Back, Escape, History).
+// closeSheet() itself stays without a question: saving ends in it.
+function askCloseSheet(then){
+  const close=()=>{ closeSheet(); closeRepSheet(); if(typeof then==='function') then(); };
+  const what=sheetDirty(); if(!what){ close(); return; }
+  const ed=EDIT, vd=VDRAFT;
+  confirmDialog('Discard changes?','You have unsaved changes in this '+what+'.').then(ok=>{
+    if(ok && EDIT===ed && VDRAFT===vd) close();
+  });
+}
 let REDIT=null;
 function openReward(id){
   // 2026-09-18: same stale-id guard as openEdit — a concurrently deleted reward made
@@ -7293,14 +7390,16 @@ function openReward(id){
     '<label>Cost (gold)</label><input type="text" id="rCost" value="'+esc(String(REDIT.cost))+'">'+
     '<label>Notes</label><textarea id="rNotes">'+esc(REDIT.notes)+'</textarea>'+
     '<div class="rowBtns">'+(REDIT.id?'<button class="btn danger" onclick="delReward()">Delete</button>':'')+
-    '<button class="btn ghost" onclick="closeSheet()">Cancel</button>'+
+    '<button class="btn ghost" onclick="askCloseSheet()">Cancel</button>'+
     (S.prefs.saveBtnTop?'':'<button class="btn primary" onclick="saveReward()">Save</button>')+'</div>';
   sheet.innerHTML=h;
   document.getElementById('scrim').classList.add('show');
 }
 function saveReward(){
+  const _rawCost=document.getElementById('rCost').value.trim(), _cost=parseFloat(_rawCost.replace(',','.')); // "2,50" is 2.5, as in the Android app
+  if(_rawCost && !Number.isFinite(_cost)){ toast('The cost must be a number'); return; }
   REDIT.title=document.getElementById('rTitle').value.trim()||'Reward';
-  REDIT.cost=Math.max(0,parseFloat(document.getElementById('rCost').value)||0);
+  REDIT.cost=Math.max(0,_cost||0);
   REDIT.notes=document.getElementById('rNotes').value;
   REDIT.updatedAt=now();
   const _rwNew=!REDIT.id;
@@ -7942,7 +8041,7 @@ function openCat(catKey){
         '<div class="catSettingMain">'+
           '<div class="catSettingLabel">'+esc(s.label)+'</div>'+
           '<div class="catSettingSlider">'+
-            '<input type="range" min="'+s.min+'" max="'+s.max+'" step="'+s.step+'" value="'+cp+'" id="catCardThick" oninput="S.prefs.cardThick=+this.value;applyCardThick();document.getElementById(\'catSliderVal\').textContent=(this.value===\'0\'?\''+esc(s.defLabel)+'\':(\'\'+this.value+\''+esc(s.unit)+'\'))">'+
+            '<input type="range" min="'+s.min+'" max="'+s.max+'" step="'+s.step+'" value="'+cp+'" id="catCardThick" oninput="S.prefs.cardThick=+this.value;applyCardThick();document.getElementById(\'catSliderVal\').textContent=(this.value===\'0\'?\''+esc(s.defLabel)+'\':(\'+\'+this.value+\' '+esc(s.unit)+'\'))" onchange="save()">'+
             '<span class="catSliderVal" id="catSliderVal">'+esc(disp)+'</span>'+
           '</div>'+
         '</div>'+
@@ -8904,12 +9003,8 @@ async function exportShare(blob, filename, eventCount, opts) {
     await navigator.share({files: [shareFile]});
     shared = true;
   } catch(e) {
-    if (e.name === 'AbortError') {
-      closeSheet();
-    } else {
-      toast('Share failed: ' + e.name);
-      closeSheet();
-    }
+    // the chooser stays open, so the file can be saved in another way
+    if (e.name !== 'AbortError') toast('Share failed: ' + e.name);
   }
   if (shared) {
     // A CSV or Markdown file is NOT a backup: it is lossy and cannot be
@@ -9063,7 +9158,17 @@ function showExportSectionPicker(){
 // straight away.
 function exportData(){ showExportSectionPicker(); }
 
+// For results that come late: a test whether the sheet still shows the step it was started from.
+function sheetStep(){
+  const head=()=>{ const h=document.querySelector('#sheet h2, #sheet h3'); return h ? h.textContent : ''; };
+  const open=()=>document.getElementById('scrim').classList.contains('show');
+  const was=open(), title=head();
+  return ()=> !was || (open() && head()===title);
+}
 function runExport(sectionKeys){
+  const still = sheetStep(), btn = document.getElementById('expFmtJson');
+  const label = btn ? btn.textContent : '';
+  if(btn){ btn.disabled = true; btn.textContent = 'Preparing…'; }
   const keys = (Array.isArray(sectionKeys) && sectionKeys.length) ? sectionKeys : ioAllSectionKeys();
   const wantEvents = keys.indexOf('events') !== -1;
   // backups are for debugging: user-facing export downloads must include
@@ -9104,7 +9209,7 @@ function runExport(sectionKeys){
       return events;
     })
     .then(events => {
-      if(events === null) return null;             // user declined a short export
+      if(events === null || !still()) return null;  // user declined a short export, or left
       // 2026-09-18 (round 2): NO empty-shell fallback. This used to be
       // `.catch(() => buildBackupFile([]))`, which turned any build failure — a
       // RangeError from JSON.stringify on a huge store, an OOM in new Blob() on a
@@ -9118,7 +9223,7 @@ function runExport(sectionKeys){
       return buildBackupFile(events, keys);
     })
     .then(res => {
-      if(!res) return;
+      if(!res || !still()) return;
       // Only a full backup may go to the fixed Dropbox path and stop the reminder.
       const opts = res.partial ? { isBackup:false, title:'Export part of your data',
         hint:'Restores only the parts you ticked. This is not a full backup.', logNote:'Created partial export' } : {};
@@ -9131,7 +9236,8 @@ function runExport(sectionKeys){
     .catch(e => {
       try{ if(typeof _qDiagPush === "function") _qDiagPush('exportFailed', { error: (e && e.message) || String(e) }); }catch(_){}
       alertDialog('Export Error', 'Could not create the backup file: ' + ((e && e.message) || String(e)));
-    });
+    })
+    .then(()=>{ if(btn){ btn.disabled = false; btn.textContent = label; } });
 }
 // --- Format step -------------------------------------------------------------
 // Sits between the section picker and the save chooser. Backup JSON is the
@@ -9522,10 +9628,12 @@ async function updateLastExportText(){
 }
 
 function openRestorePicker(){
+  const still = sheetStep();
   (async () => {
     if(_flushPromise) await _flushPromise;
     try {
       const snapshots = await listSnapshots();
+      if(!still()) return; // Settings was closed meanwhile
       const verified = snapshots.filter(s => s.verified);
       if(verified.length === 0){
         alertDialog('Restore', 'No verified local snapshots found. Save your progress first (it auto-saves), then snapshots are created when you close the app.');
@@ -9732,7 +9840,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{ switchTab(b.d
     if(e.touches.length!==1){ multi=true; tracking=false; return; }
     multi=false;
     if(inHGesture(e.target)){ tracking=false; return; }
-    if(document.querySelector('.scrim.show, .optScrim.show, .yScrim.show')){ tracking=false; return; }
+    if(document.querySelector('.scrim.show, .optScrim.show, .yScrim.show, .deathOverlay.show, #attViewer.show')){ tracking=false; return; }
     sx=e.touches[0].clientX; sy=e.touches[0].clientY; tracking=true;
   },{passive:true});
 
@@ -9763,7 +9871,53 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{ switchTab(b.d
 document.addEventListener('visibilitychange', () => { if(document.hidden) flushSnapshot(); });
 window.addEventListener('pagehide', () => { flushSnapshot(); });
 
-document.getElementById('scrim').onclick=e=>{ if(e.target.id==='scrim'){ closeSheet(); closeRepSheet(); } };
+// Only a press that also began beside the sheet closes it: selecting text with the mouse and
+// letting go outside gives a click on the scrim too.
+let _scrimDown=null;
+document.getElementById('scrim').onpointerdown=e=>{ _scrimDown=e.target; };
+document.getElementById('scrim').onclick=e=>{
+  const from=_scrimDown; _scrimDown=null;
+  if(e.target.id==='scrim' && (!from || from===e.target)) askCloseSheet();
+};
+// Back key and Escape close the top window instead of leaving the app. While a window is open
+// there is one extra history entry ({layer:1}); the picture viewer has its own.
+const LAYERS=['scrim','optScrim','confirmOverlay','deathOverlay'];
+const layerShown=id=>{ const el=document.getElementById(id); return !!(el && el.classList.contains('show')); };
+let _layerPushed=false, _layerBacking=false;   // our entry is in the history / our own history.back() is on its way
+try{ _layerPushed=!!(history.state && history.state.layer); }catch(e){}
+function layerSync(){
+  if(_layerBacking) return;                     // popstate calls this again
+  const open=LAYERS.some(layerShown);
+  try{
+    if(open && !_layerPushed){ history.pushState({layer:1}, ''); _layerPushed=true; }
+    else if(!open && _layerPushed){ _layerPushed=false; _layerBacking=true; history.back(); }
+  }catch(e){ _layerBacking=false; }
+}
+function closeTopLayer(){
+  if(layerShown('confirmOverlay')){
+    const no=document.getElementById('confirmNoBtn'), yes=document.getElementById('confirmYesBtn');
+    (no.style.display==='none' ? yes : no).click();   // a notice has only OK
+  }
+  else if(layerShown('deathOverlay')) document.getElementById('deathOverlay').classList.remove('show');
+  else if(layerShown('yScrim')) return;               // the question about yesterday needs an answer
+  else if(layerShown('optScrim')) closeOpt();
+  else if(layerShown('scrim')) askCloseSheet();
+}
+window.addEventListener('popstate', e=>{
+  if(_layerBacking){ _layerBacking=false; layerSync(); return; }
+  if((e.state && e.state.layer) || !_layerPushed) return;   // the viewer's entry, or none of ours
+  _layerPushed=false; closeTopLayer(); layerSync();
+});
+document.addEventListener('keydown', e=>{
+  if(e.key!=='Escape' || e.defaultPrevented || e.isComposing || layerShown('attViewer')) return;
+  closeTopLayer();
+});
+(function(){
+  if(typeof MutationObserver!=='function') return;
+  const mo=new MutationObserver(layerSync);
+  LAYERS.forEach(id=>{ const el=document.getElementById(id); if(el) mo.observe(el, {attributes:true, attributeFilter:['class']}); });
+  layerSync();
+})();
 // Long-press on a habit's +/− button opens the bulk reps sheet (no scoring).
 (function(){
   let timer=null, startX=0, startY=0, targetId=null, sign=0;

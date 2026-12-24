@@ -40,6 +40,7 @@ function confirmDialog(title, text) {
     noBtn.style.display = ''; // Show cancel button
     yesBtn.textContent = 'Yes';
     overlay.classList.add('show');
+    try{ noBtn.focus(); }catch(e){}   // keys must not reach the field behind the question
 
     const cleanUp = (result) => {
       overlay.classList.remove('show');
@@ -1321,14 +1322,17 @@ function clearAllEvents(){
   })).catch(()=>false);
 }
 // For the reset: the automatic snapshots and the task pictures of this device. Local only, Dropbox keeps its files.
+// False when a part could not be deleted; the other part is still tried.
 async function clearSnapshotsAndPictures(){
+  let ok=true;
   try{
     const db=await idbOpen();
-    await new Promise(resolve=>{ const tx=db.transaction("backups","readwrite"); tx.objectStore("backups").clear();
-      tx.oncomplete=tx.onerror=tx.onabort=()=>resolve(); });
-  }catch(e){}
-  try{ await attTx('readwrite', st=>{ st.clear(); }); }catch(e){}
+    await new Promise((resolve,reject)=>{ const tx=db.transaction("backups","readwrite"); tx.objectStore("backups").clear();
+      tx.oncomplete=()=>resolve(); tx.onerror=tx.onabort=()=>reject(tx.error); });
+  }catch(e){ ok=false; }
+  try{ await attTx('readwrite', st=>{ st.clear(); }); }catch(e){ ok=false; }
   Object.keys(ATT_URLS).forEach(k=>{ try{ URL.revokeObjectURL(ATT_URLS[k]); }catch(e){} delete ATT_URLS[k]; });
+  return ok;
 }
 function clearSyntheticEvents(){
   return idbOpen().then(db=>new Promise((resolve)=>{
@@ -2359,13 +2363,13 @@ function startReminderScheduler() {
 }
 
 // Slots of today that this device has shown (device-local, not synced). True when `key` is
-// one of them; otherwise it is added.
-function reminderFiredHere(key) {
+// one of them; otherwise it is added if "add" is set.
+function reminderFiredHere(key, add) {
   try {
     const day = key.slice(key.lastIndexOf('|')).split('-')[0];
     const list = JSON.parse(localStorage.getItem('questa.firedReminders.v1') || '[]').filter(k => String(k).includes(day + '-'));
     if (list.includes(key)) return true;
-    localStorage.setItem('questa.firedReminders.v1', JSON.stringify(list.concat(key)));
+    if (add) localStorage.setItem('questa.firedReminders.v1', JSON.stringify(list.concat(key)));
   } catch (e) {}
   return false;
 }
@@ -2405,6 +2409,8 @@ function checkReminders() {
       } else {
         new Notification(payload.title, { body: payload.body, tag: payload.tag });
       }
+      // Only now: when showing it threw, the next minute tries again.
+      if (typeof reminderFiredHere === 'function') reminderFiredHere(fired, true);
 
       r.lastFiredKey = reminderFireKey(r, now);
       tasksChanged = true;
@@ -6971,6 +6977,8 @@ function addSubtask(){
 function onSheetKeydown(e){
   if(!e || e.key !== 'Enter' || e.isComposing || e.defaultPrevented) return;
   if(!EDIT || !document.getElementById('eTitle')) return;
+  const ask = document.getElementById('confirmOverlay');
+  if(ask && ask.classList.contains('show')) return;   // a question is open above the editor
   const t = e.target;
   if(!t) return;
   const tag = (t.tagName || '').toLowerCase();
@@ -7914,7 +7922,8 @@ function resetEverything() {
     applyCardThick();
     closeSheet();
     render();
-    if(typeof clearSnapshotsAndPictures==='function') await clearSnapshotsAndPictures();   // last: until here a failure left them for a restore
+    // last: until here a failure left them for a restore
+    if(typeof clearSnapshotsAndPictures==='function' && !(await clearSnapshotsAndPictures())) toast('Reset done, but some old snapshots or pictures could not be deleted');
   }).catch(e => {
     // 2026-09-18 (round 2): the async body had no .catch, so its rejection was
     // unobserved. The destructive steps run FIRST — the remote /events files are

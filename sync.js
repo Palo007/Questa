@@ -222,6 +222,9 @@ async function syncHandleRedirect(){
   }
 
   const redirectUri = (pkce && pkce.r) || (location.origin + location.pathname);
+  // The code leaves the address bar before the wait, whether the exchange works or not:
+  // a window opened meanwhile adds a history entry, and a later strip would clean only that one.
+  try{ history.replaceState(null, "", location.pathname); }catch(e){}
   try{
     const body = new URLSearchParams({
       code: code,
@@ -265,7 +268,6 @@ async function syncHandleRedirect(){
       }catch(e2){ _tokensLanded = false; }
     }
     localStorage.removeItem(PKCE_KEY);
-    history.replaceState(null, "", location.pathname);
     if(!_tokensLanded){
       throw new Error("could not save the Dropbox tokens (storage full?) — free some space and connect again");
     }
@@ -279,10 +281,6 @@ async function syncHandleRedirect(){
   }catch(e){
     try{ localStorage.removeItem(PKCE_KEY); }catch(e2){}
     localStorage.removeItem("questa.sync.pendingForcePush"); // never leave a sticky force-push intent behind on failure
-    // 2026-09-18 (round 2): the success path strips the querystring; this one did
-    // not, so a failed exchange left ?code=<authorization code> in the address bar
-    // permanently. Strip it here too -- the code is spent either way.
-    try{ history.replaceState(null, "", location.pathname); }catch(e2){}
     syncCfgSave({ lastError: "connect failed: " + (e && e.message || e) });
     if(typeof toast === "function") toast("Dropbox connect failed");
   }
@@ -2575,11 +2573,12 @@ async function syncUploadBackupBlob(blob){
 // lives here since it needs the Dropbox upload machinery above.
 function exportSaveDropbox(blob, filename, eventCount){
   if(typeof toast === "function") toast("Uploading backup to Dropbox\u2026");
+  const still = typeof sheetStep === "function" ? sheetStep() : () => true;   // another sheet may be open by the end
   syncUploadBackupBlob(blob).then(() => {
     if(typeof checkExportStaleness === "function") checkExportStaleness();
     if(typeof toast === "function") toast("Backup saved to Dropbox" + (eventCount ? (" (" + eventCount + " events)") : ""));
     if(typeof logEvent === "function") logEvent({ kind: "export", taskTitle: "Export Data", notes: "Saved backup to Dropbox" });
-    if(typeof closeSheet === "function") closeSheet();
+    if(typeof closeSheet === "function" && still()) closeSheet();
   }).catch(e => {
     if(typeof toast === "function") toast("Dropbox backup failed: " + ((e && e.message) || e));
   });

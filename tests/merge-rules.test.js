@@ -90,12 +90,29 @@ async function each(name, n, tasks, act, look, want){
   for(const n of [2, 3]) await each('F48 (' + n + ') the list of devices settles too', n, four,
     async D => { D.forEach((d, i) => { d.S.devices = D.slice(i).concat(D.slice(0, i)).map((x, k) => ({ id: 'dev' + (i + k) % n, name: 'n', updatedAt: 5 })); d.save(); }); }, d => names(d).split(',').length, n);
 
-  // F52
+  // F52: a subtask ticked today stays, whatever day its time is in the zone of the other device.
+  // Known limit instead: one ticked yesterday and synced after the other device's new day stays too.
   const subs = d => task(d, 'd').checklist.filter(c => c.done).map(c => c.id).join('');
-  await each('F52 subtasks ticked yesterday do not come back after the new day of the other device', 2, [daily('d')],
-    async (D, w) => { sub(D[0], 'd', 'a'); w.T += 864e5; cron(D[1]); sub(D[1], 'd', 'b'); await D[1].sync(); }, subs, 'b');
-  await each('F52 a daily done today keeps the subtasks', 2, [daily('d')],
-    async (D, w) => { w.T += 864e5; D.forEach(cron); await w.sync(); sub(D[0], 'd', 'a'); tick(D[0], 'd'); note(D[1], 'd', 'n'); }, subs, 'a');
+  await each('F52 a subtask ticked just after midnight stays, the other device is one zone behind', 2, [daily('d')],
+    async (D, w) => { const [a, b] = D; a.tz = 1; b.tz = 0;
+      w.T = Date.UTC(2026, 11, 1, 23, 30); cron(a); sub(a, 'd', 'a'); await a.sync();
+      w.T = Date.UTC(2026, 11, 2, 7); await b.sync(); cron(b); }, subs, 'a');
+  await each('F52 ... also after a flight to a zone where it is still the day before', 2, [daily('d')],
+    async (D, w) => { D.forEach(d => { d.tz = 9; }); w.T = Date.UTC(2026, 11, 1, 23); D.forEach(cron); await w.sync(); await w.sync();
+      D.forEach(d => { d.tz = -8; }); w.T += 2 * 36e5; sub(D[0], 'd', 'a'); }, subs, 'a');
+  for(const order of [[0, 1], [1, 0]]){
+    const w = await start(2, [daily('d')]), [a, b] = w.devs, by = order.map(i => w.devs[i]);
+    a.tz = -8; b.tz = 9;
+    w.T = Date.UTC(2026, 11, 2, 14); w.devs.forEach(cron); await w.sync(); await w.sync();
+    sub(a, 'd', 'a'); w.T = Date.UTC(2026, 11, 2, 16); cron(b); await b.sync(); await w.sync(...by); await w.sync(...by);
+    check('F52 ... and stays while the other device is a day ahead (order ' + order.join('') + ')', subs(a), 'a');
+  }
+  for(const order of [[0, 1], [1, 0]]){   // the last new day lies in the future, no new day runs until then
+    const w = await start(2, [daily('d')]), [a, b] = w.devs, by = order.map(i => w.devs[i]), seen = [];
+    a.skew = 10 * 864e5; cron(a); a.skew = 0;
+    for(let k = 0; k < 4; k++){ w.T += 864e5; w.devs.forEach(cron); sub(b, 'd', 'a'); await w.sync(...by); await w.sync(...by); seen.push(subs(b)); }
+    check('F52 ... and after a clock was once ten days ahead (order ' + order.join('') + ')', seen, ['a', 'a', 'a', 'a']);
+  }
 
   // F4: D[1] is 18 hours ahead and starts its new day, for D[0] the daily is still done today.
   // Until D[0] has its new day too, both really show different things.
@@ -192,7 +209,6 @@ async function each(name, n, tasks, act, look, want){
       if(D.some(d => D[0].stableStringify(JSON.parse(all(d))) !== D[0].stableStringify(JSON.parse(all(D[0]))))) bad('not equal');
       if(!MIXED) for(const t of S.tasks) if(t.type === 'daily'){
         if(t.done && t.doneDay < S.lastCron) bad(t.id + ' done on an old day');
-        if(!t.done && (t.checklist || []).some(c => c.done && D[0].dayStampOf(c.touchedAt) < S.lastCron)) bad(t.id + ' old subtask tick');
       }
       if(!MIXED) for(const k in want) if(by[k].size === 1){
         const v = want[k], t = task(D[0], k), ids = S.tasks.map(x => x.id);

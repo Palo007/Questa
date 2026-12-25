@@ -2354,6 +2354,16 @@ function findMissedReminderSlots(tasks, lastCheckMs, nowMs, includeToday) {
   out.sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : a.date + a.time > b.date + b.time ? 1 : 0));
   return out;
 }
+
+// True when the reminder just saved is for a time already past, so the user should be told.
+// Only for a to-do's single date, and only when the save switched it on or moved it: another
+// edit of an old to-do says nothing. Same rule: ReminderEditorRules.savedTooLate (Android).
+function reminderSavedTooLate(prev, r, done, now) {
+  if (done || r.kind !== 'once' || !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return false;
+  if (prev && prev.enabled && prev.kind === 'once' && prev.date === r.date && prev.time === r.time) return false;
+  const p = n => String(n).padStart(2, '0');
+  return r.date + ' ' + r.time < now.getFullYear() + '-' + p(now.getMonth()+1) + '-' + p(now.getDate()) + ' ' + p(now.getHours()) + ':' + p(now.getMinutes());
+}
 /* END_REMINDER_HELPERS */
 let _schedulerInterval = null;
 function startReminderScheduler() {
@@ -7079,6 +7089,7 @@ function saveTask(){
   // bare `c.text.trim()` then threw a TypeError out of saveTask BEFORE anything was
   // written, so Save did nothing at all and the whole edit was lost with no message.
   EDIT.checklist=(EDIT.checklist||[]).filter(c=>c && (c.text||'').trim());
+  let _tooLate = false;
   if (EDIT._reminderEnabled) {
     const kind = EDIT.type === 'todo' ? 'once' : (EDIT.type === 'daily' ? 'daily' : 'weekly');
     const _prevRem = (EDIT.reminders && EDIT.reminders[0]) || null;
@@ -7104,6 +7115,7 @@ function saveTask(){
     } else if (kind === 'daily') {
       r.days = EDIT.repeat || [true,true,true,true,true,true,true];
     }
+    _tooLate = kind === 'once' && reminderSavedTooLate(_prevRem, r, EDIT.done, new Date());
     EDIT.reminders = [r].concat((EDIT.reminders || []).slice(1)); // the sheet shows only the first one
   } else {
     // switched off here: the first one goes. One that was already off when the sheet opened stays.
@@ -7227,6 +7239,7 @@ function saveTask(){
     setTimeout(() => window.scrollTo({top:0, behavior:'smooth'}), 50);
   }
   closeSheet(); save(); render();
+  if (_tooLate) toast('Saved, but the reminder time has already passed');
 }
 function copyEditTask(){
   const title = (document.getElementById('eTitle')||{}).value ?? EDIT.title ?? '';

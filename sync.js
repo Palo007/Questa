@@ -1,6 +1,6 @@
 // ============================================================================
 // sync.js — Dropbox-backed cross-device sync for Questa
-// build: v2026.12.25-1332   (the version stamp; sw.js refuses another one)
+// build: v2026.12.25-1418   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // Loads AFTER app.js (see index.html). References app.js globals directly:
 // S, save, uid, idbOpen, toast, render, esc, STORE_KEY. Every entry point that
@@ -2094,7 +2094,8 @@ function syncNow(){
 // One after the other: the game counts what the events brought, the backup takes the counted game.
 // Never awaited by the round; a failure of one does not stop the next.
 async function _syncAfterRound(){
-  for(const step of [() => syncEventsSync(), () => _lanternRun("gameStep"), () => syncMaybeAutoExport()]){
+  for(const step of [() => syncEventsSync(), () => _lanternRun("gameStep"),
+      () => syncCfg().refreshToken && syncMaybeAutoExport()]){   // not after a disconnect in the round
     try{ await step(); }catch(e){ console.warn("after the sync round", e); }
   }
 }
@@ -2882,6 +2883,7 @@ async function syncMaybeAutoExport(){
 
 async function _bkRunDue(){
   try{
+    const login = syncCfg().refreshToken;
     if(typeof S === 'undefined' || !S.prefs) return;
     const enabled = S.prefs.autoBackupEnabled;
     if(!enabled || typeof enabled !== 'object') return;
@@ -2910,7 +2912,7 @@ async function _bkRunDue(){
       return;
     }
     const {blob} = await buildBackupFile(eventsArr);
-    if(!blob) return;
+    if(!blob || syncCfg().refreshToken !== login) return;   // disconnected meanwhile: nothing to say
 
     let allOk = true;
     for(const tierKey of due){

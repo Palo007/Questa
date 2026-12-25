@@ -365,6 +365,119 @@ const cases = {
     b.store.askSync();
     check('askSync reaches the host', b.asked === 1);
   },
+  // The game file was deleted and made again: a waiting force push is no first contact.
+  async 'force push to a file made again'(){
+    for (const offline of [false, true]){
+      const { w, a, b } = await pair();
+      await a.tap('t'); await a.tap('t');   // not synced yet
+      w.now += 60000;
+      if (offline){ a.offline = true; await a.store.gameForcePush(a.dbx); a.offline = false; }
+      w.files.delete(GAME); await b.sync();
+      if (offline) await a.sync(); else await a.store.gameForcePush(a.dbx);
+      await b.sync(); await a.sync();
+      const g = (await a.read()).game;
+      check('the taps count once' + (offline ? ', push made offline' : ''), strikes(g, 20261220, 't') <= 2 && await equal(a, b), g.strikes);
+      check('the id of the new file is taken', (await local(a)).known === w.file().game.gameId && (await local(a)).pending === null);
+    }
+  },
+  async 'an older push never undoes a newer one'(){
+    const { w, a, b } = await pair();
+    await a.walk(); await a.sync(); await b.sync();
+    a.loseAnswer = true; await a.store.gameForcePush(a.dbx);
+    const first = (await local(a)).pending;
+    await b.sync(); await b.walk(); await b.walk(); await b.store.gameForcePush(b.dbx);
+    const marks = w.file().replace.split(' ');
+    check('the marks, newest first', marks.length === 2 && marks[1] === first, marks);
+    await a.sync(); await b.sync();
+    check('the newer push stays', w.file().game.story.walked === 3 && (await story(b)).walked === 3 && (await local(a)).pending === null);
+    const kept = w.file().replace;
+    await a.walk(); await a.sync();
+    check('without pending the marks are passed on', w.file().replace === kept);
+    for (let i = 0; i < 12; i++){ await a.walk(); await a.store.gameForcePush(a.dbx); }
+    check('10 marks are kept', w.file().replace.split(' ').length === 10);
+  },
+  async 'force pull before the first sync'(){
+    const { w, a, b } = await pair();
+    await b.disconnect();
+    for (let i = 0; i < 5; i++) await b.walk();
+    b.connected = true;
+    await b.store.gameForcePull(b.dbx);
+    check('only the normal step: the further story stays', (await story(b)).walked === 5 && w.file().game.story.walked === 5);
+  },
+  async 'no game anywhere ends the error'(){
+    const w = world(), a = w.device('a');
+    a.offline = true; await a.sync();
+    check('offline: noted', (await local(a)).lastError !== '');
+    a.offline = false; await a.sync();
+    check('a good step ends it', (await local(a)).lastError === '' && w.files.size === 0 && (await a.read()).status === 'none');
+  },
+  async 'pending without the game connected'(){
+    const { w, a } = await pair();
+    const copy = L.newGame(START, 'UTC', 'a', 'copy');
+    copy.story.prologueWalked = 1;
+    a.connected = false;   // the game switched off, the file is still known
+    w.now += 1000; await a.store.importGame(copy, false);
+    check('restore sets pending while the file is known', (await local(a)).pending !== null);
+    await a.disconnect();
+    check('a disconnect drops pending', (await local(a)).pending === null);
+    w.now += 1000; await a.store.importGame(copy, false);
+    check('not connected and nothing known: no pending', (await local(a)).pending === null);
+    const c = await pair();
+    await c.a.tap('t');
+    c.a.enabled = false;
+    const requests = c.w.requests;
+    c.w.now += 1000; await c.a.store.gameForcePush(c.a.dbx);
+    check('force push with the game off: pending, no request', (await local(c.a)).pending !== null && c.w.requests === requests);
+  },
+  async 'force push replaces'(){
+    const { w, a } = await pair();
+    await a.tap('t'); await a.sync();
+    w.now += 1000;
+    await a.store.gameForcePush(a.dbx);
+    check('strikes start again at the push', w.file().game.strikeFrom === w.now && taps(w.file().game, 20261220, 't') === 0);
+    a.offline = true; await a.store.gameForcePush(a.dbx); a.offline = false;
+    check('it waits', (await local(a)).pending !== null);
+    await a.store.gameForcePull(a.dbx);
+    check('a force pull drops pending', (await local(a)).pending === null);
+  },
+  async 'a title that is not text'(){
+    const w = world(), a = w.device('a');
+    await a.start();
+    for (const [task, title] of [['t', 5], ['u', null], ['x', { a: 1 }]]){
+      w.now += 1000;
+      a.events.push({ uid: task, ts: w.now, dev: 'a', kind: 'habitTap', dir: 1, taskId: task, taskTitle: title, value: 0 });
+    }
+    await a.store.countNow({ full: false });
+    const g = (await a.read()).game;
+    check('counted', ['t', 'u', 'x'].every(k => taps(g, 20261220, k) === 1), g.strikes);
+  },
+  async 'the Shade measures again only before the first sync'(){
+    const odd = d => d.store.change(held => { held.game.story.shades = [{ stage: 1, health: 999, carried: 0, fellBy: null, vow: null }]; return held; });
+    const health = async d => (await story(d)).shades[0].health;
+    const w = world(), a = w.device('a');
+    await a.start(); await odd(a); await a.store.countNow({ full: true });
+    check('count before the first sync', await health(a) !== 999);
+    await odd(a); await a.sync();
+    check('first sync without a file', await health(a) !== 999);
+    await odd(a); await a.store.countNow({ full: true });
+    check('never once the file is known', await health(a) === 999);
+    await a.sync();
+    check('nor in a later step', await health(a) === 999);
+    const b = w.device('b');
+    await b.start(); await odd(b); await b.walk(); await b.walk(); await odd(b);
+    b.store.change(held => { held.game.story.walked = 0; return held; });
+    w.put(GAME, w.files.get(GAME).text.replace('"health":999', '"health":998'));
+    await b.sync();
+    check('nor at a first contact with a file', [998, 999].includes(await health(b)), await health(b));
+  },
+  async 'quick count while newer'(){
+    const { w, a } = await pair();
+    const text = w.file(); text.game.v = 2; w.put(GAME, JSON.stringify(text));
+    await a.sync();
+    const before = a.disk.data.get('game');
+    await a.tap('z');
+    check('nothing is counted', a.disk.data.get('game') === before);
+  },
   random: randomRuns, glue: syncGlue
 };
 
@@ -434,6 +547,7 @@ function page(lantern){
   vm.runInContext(text, s);
   s.syncCfgSave({ enabled: true, refreshToken: 'x', accountId: 'one', deviceId: 'dev0' });
   s.order = order;
+  s.realEventsSync = s.syncEventsSync;
   s._syncNowAttempt = async () => { order.push('state'); };
   s.syncEventsSync = async () => { await new Promise(setImmediate); order.push('events'); };
   s.syncMaybeAutoExport = async () => { order.push('backup'); };
@@ -491,6 +605,43 @@ async function syncGlue(){
   s.order.length = 0;
   await s.syncNow(); await s.settle();
   check('not connected: nothing', s.order.length === 0);
+
+  // A disconnect while the round runs: no backup starts, none stores an error.
+  const gone = page(lantern);
+  lantern.gameStep = async () => {};
+  gone.syncEventsSync = async () => { gone.syncDisconnect(); };
+  await gone.syncNow(); await gone.settle();
+  check('disconnected in the round: no backup', gone.order.join() === 'state,lock', gone.order);
+  const half = page(lantern), fired = [];
+  half.S = { prefs: { autoBackupEnabled: { fourHour: true } } };
+  half.getEvents = async () => [];
+  half.buildBackupFile = async () => { half.syncDisconnect(); return { blob: {} }; };
+  half._bkFire = async () => { fired.push(1); return false; };
+  await half._bkRunDue();
+  check('disconnected while the file is built: not sent', !fired.length && !half.syncCfg().lastBackupError);
+
+  // The real force push and pull report that the task part is done.
+  const real = page(lantern);
+  Object.assign(real, { S: {}, dbxDownload: async () => ({ state: { tasks: [] }, rev: 'r1' }), syncSubset: () => ({}),
+    _syncForcedState: () => ({}), syncUploadPendingAttachments: async () => {}, wrap: x => x, dbxUpload: async () => ({ rev: 'r2' }),
+    _syncKeepForced: () => {}, syncBasePut: async () => true, _maxOrderingTs: () => 0, _soundState: x => x, syncApply: () => true,
+    writeSnapshot: async () => true, syncEventsPull: async () => {} });
+  calls.length = 0;
+  for (const name of ['gameForcePush', 'gameForcePull']) lantern[name] = async () => { calls.push(name); };
+  await real.syncForcePush(); await real.syncForcePull();
+  check('the real force push and pull reach the game', calls.join() === 'gameForcePush,gameForcePull', [calls, real.syncCfg().lastError]);
+
+  // The real event sync is waited for before the game counts.
+  const slow = page(lantern);
+  let release;
+  const gate = new Promise(r => { release = r; });
+  Object.assign(slow, { syncEventsSync: slow.realEventsSync, _evtConsumePurge: async () => {},
+    syncEventsPush: async () => { await gate; slow.order.push('events'); }, syncEventsPull: async () => {} });
+  lantern.gameStep = async () => { slow.order.push('game'); };
+  await slow.syncNow(); await slow.settle();
+  check('the game waits for the events', slow.order.join() === 'state', slow.order);
+  release(); await slow.settle();
+  check('then it runs', slow.order.join() === 'state,events,lock,game,backup', slow.order);
 
   const plain = page(null);
   await plain.syncNow(); await plain.settle(); plain.syncDisconnect();

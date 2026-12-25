@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.25-1332   (the version stamp; sw.js refuses another one)
+// build: v2026.12.25-1418   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');
@@ -14,11 +14,12 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
 
   let host = null, book = null, loadFailed = false, loadingBook = null;
   let root = null, opener = null, listening = false;
+  let drafts = {};   // typed words outlive closing the game
   let held = null, ui = freshUi();
   let busy = false, turn = 0, work = Promise.resolve();
 
   function freshUi(){
-    return { page: 'road', drafts: {}, boosts: {}, picked: null, vowOpen: false, vowPick: null, openTask: null,
+    return { page: 'road', drafts: drafts, boosts: {}, picked: null, vowOpen: false, vowPick: null, openTask: null,
       openTag: null, continued: false, shownAlly: null, key: '', html: '' };
   }
 
@@ -39,7 +40,10 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const button = (label, act, data, extra) => '<button type="button" class="lt-btn" data-act="' + act + '"' +
     attrs(data || {}) + ' data-key="' + esc(act + ':' + Object.values(data || {}).join('/')) + '"' + (extra || '') + '>' +
     esc(label) + '</button>';
-  const picture = (name, alt) => name ? '<img class="lt-pic" data-art="' + esc(name) + '" alt="' + esc(alt) + '">' : '';
+  // The size by kind of picture, so its place is free before it has loaded.
+  const sizeOf = name => /^art_scene_/.test(name) ? [1200, 900] : /^art_(shade|nemesis|fox)_/.test(name) ? [768, 1024] : [512, 512];
+  const picture = (name, alt, cls) => name ? '<img class="lt-pic' + (cls ? ' ' + cls : '') + '" width="' + sizeOf(name)[0] +
+    '" height="' + sizeOf(name)[1] + '" data-art="' + esc(name) + '" alt="' + esc(alt) + '">' : '';
   const fill = (text, v) => Story.fill(text, v.words);
   const sceneOf = id => book.scenes.find(s => s.id === id) || null;
 
@@ -95,7 +99,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   function nextPart(v){
     const next = v.next;
     if (v.scene) return button('Return to the scene', 'story');
-    if (next.type === 'prologue') return button('Begin', 'open');
+    if (next.type === 'prologue') return button(held.game.story.prologueWalked ? 'Read on' : 'Begin', 'open');
     if (next.type === 'extra') return button('Read', 'open');
     if (next.type === 'chooseClass') return button('Choose your class', 'story');
     if (next.type === 'road'){
@@ -113,7 +117,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       out += '<progress class="lt-bar" max="' + s.health + '" value="' + s.damage + '" aria-label="Damage"></progress>' +
         note(s.damage + ' of ' + count(s.health, 'strike') + '. It guards the last scene of this stage.');
     }
-    out += picture(s.picture, s.pictureAlt) + body(s.text);
+    out += picture(s.picture, s.pictureAlt, 'lt-shade') + body(s.text);
     if (s.vow !== null) out += note('Your chosen task: ' + s.vow + '. It strikes double.');
     return card(out, s.fallen);
   }
@@ -124,7 +128,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     out += note('Pick the habit or daily that matters most in this stage. It stays until the stage ends. Not doing it costs nothing.');
     for (const t of tasks){
       const on = ui.vowPick === t.id;
-      out += button(on ? '[' + t.title + ']' : t.title, 'vowPick', { id: t.id },
+      out += button(t.title, 'vowPick', { id: t.id },
         ' aria-pressed="' + on + '" aria-label="' + esc(t.title + ', ' + t.type) + '"');
     }
     return out + button('This one', 'vow', {}, tasks.some(t => t.id === ui.vowPick) ? '' : ' disabled');
@@ -150,11 +154,12 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   function roadPage(v){
     let out = whereCard(v);
     if (v.roadLength > 0) out += roadDrawing(v.walked, v.roadLength);
-    if (v.classId === null) out += rules();
+    // The rules stand before the first Begin, not again under every scene of the prologue.
+    if (v.classId === null && !v.scene && !held.game.story.prologueWalked) out += rules();
     out += nextPart(v);
     if (v.shade){
       out += shadePart(v.shade);
-      if (v.classId !== null && !v.shade.fallen && v.shade.vow === null) out += vowPart(v.tasks.filter(t => t.canStrike));
+      if (v.classId !== null && !v.shade.fallen && v.shade.vow === null && v.tasks.some(t => t.canStrike)) out += vowPart(v.tasks.filter(t => t.canStrike));
     }
     return out + todayPart(v.today, v.shade);
   }
@@ -190,7 +195,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     if (roll !== null && open.ally !== null){
       extra += boostRow(open.ally + ' stands with you: +1 on this roll, once per stage', boost.ally, scene, choice.id, 'ally');
     }
-    return card('<button type="button" class="lt-choice" data-act="choose" data-id="' + esc(choice.id) +
+    return card('<button type="button" class="lt-choice" data-act="choose" data-scene="' + esc(scene) + '" data-seed="' + esc(held.game.story.open.seed) +
+      '" data-id="' + esc(choice.id) +
       '" data-key="choose:' + esc(choice.id) + '"><span>' + esc(choice.text) + '</span>' + facts + '</button>' + extra);
   }
 
@@ -215,6 +221,11 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     return out;
   }
 
+  // The scene and seed a button was drawn for.
+  const shownAttrs = scene => ({ scene: scene, seed: held.game.story.open.seed });
+  const isShown = (el, game) => !!game.story.open && game.story.open.scene === el.getAttribute('data-scene') &&
+    game.story.open.seed === el.getAttribute('data-seed');
+
   function resultPart(v, r){
     let out = note('You chose: ' + r.choiceText);
     if (r.tier !== null){
@@ -226,7 +237,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       if (r.ally !== null) out += note(r.ally + ' stood with you: +1');
       out += heading(TIER[r.tier] || r.tier);
     }
-    return out + body(r.outcome.text) + gained(v, r.outcome) + button('Continue', 'finish');
+    return out + body(r.outcome.text) + gained(v, r.outcome) + button('Continue', 'finish', shownAttrs(v.scene.scene.id));
   }
 
   function inputField(scene, input){
@@ -276,15 +287,26 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     }).join('');
   }
 
+  // The virtue a task has from its tags, as the count takes it (virtueByTask in lantern-store).
+  function tagVirtue(id, tags, links){
+    const task = host.tasks().find(t => t.id === id);
+    for (const held of (task && task.tags) || []){
+      const tag = tags.find(x => x.name === held);   // a task may hold a tag name instead of its id
+      const virtue = links[tag ? tag.id : held];
+      if (virtue) return virtue;
+    }
+    return null;
+  }
+
   function linkCard(kind, id, name, linked, unlinked, open){
     let out = '<button type="button" class="lt-choice" aria-expanded="' + open + '" data-act="expand" data-kind="' + kind +
       '" data-id="' + esc(id) + '" data-key="' + kind + ':' + esc(id) + '"><span>' + esc(name) + '</span><span class="lt-facts">' +
       esc(linked ? 'Feeds ' + virtueLabel(linked) : unlinked) + '</span></button>';
     if (open){
-      out += '<div class="lt-row" role="radiogroup">' + [['', 'None']].concat(VIRTUES).map(([virtue, label]) => {
+      out += '<div class="lt-row" role="group">' + [['', 'None']].concat(VIRTUES).map(([virtue, label]) => {
         const on = (linked || '') === virtue;
-        return button(on ? '[' + label + ']' : label, kind === 'task' ? 'linkTask' : 'linkTag', { id: id, virtue: virtue },
-          ' role="radio" aria-checked="' + on + '" aria-label="' + esc(name + ': ' + label) + '"');
+        return button(label, kind === 'task' ? 'linkTask' : 'linkTag', { id: id, virtue: virtue },
+          ' aria-pressed="' + on + '" aria-label="' + esc(name + ': ' + label) + '"');
       }).join('') + '</div>';
     }
     return card(out);
@@ -297,7 +319,11 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     out += heading('Virtues') + virtueCards(v, info) + heading('Your habits and dailies');
     out += v.tasks.length ? note('Optional: tap a task to pick the virtue it feeds from now on. This wins over its tags.')
       : note('You have no habits or dailies yet.');
-    out += v.tasks.map(t => linkCard('task', t.id, t.title, v.taskLinks[t.id], 'By its tags or your class', ui.openTask === t.id)).join('');
+    out += v.tasks.map(t => {
+      const byTag = tagVirtue(t.id, tags, v.tagLinks);
+      return linkCard('task', t.id, t.title, v.taskLinks[t.id],
+        byTag ? 'Feeds ' + virtueLabel(byTag) + ' by its tag' : 'By its tags or your class', ui.openTask === t.id);
+    }).join('');
     out += heading('Your tags');
     out += tags.length ? note('Optional: tap a tag to pick the virtue it feeds.')
       : note('You have no tags yet. Linking tags to virtues is optional.');
@@ -328,6 +354,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     if (held && (held.status === 'newer' || held.local.newer)) return 'newer';
     if (held && held.status === 'damaged') return 'damaged';
     if (loadFailed) return 'nobook';
+    if (ui.failed) return 'failed';
     if (!held || !book) return 'loading';
     return held.status === 'none' ? 'none' : 'ok';
   }
@@ -337,7 +364,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     nobook: () => body('The story could not be loaded. Your tasks are not affected.') + button('Try again', 'retry'),
     blocked: () => body('The game\'s storage can\'t be opened. Close other Questa tabs and try again. Your tasks are not affected.') +
       button('Try again', 'retry'),
-    damaged: () => body('The game on this device could not be read.'),
+    damaged: () => body('The game on this device could not be read. To get it back, import a backup in Settings, or Force pull from Dropbox.'),
+    failed: () => body('Something went wrong. Your tasks are not affected.') + button('Try again', 'retry'),
     newer: () => body('Update Questa to continue the game here'),
     none: () => rules() + button('Begin', 'begin'),
   };
@@ -372,7 +400,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   }
 
   function pageHtml(){
-    const c = content();
+    let c;
+    try { c = content(); }
+    catch (e) { console.warn('lantern page', e); c = { key: 'failed', embers: null, html: MESSAGES.failed() }; }
     const title = book && book.title ? book.title : 'The Lantern Road';
     const bar = c.embers === null ? '' : '<div class="lt-row"><span class="lt-embers" aria-label="' +
       esc(count(c.embers, 'ember') + ' in your lantern') + '">' + esc(count(c.embers, 'ember')) + '</span>' +
@@ -432,11 +462,27 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     stages: book.stages.map(s => ({ number: s.number, scenes: s.scenes, shade: book.shades.some(x => x.stage === s.number) })),
     finds: book.finds.map(f => f.id) };
 
+  // Typed words stay while their scene is open. The gameId can't tell: the first sync changes it.
+  function keepDrafts(got){
+    if (got.status !== 'ok' && got.status !== 'none') return;
+    const open = got.status === 'ok' && got.game.story.open;
+    for (const key of Object.keys(drafts)) if (!open || !key.startsWith(open.scene + '/')) delete drafts[key];
+  }
+
+  const hasDrafts = () => Object.values(drafts).some(v => v.trim() !== '');
+
+  // For the header badge and chip: the balance, or null when there is no game.
+  async function emberCount(){
+    const got = await Store.read();
+    return got.status === 'ok' ? L.balance(got.game) : null;
+  }
+
   async function refresh(){
     const mine = ++turn;
     const got = await Store.read();
     if (mine !== turn || !root) return;
     held = got;
+    keepDrafts(got);
     if (got.status === 'ok' && got.local.continued){
       ui.continued = true;
       await Store.change(h => { h.local.continued = false; return h; });
@@ -447,8 +493,10 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   async function start(){
     render();
     await loadBook();
-    await Store.countNow({ full: true });
-    await refresh();
+    try { await Store.countNow({ full: true }); }
+    catch (e) { console.warn('lantern count', e); }
+    try { await refresh(); }
+    catch (e) { console.warn('lantern read', e); ui.failed = true; render(); }
   }
 
   // The events of the 14 days before today, as Lantern.count wants them; null when the log can't be read.
@@ -481,7 +529,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   // One change of the game by the user. step(game, local) gives a LanternStory result.
   async function act(step){
     let result = null;
-    await Store.change(h => {
+    const after = await Store.change(h => {
       if (h.status !== 'ok' || h.local.newer) return null;
       const before = h.game;
       result = step(before, h.local);
@@ -497,6 +545,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       if (before.story.open && before.story.open.kind === 'comeback' && !game.story.open) h.local.comebackOpen = null;
       return h;
     });
+    if (after.status === 'blocked'){ host.toast('That did not work. Try again.'); return null; }
     Store.askSync();
     return result;
   }
@@ -526,7 +575,12 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     ui.page = 'story';
   }
 
-  async function choose(id){
+  // Only the scene that was on the screen is played; after a change it is just drawn again.
+  async function choose(el){
+    const id = el.getAttribute('data-id');
+    const shows = game => isShown(el, game);
+    const seen = await Store.read();
+    if (seen.status !== 'ok' || !shows(seen.game)) return;
     const open = viewNow().scene;
     if (!open) return;
     const scene = open.scene.id;
@@ -534,19 +588,21 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     const inputs = {};
     for (const i of open.scene.inputs) inputs[i.key] = ui.drafts[scene + '/' + i.key] || '';
     const shownAlly = ui.shownAlly;
-    await act(game => Story.choose(game, book, { choiceId: id, useSkill: boost.skill,
+    await act(game => !shows(game) ? { game: game } : Story.choose(game, book, { choiceId: id, useSkill: boost.skill,
       useAlly: boost.ally && shownAlly !== null, shownAlly: shownAlly, inputs: inputs, tasks: host.tasks(),
       now: host.now(), device: host.zone() }));
   }
 
   const ACTIONS = {
     begin: begin,
-    retry: async () => { loadFailed = false; await start(); },
+    retry: async () => { loadFailed = false; ui.failed = false; await start(); },
     open: async () => { await openStep(); ui.page = 'story'; },
-    choose: el => choose(el.getAttribute('data-id')),
-    finish: async () => {
-      await actWithHistory((game, input, local) =>
-        Story.finish(game, book, Object.assign(input, { comebackOpen: local.comebackOpen })));
+    choose: choose,
+    finish: async el => {
+      const seen = await Store.read();
+      if (seen.status !== 'ok' || !isShown(el, seen.game)) return;
+      await actWithHistory((game, input, local) => !isShown(el, game) ? { game: game }
+        : Story.finish(game, book, Object.assign(input, { comebackOpen: local.comebackOpen })));
       await Store.countNow();
       ui.page = 'road';
     },
@@ -594,7 +650,11 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     busy = true;
     work = (async () => {
       try { await ACTIONS[name](el); await refresh(); }
-      catch (e) { console.warn('lantern ' + name, e); host.toast('That did not work. Try again.'); }
+      catch (e) {
+        console.warn('lantern ' + name, e);
+        host.toast('That did not work. Try again.');
+        await refresh().catch(() => { ui.failed = true; render(); });
+      }
       finally { busy = false; }
     })();
   }
@@ -610,10 +670,12 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     }
   }
 
+  const appOnTop = () => !!document.querySelector('.scrim.show, .optScrim.show, .yScrim.show, .deathOverlay.show, #attViewer.show');
+
   // Escape goes to the road first, then closes. Tab stays inside.
   function onKey(event){
-    const ask = document.getElementById('confirmOverlay');
-    if (ask && ask.classList.contains('show')) return;   // the app's question is on top
+    // A dialog of the app is on top (the same list as in app.js).
+    if (appOnTop()) return;
     if (event.key === 'Escape'){
       event.preventDefault();
       event.stopPropagation();
@@ -632,10 +694,12 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   // ---------------------------------------------------------------- open and close
 
   const CSS = [
-    '.lt-root{position:fixed;inset:0;z-index:40;overflow-y:auto;background:var(--bg);color:var(--ink);overscroll-behavior:contain}',
+    '.lt-root{position:fixed;inset:0;z-index:49;overflow-y:auto;background:var(--bg);color:var(--ink);overscroll-behavior:contain}',
     '.lt-page{max-width:var(--appw);margin:0 auto;display:flex;flex-direction:column;gap:12px;padding:calc(8px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom))}',
     '.lt-top,.lt-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.lt-top h2{flex:1;font-size:18px;margin:0}',
     '.lt-page p,.lt-h{margin:0;overflow-wrap:anywhere}.lt-h{font-size:17px}.lt-body{white-space:pre-line;line-height:1.45}',
+    'body.lt-open #missedReminders{z-index:48}',
+    '.lt-top{position:sticky;top:0;z-index:1;background:var(--bg)}.lt-btn,.lt-choice,.lt-check{overflow-wrap:anywhere}.lt-check span{min-width:0}',
     '.lt-note{color:var(--muted);font-size:13px}.lt-strong{font-weight:700}.lt-suggest,.lt-embers{color:var(--gold);font-weight:700}',
     '.lt-error{color:var(--orange);font-size:12px}',
     '.lt-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}',
@@ -643,9 +707,12 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     '.lt-btn,.lt-choice{min-height:48px;min-width:48px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--ink);font:inherit;padding:8px 14px;cursor:pointer}',
     '.lt-choice{display:flex;flex-direction:column;gap:2px;text-align:left}.lt-facts{color:var(--muted);font-size:13px}',
     '.lt-btn:disabled,.lt-choice:disabled{opacity:.5;cursor:default}',
+    '.lt-btn[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:var(--bg);font-weight:700}',
+    '.lt-btn[aria-pressed=true]::before{content:"✓ "}',
     '.lt-check{display:flex;align-items:center;gap:10px;min-height:48px}.lt-check input{width:22px;height:22px}',
     '.lt-field{display:flex;flex-direction:column;gap:4px}.lt-field input{min-height:48px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:inherit;padding:8px 12px}',
-    '.lt-pic{display:block;max-width:100%;border-radius:12px;align-self:center}',
+    '.lt-pic{display:block;max-width:100%;height:auto;border-radius:12px;align-self:center}',
+    '.lt-pic.lt-shade{max-width:180px}',   // two classes: .lt-pic alone would win
     '.lt-bar{width:100%;height:12px;accent-color:var(--hp)}',
     '.lt-road{width:100%;height:24px;flex:none}.lt-road path{fill:none;stroke-width:4;stroke-linecap:round}',
     '.lt-way{stroke:var(--line)}.lt-walked{stroke:var(--gold)}.lt-on{fill:var(--gold)}.lt-off{fill:var(--line)}.lt-here{fill:var(--gold);opacity:.35}',
@@ -669,6 +736,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
 
   function pushEntry(){
     if (backing || typeof history === 'undefined') return;   // popstate pushes it then
+    // An app window that is closing still has its entry and will step back: push after that.
+    if (history.state && history.state.layer && !appOnTop()) return;
     try {
       if (!(history.state && history.state.lantern)) history.pushState({ lantern: 1 }, '');
       pushed = true;
@@ -684,7 +753,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   // Back goes to the road first, then closes.
   function onPop(event){
     if (backing){ backing = false; if (root) pushEntry(); return; }
-    if (!pushed || (event.state && event.state.lantern)) return;   // still on our entry
+    if (!pushed){ if (root) pushEntry(); return; }
+    if (event.state && event.state.lantern) return;   // still on our entry
     pushed = false;
     if (ui.page === 'road') return close();
     ui.page = 'road';
@@ -698,6 +768,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       listening = true;
       Store.onChange(() => { if (root && !busy) refresh(); });
       if (typeof addEventListener === 'function') addEventListener('popstate', onPop);
+      // An entry left over from before a reload would swallow the first Back.
+      if (typeof history !== 'undefined' && history.state && history.state.lantern){ pushed = true; dropEntry(); }
     }
   }
 
@@ -721,6 +793,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     document.addEventListener('keydown', onKey, true);
     document.body.appendChild(root);
     root.focus();
+    if (document.body.classList) document.body.classList.add('lt-open');
     pushEntry();
     work = start().catch(e => console.warn('lantern open', e));
   }
@@ -730,6 +803,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     document.removeEventListener('keydown', onKey, true);
     root.remove();
     root = null;
+    if (document.body.classList) document.body.classList.remove('lt-open');
     dropEntry();
     if (opener && opener.focus) opener.focus();
   }
@@ -737,6 +811,6 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const isOpen = () => root !== null;
   const settled = () => work;   // for tests: the work started by the last open or tap
 
-  return { use, open, close, isOpen, loadBook, book: storeBook, settled };
+  return { use, open, close, isOpen, loadBook, book: storeBook, settled, hasDrafts, emberCount };
 })();
 if(typeof module!=="undefined") module.exports=LanternUI;

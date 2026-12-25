@@ -21,6 +21,7 @@ function transaction(){
   queue = queue.then(() => new Promise(done => setImmediate(() => {
     staged = new Map(disk.data);
     while (ops.length && !aborted) ops.shift()();
+    if (disk.failWrite && JSON.stringify([...staged]) !== JSON.stringify([...disk.data])) aborted = true;
     if (aborted){ if (tx.onabort) tx.onabort(); } else { disk.data = staged; if (tx.oncomplete) tx.oncomplete(); }
     done();
   })));
@@ -71,7 +72,8 @@ function parse(root){
   return root.parsed;
 }
 const body = element('body'), head = element('head'), keys = {};
-global.document = { body, head, activeElement: body, createElement: tag => element(tag),
+let onTop = null;
+global.document = { body, head, querySelector: () => onTop, activeElement: body, createElement: tag => element(tag),
   getElementById: id => head.children.find(c => c.id === id) || null,
   addEventListener: (t, f) => { keys[t] = f; }, removeEventListener: t => { delete keys[t]; } };
 
@@ -133,14 +135,18 @@ const local = async patch => { await Store.change(x => { Object.assign(x.local, 
   check('a double tap acts once', stored().story.at === NOW && h.synced === 1, h.synced);
   check('an action is noted and a sync asked', stored().story.dev === 'me' && h.synced >= 1);
 
+  const between = [];   // the road page between two scenes of the prologue
   let guard = 0;
   while (guard++ < 30){
+    if (find('open') && !shows('Who sets out?')) between.push({ rules: shows('Your tasks light this road'), begin: !!find('open', e => dialog().html.includes('>Begin</button>')), walked: stored().story.prologueWalked });
     if (find('choose')) await press('choose', e => !e.disabled);
     else if (find('finish')) await press('finish');
     else if (find('open')) await press('open');
     else break;
     if (stored().story.classId === null && find('story')) break;
   }
+  const later = between.filter(b => b.walked > 0);
+  check('the rules card and Begin do not come back under each scene', later.length > 0 && later.every(b => !b.rules && !b.begin), JSON.stringify(between));
   check('the prologue ends at the class choice', !!find('story') && shows('Who sets out?'), text());
   await press('story');
   check('class page lists classes', !!find('pick') && !!find('class'), text());
@@ -240,6 +246,7 @@ const local = async patch => { await Store.change(x => { Object.assign(x.local, 
   await press('vowOpen');
   check('This one waits for a pick', find('vow').disabled, dialog().html);
   await press('vowPick', id('t2'));
+  check('a picked task is marked without brackets', find('vowPick', id('t2')).getAttribute('aria-pressed') === 'true' && !shows('[Walk]'), text());
   await press('vow');
   check('the vow is set', vowOf() && vowOf()[0] === 't2' && shows('Your chosen task: Walk. It strikes double.'), text());
   check('a standing vow offers no new one', !find('vowOpen'), text());
@@ -260,6 +267,16 @@ const local = async patch => { await Store.change(x => { Object.assign(x.local, 
   await press('expand', tag);
   await press('linkTag', virtue('heart'));
   check('a tag is linked', stored().links[0][1] === 'heart' && shows('Feeds Heart') && shows('He<alth>'), text());
+  check('the picked virtue is a pressed button without brackets', find('linkTag', virtue('heart')).getAttribute('aria-pressed') === 'true' &&
+    find('linkTag', virtue('wit')).getAttribute('aria-pressed') === 'false' && !shows('[Heart]'), dialog().html);
+  const sheet = head.children[0].textContent;
+  check('a pressed button is filled, and marked without colour', /\.lt-btn\[aria-pressed=true\]\{[^}]*background:var\(--gold\)/.test(sheet) &&
+    /\.lt-btn\[aria-pressed=true\]::before\{content:/.test(sheet));
+  h.tasks[2].tags = ['g1']; await reopen(); await press('hero');
+  check('a task names the virtue of its tag', /Water\n+Feeds Heart by its tag/.test(text()), text());
+  h.tasks[2].tags = ['He<alth>']; await reopen(); await press('hero');
+  check('also with the tag held by name', /Water\n+Feeds Heart by its tag/.test(text()), text());
+  delete h.tasks[2].tags; await press('expand', tag);
   await press('linkTag', virtue(''));
   check('a tag is unlinked', stored().links[0][1] === '' && shows('Not linked'), text());
   await press('expand', tag);
@@ -334,10 +351,85 @@ const local = async patch => { await Store.change(x => { Object.assign(x.local, 
   UI.close();
   await idle();
 
+  // ------------------------------------------------------------ review findings
+  UI.open(); await idle();
+  await road('2'); await press('story'); await press('choose', id('b'));
+  const old = find('finish'), walked = stored().story.walked;
+  const other = stored(); other.story.open.seed = '55'; disk.data.set('game', L.canon(other));
+  dialog().listeners.click({ target: old }); await idle();
+  check('Continue on an old scene does nothing', stored().story.walked === walked && !!stored().story.open);
+  await press('finish');
+  check('Continue on the shown scene ends it', stored().story.walked === walked + 1 && !stored().story.open);
+  await road('6'); await press('story');
+  const stale = find('choose', id('b')), n = stored().story.choices.length;
+  const put = x => disk.data.set('game', L.canon(x));
+  const moved = stored(); moved.story.open.seed = '99'; put(moved);   // changed, not redrawn yet
+  dialog().listeners.click({ target: stale }); await idle();
+  check('a tap on an old scene plays nothing', stored().story.choices.length === n);
+
+  await game(g => { g.story.open = null; g.story.classId = null; g.story.prologueWalked = 3; });
+  if (find('story')) await press('story');
+  await press('pick');
+  let classes = 0; host.setClass = () => classes++;
+  UI.use(host); h.toasts.length = 0;
+  disk.failWrite = true; await press('class'); disk.failWrite = false;
+  check('a blocked write says so and sets no class', classes === 0 && h.toasts.length === 1, classes + '/' + h.toasts.length);
+  await game(g => { g.story.classId = 'wanderer'; });
+
+  await reopen(); await press('hero'); onTop = {};
+  keys.keydown({ key: 'Escape', preventDefault(){}, stopPropagation(){} });
+  check('a dialog above the game keeps Escape', shows('Virtues'));
+  onTop = null; await press('road');
+
+  UI.close(); await idle();
+  const real = Store.countNow; Store.countNow = async () => { throw new Error('x'); };
+  UI.open(); await idle(); Store.countNow = real;
+  check('a failed count does not hang the page', !shows('The lantern is being lit...'), text());
+
+  h.tasks = []; await game(g => { g.story.shades.forEach(s => { s.vow = null; s.fellBy = null; }); }); await reopen();
+  check('no vow button without a task that can strike', !find('vowOpen'), text());
+
+  await game(g => { g.story.open = { scene: 's2_want', kind: 'road', seed: '7', answered: false }; });
+  await press('story');
+  const word = () => parse(dialog()).find(e => e.getAttribute('data-draft') !== null);
+  const w = word(); w.value = 'kept'; dialog().listeners.input({ target: w });
+  await reopen(); await press('story');
+  check('typed words stay over close and open', word().getAttribute('value') === 'kept' && UI.hasDrafts && UI.hasDrafts());
+  await game(g => { g.gameId = 'f'.repeat(32); });
+  check('a new gameId keeps the typed words', word().getAttribute('value') === 'kept' && UI.hasDrafts());
+  await game(g => { g.story.open = { scene: 's1_lamp', kind: 'road', seed: '8', answered: false }; });
+  check('words of a scene that is not open are dropped', !UI.hasDrafts());
+  await game(g => { g.story.open = { scene: 's2_want', kind: 'road', seed: '7', answered: false }; });
+  const w2 = word(); w2.value = 'again'; dialog().listeners.input({ target: w2 });
+  const data = disk.data.get('game'); disk.data.delete('game'); await reopen();
+  check('no game drops the typed words', !UI.hasDrafts());
+  disk.data.set('game', data); await reopen(); await press('story');
+  await press('road', e => e.getAttribute('data-from') === 'top');
+  check('pictures keep their place', /<img[^>]*width="\d+" height="\d+"/.test(dialog().html), dialog().html.slice(0, 600));
+  const css = head.children[0].textContent;
+  check('long words wrap, the Shade is small, the bar stays', /\.lt-btn,\.lt-choice,\.lt-check\{overflow-wrap:anywhere/.test(css) &&
+    /\.lt-pic\.lt-shade\{max-width:180px/.test(css) && /\.lt-top\{position:sticky/.test(css) && /z-index:49/.test(css));
+  check('emberCount gives the balance', !!UI.emberCount && await UI.emberCount() === L.balance(stored()));
+  const keep = disk.data.get('game'); disk.data.delete('game');
+  check('emberCount is null without a game', !!UI.emberCount && await UI.emberCount() === null);
+  disk.data.set('game', '{'); await reopen();
+  check('damaged says what helps', shows('import a backup in Settings') && shows('Force pull'), text());
+  disk.data.set('game', keep);
+  UI.close(); await idle();
+  hist.pushState({ layer: 1 });   // an app window that is just closing
+  UI.open(); hist.back(); await idle();
+  check('opening as an app window closes keeps the game', UI.isOpen() && !!hist.state && hist.state.lantern === 1,
+    JSON.stringify(hist.stack));
+  UI.close(); await idle();
+
   delete require.cache[require.resolve('../lantern-ui.js')];
   const fresh = require('../lantern-ui.js');
+  hist.pushState({ lantern: 1 });   // left over from before a reload
+  const left = hist.at;
   story.fail = true;
   fresh.use(host);
+  await new Promise(r => setImmediate(r));
+  check('a leftover history entry is dropped', hist.at === left - 1, hist.at);
   fresh.open();
   for (let i = 0; i < 8; i++){ await fresh.settled(); await queue; }
   check('a story that does not load offers a retry', shows('The story could not be loaded.') && !!find('retry'), text());

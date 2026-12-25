@@ -108,7 +108,8 @@ function open(p, c, opt){
   if(opt.lantern){
     for(const f of ['lantern.js', 'lantern-store.js', 'lantern-story.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sb, { filename: f });
     sb.fetch = f => Promise.resolve({ ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8')) });
-    if(opt.lantern === 'on') ls.setItem('questa.lantern.on', '1');
+    ls.setItem('questa.lantern.on', opt.lantern === 'on' ? '1' : '0');
+    if(opt.lanternDefault) ls.removeItem('questa.lantern.on');   // as a device that never touched the switch
     vm.runInContext('lanternStart()', sb);
   }
   tab.sb = sb; tab.ev = x => vm.runInContext(x, sb);

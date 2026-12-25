@@ -520,6 +520,7 @@ assertEq('K2-0 sanity: tolerance constant agrees between app.js and this test',
       return p;
     });
     const outPath = path.join(dir, 'out.json');
+    fs.rmSync(outPath, { force: true });   // the tool refuses an existing output
     execFileSync('python', [joinPy, outPath].concat(paths), { encoding: 'utf8' });
     return JSON.parse(fs.readFileSync(outPath, 'utf8'));
   }

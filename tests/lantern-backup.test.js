@@ -1,6 +1,6 @@
 // The story game in the app: host, export, import, old saves, snapshots, restore, reset.
 const fs = require('fs'), path = require('path');
-const { open, profile, cloud, wait, task, check, run } = require('./_app-sandbox.js');
+const { open, profile, cloud, wait, task, check, run, DAY } = require('./_app-sandbox.js');
 const L = require('../lantern.js');
 
 const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'lantern', 'backup-with-game.json'), 'utf8'));
@@ -147,11 +147,136 @@ run([
     const stamp = A.S.char.updatedAt;
     A.ev('__h.setClass(S.char.cls)');
     check('H4 the same class writes nothing', A.S.char.updatedAt === stamp);
-    A.ev("__h.setClass('Mage')");
-    check('H5 another class is stored and stamped', A.S.char.cls === 'Mage' && A.S.char.updatedAt > (stamp || 0), [A.S.char.cls, stamp, A.S.char.updatedAt]);
+    A.ev("syncCfgSave({enabled:true,refreshToken:'t'}); __h.setClass('Mage')");
+    check('H5 connected: another class is stored and stamped', A.S.char.cls === 'Mage' && A.S.char.updatedAt > (stamp || 0), [A.S.char.cls, stamp, A.S.char.updatedAt]);
+    const connected = A.S.char.updatedAt;
+    await wait(5); A.ev('__h.setClass(S.char.cls)');
+    check('H7 connected: the same class writes nothing', A.S.char.updatedAt === connected, [connected, A.S.char.updatedAt]);
+    check('H8 a game in a file is found though its list leaves it out',
+      A.ev("detectExportSections({lantern:{v:1}, habits:[], _backup:{partial:true, sections:['habits']}})").indexOf('lantern') !== -1);
     await seed(A, GAME);
     A.ev('death()'); await wait(20);
     check('H6 a fall is noted', (await held(A)).game.comeback[0] > GAME.comeback[0]);
+  }],
+  ['the class while not connected', async () => {
+    const old = Date.now() - 60 * DAY, mid = Date.now() - 2 * DAY;
+    for(const mode of ['replace', 'merge']){
+      const c = cloud();
+      const set = (X, o) => X.ev('S.char=Object.assign(S.char,' + JSON.stringify(o) + ');_adoptStateStamps();save()');
+      const B = open(profile(), c, { id: 'dev-b' });
+      set(B, { lvl: 30, gold: 500, updatedAt: mid });
+      await B.ev('syncNow()'); await wait(40);
+      const A = open(profile(), c, { lantern: 'on', id: 'dev-a', enabled: false }); await wait(20);
+      set(A, { cls: 'none yet', lvl: 5, gold: 10, updatedAt: old });
+      const X = await start(); await seed(X, GAME);
+      await go(A, await X.backup(['lantern']), mode, ['lantern']);
+      check('K1 ' + mode + ': the class is set, the stamp stays', A.S.char.cls === GAME.story.classId && A.S.char.updatedAt === old, [A.S.char.cls, A.S.char.updatedAt - old]);
+      A.ev('syncCfgSave({enabled:true,refreshToken:"t"})');
+      await A.ev('syncNow()'); await wait(40); await B.ev('syncNow()'); await wait(40);
+      check('K2 ' + mode + ': level 30 stays on both devices', A.S.char.lvl === 30 && B.S.char.lvl === 30, [A.S.char.lvl, B.S.char.lvl]);
+    }
+  }],
+  ['an unreadable game is said', async () => {
+    for(const [name, spoil] of [['damaged', A => A.p.idb.stores.kv.m.set('game', '{broken')], ['newer', A => A.p.idb.stores.kv.m.set('game', '{"v":99}')],
+      ['blocked', A => { A.p.idb.fail = n => n.includes('kv'); }]]){
+      const A = await start({ lantern: 'on' }); await seed(A, GAME); spoil(A);
+      A.ev('showExportChooser = (b, f, n, o) => { __shown = { opts: o }; }; __shown = null');
+      A.ev('runExport(ioAllSectionKeys())'); await wait(60);
+      const o = A.ev('__shown && __shown.opts');
+      check('U1 ' + name + ': the file comes, with the message', !!o && /Lantern Road could not be read/.test(o.hint), [o, A.D]);
+      check('U2 ' + name + ': and it does not count as a backup', !!o && o.isBackup === false, o);
+      const err = await A.ev('buildBackupFile([]).then(() => "", e => e.message)');
+      check('U3 ' + name + ': the automatic backup is not written', /Lantern Road could not be read/.test(err), err);
+      A.ev('__w = []; console.warn = (...a) => __w.push(a.join(" "))');
+      const id = await A.ev('writeSnapshot("full")'); await wait(20);
+      const rec = A.snapshots().find(r => r.id === id);
+      check('U4 ' + name + ': the snapshot is written without it and says so', !!rec && !('lantern' in JSON.parse(rec.payload)) && A.ev('__w').some(x => /lantern snapshot/.test(x)), A.ev('__w'));
+    }
+  }],
+  ['a game database that does not answer', async () => {
+    const p = profile(), real = p.idb.open;
+    p.idb.open = (n, v) => n === 'questa-lantern' ? {} : real(n, v);
+    const B = open(p, cloud(), { lantern: 'on', id: 'dev-a', enabled: false, setTimeout: (f, ms) => setTimeout(f, ms) });
+    B.sb.clearTimeout = clearTimeout;
+    const t = Date.now();
+    const id = await B.ev('writeSnapshot("full")');
+    check('V1 a snapshot waits 1 s at most', !!id && Date.now() - t < 3000, Date.now() - t);
+  }],
+  ['reset that cannot erase', async () => {
+    const A = await start({ lantern: 'on' }); await seed(A, GAME);
+    A.p.idb.fail = n => n.includes('kv');
+    A.ev('resetEverything()'); await wait(100);
+    check('X3 it says the game could not be erased', A.said(/alert: .*could not be erased/), A.D);
+  }],
+  ['one dialog for both', async () => {
+    const A = await start(); await seed(A, GAME);
+    A.ev("logEvent({kind:'complete',taskId:'q',taskTitle:'x'})"); await wait(20);
+    const text = await A.backup();
+    const gameDown = X => { X.p.idb.fail = n => n.includes('kv'); };
+    const alerts = X => X.D.filter(x => x.startsWith('alert: '));
+    const both = /only 0 of 1 events[\s\S]*Lantern Road could not be saved/;
+    const B = await start();
+    B.ev('bulkAddEvents = async a => ({ added: 0, failed: a.length, aborted: true }); __html = []; const __al = alertDialog; alertDialog = (t, x, h) => { __html.push(h || ""); return __al(t, x); }');
+    gameDown(B);
+    await go(B, text, 'replace');
+    check('Y1 import: one dialog, the task message first', alerts(B).length === 1 && both.test(alerts(B)[0]), B.D);
+    check('Y2 and both texts are visible beside the summary', B.ev('__html').some(h => both.test(h) && /evSummary/.test(h)), B.ev('__html'));
+    const id = await A.ev('writeSnapshot("full")'); await wait(20);
+    A.ev('bulkAddEvents = async a => ({ added: 0, failed: a.length, aborted: true })');
+    gameDown(A); A.D.length = 0;
+    await A.ev('confirmRestore(' + id + ')'); await wait(60);
+    check('Y3 restore: one dialog with both', alerts(A).length === 1 && /events could be written[\s\S]*Lantern Road could not be saved/.test(alerts(A)[0]), A.D);
+  }],
+  ['the story game is not loaded', async () => {
+    const A = await start(); await seed(A, GAME);
+    const full = await A.backup(), only = await A.backup(['lantern']);
+    const B = open(profile(), cloud(), { id: 'dev-b', enabled: false });
+    for(const [name, text] of [['full', full], ['game only', only]]){
+      B.D.length = 0; await B.offer(text);
+      check('Z1 ' + name + ': the skipped game is named', B.said(/Lantern Road in this file.*not loaded|not loaded.*Lantern Road in this file/), B.D);
+    }
+    B.D.length = 0; await B.ev('lanternRestore("{}")');
+    check('Z2 a restore says it too', B.said(/not loaded/), B.D);
+  }],
+  ['the event log cannot be read', async () => {
+    const A = await start(); await seed(A, GAME);
+    A.ev("logEvent({kind:'complete',taskId:'q',taskTitle:'x'})"); await wait(20);
+    const text = await A.backup();
+    const B = await start(); B.p.idb.fail = n => n.includes('events');
+    await go(B, text, 'replace', ['events', 'lantern']);
+    check('W1 the game is in, and the message does not say otherwise', !!(await held(B)).game && !B.said(/nothing was imported/) && B.said(/events were not imported/), B.D);
+  }],
+  ['over a game that is newer or damaged', async () => {
+    for(const [name, bad] of [['newer', '{"v":99}'], ['damaged', '{broken']]) for(const mode of ['replace', 'merge']){
+      const A = await start(); await seed(A, GAME);
+      const text = await A.backup(['lantern']);
+      A.p.idb.stores.kv.m.set('game', bad);
+      await go(A, text, mode, ['lantern']);
+      check('G1 ' + name + ' ' + mode + ': the import replaces it and keeps the raw text', (await held(A)).status === 'ok' && kv(A, 'safety') === bad, [kv(A, 'safety'), A.D]);
+    }
+  }],
+  ['the game box, and after the import', async () => {
+    const A = await start(); await seed(A, GAME);
+    const text = await A.backup();
+    const B = await start();
+    await go(B, text, 'replace', ['todos']);
+    check('J1 an unticked game is not imported', !(await held(B)).game, B.D);
+    const C = await start({ lantern: 'on' });
+    C.ev('__n = []; const __c = LanternStore.countNow; LanternStore.countNow = o => { __n.push(!!(o && o.full)); return __c(o); }; __s = 0; scheduleSync = () => { __s++; }');
+    await go(C, text, 'replace', ['lantern']);
+    check('J2 counted in full, class given, sync asked', C.ev('__n').includes(true) && C.S.char.cls === GAME.story.classId && C.ev('__s') > 0, [C.ev('__n'), C.S.char.cls, C.ev('__s')]);
+  }],
+  ['connected, strict events, the state before the game is read', async () => {
+    const A = await start({ lantern: 'on', enabled: true });
+    check('N5 connected with the game on', A.ev('lanternHost().connected()') === true);
+    A.ev('setLantern(false)');
+    check('N6 not with the game off', A.ev('lanternHost().connected()') === false);
+    A.p.idb.fail = n => n.includes('events');
+    check('N7 events that cannot be read are not an empty list', await A.ev('lanternHost().events({from:0})') === null);
+    A.p.idb.fail = null;
+    A.ev('setLantern(true)'); await seed(A, GAME);
+    A.ev("lanternForExport = async () => { S.tasks[0].title = 'changed meanwhile'; return null; }");
+    check('N8 the file holds the state from before the game was read', JSON.parse(await A.backup()).S && !/changed meanwhile/.test(await (async () => { A.ev("S.tasks[0].title = 'mine'"); return A.backup(); })()));
   }],
   ['the quick count, and the game switched off', async () => {
     for(const mode of ['on', true]){

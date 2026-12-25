@@ -1,0 +1,175 @@
+// The Lantern Road in the app: header entry, chip, settings row, midnight reload.
+const fs = require('fs'), path = require('path');
+const { open, profile, cloud, wait, check, run } = require('./_app-sandbox.js');
+const L = require('../lantern.js');
+
+const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'lantern', 'backup-with-game.json'), 'utf8'));
+const GAME = L.parse(fixture.lantern).game;
+
+// An element that remembers its attributes.
+function real(el){
+  const at = {};
+  el.setAttribute = (n, v) => { at[n] = String(v); };
+  el.getAttribute = n => n in at ? at[n] : null;
+  el.removeAttribute = n => { delete at[n]; };
+  el.at = at;
+  return el;
+}
+async function start(opt){
+  const A = open(profile(), cloud(), Object.assign({ lantern: true, id: 'dev-a', enabled: false }, opt));
+  A.ui = { host: null, opened: 0, drafts: false, isUp: false };
+  A.sb.LanternUI = { use: h => { A.ui.host = h; }, open: () => { A.ui.opened++; }, isOpen: () => A.ui.isUp, hasDrafts: () => A.ui.drafts };
+  A.avatar = real(A.el('avatarFace'));
+  A.ev('lanternStart()');
+  await wait(30);
+  return A;
+}
+async function seed(A, game){
+  A.sb.__g = JSON.stringify(game);
+  await A.ev('LanternStore.change(() => ({ game: JSON.parse(__g), replaceBroken: true }))');
+  await wait(20);
+}
+const spy = A => A.ev('var __n = []; const __c = LanternStore.countNow; LanternStore.countNow = o => { __n.push(!!(o && o.full)); return __c(o); }; __n');
+const show = (A, id, on) => { A.el(id).classList.contains = () => on; };
+
+run([
+  ['default', async () => {
+    const A = await start({ lanternDefault: true });
+    check('D1 the switch is on until it is turned off, as on Android', A.ev('lanternOn()') === true);
+  }],
+  ['off', async () => {
+    const A = await start();
+    const asked = [];
+    A.sb.fetch = f => { asked.push(f); return Promise.reject(new Error('no')); };
+    const counts = spy(A);
+    await seed(A, GAME);
+    A.ev('renderStats(); lanternSoon(); lanternFall(); lanternStart()');
+    await wait(30);
+    check('O1 no request', asked.length === 0, asked);
+    check('O2 no count', counts.length === 0 && !A.ev('_lanternTimer'), counts);
+    check('O3 the header is as it was', Object.keys(A.avatar.at).length === 0, A.avatar.at);
+    A.ev('lanternShow()');
+    check('O4 the game cannot be opened', A.ui.opened === 0);
+    check('O5 the row shows only the switch', A.ev('lanternMore()') === '' && !/ checked /.test(A.ev('lanternRow()')));
+  }],
+  ['header', async () => {
+    const A = await start({ lantern: 'on' });
+    check('H1 the game gets its host', A.ui.host && ['events', 'tasks', 'tags', 'pause', 'now', 'dev', 'zone', 'toast', 'setClass'].every(k => typeof A.ui.host[k] === 'function'));
+    A.ui.host.toast('hello');
+    check('H2 with the toast of the app', A.said(/toast: hello/), A.D);
+    await seed(A, GAME);
+    A.ev('renderStats()');
+    const n = L.balance(GAME);
+    check('H3 the avatar is a named button', A.avatar.at.role === 'button' && A.avatar.at.tabindex === '0' && A.avatar.at.onclick === 'lanternShow()' &&
+      A.avatar.at['aria-label'].startsWith('Open The Lantern Road') && (n === 0 || A.avatar.at['aria-label'].includes(n + ' ember')), [n, A.avatar.at]);
+    A.ev('setLantern(false)');
+    check('H4 switched off, the attributes are gone', Object.keys(A.avatar.at).length === 0, A.avatar.at);
+    check('H5 and the game is kept', (await A.ev('LanternStore.read()')).status === 'ok');
+    const counts = spy(A);
+    await A.ev('setLantern(true)');
+    check('H6 switched on, everything is counted', counts.join() === 'true', counts);
+  }],
+  ['open over a window', async () => {
+    const A = await start({ lantern: 'on' });
+    let back = 0;
+    A.sb.history.back = () => { back++; };
+    show(A, 'scrim', true);
+    A.sb.closeSheet = () => show(A, 'scrim', false);
+    A.ev('_layerPushed = true; lanternShow()');
+    check('W1 the window is closed and the game waits for the step back', back === 1 && A.ui.opened === 0, [back, A.ui.opened]);
+    (A.listeners.win.popstate || []).slice().forEach(f => f({ state: null }));
+    check('W2 then it opens, once', A.ui.opened === 1, A.ui.opened);
+  }],
+  ['chip', async () => {
+    const A = await start({ lantern: 'on' });
+    await seed(A, GAME);
+    const text = (r, book) => { A.sb.__r = r; A.sb.__b = book; return A.ev('(async () => { const g = await LanternStore.read(); return lanternChipText(__r, g, g, __b ? (await lanternBook()).full : null); })()'); };
+    check('C1 embers and a find', await text({ embers: 2, strikes: 0, find: true }) === '+2 embers\nA find on the road');
+    check('C2 nothing to say', await text({ embers: 0, strikes: 0 }) === '');
+    const shade = A.ev('LanternStory.view')(GAME, (await A.ev('lanternBook()')).full, [], [], Date.now(), 'UTC').shade;
+    if(shade){
+      const said = await text({ embers: 0, strikes: 1, fullLantern: true }, true);
+      check('C3 a strike names the Shade and its health', said.startsWith('All dailies done! 1 strike') && said.includes(shade.name), said);
+    } else check('C3 the fixture stands before a Shade', false);
+    A.ev('LanternStore.countNow = async () => ({ embers: 1, strikes: 0 }); lanternQuick()');
+    await wait(40);
+    check('C4 the quick count shows it', A.el('lanternChip').textContent === '+1 ember', A.el('lanternChip').textContent);
+    A.el('lanternChip').textContent = '';
+    A.ui.isUp = true;
+    A.ev('lanternQuick()');
+    await wait(40);
+    check('C5 not over the open game', A.el('lanternChip').textContent === '');
+  }],
+  ['settings row', async () => {
+    const A = await start({ lantern: 'on' });
+    await seed(A, GAME);
+    check('S1 a named switch and Open', /aria-label="The Lantern Road" checked/.test(A.ev('lanternRow()')) && />Open</.test(A.ev('lanternMore()')));
+    await A.ev('LanternStore.change(h => { h.local.lastError = "Dropbox <full>"; return h; })');
+    await A.ev('lanternBadge()');
+    check('S2 the last error, escaped', A.ev('lanternMore()').includes('Dropbox &lt;full'));
+    await A.ev('LanternStore.change(h => { h.local.continued = true; return h; })');
+    show(A, 'scrim', true);
+    await A.ev('lanternBadge()');
+    await wait(20);
+    check('S3 the other device is named', /continued on another device/.test(A.ev('lanternMore()')));
+    check('S4 and the mark is used up', !(await A.ev('LanternStore.read()')).local.continued);
+    show(A, 'scrim', false);
+    A.ev('lanternRow()');
+    check('S5 said once', !/continued on another device/.test(A.ev('lanternMore()')));
+    A.ev('_lanternState = { error: "", newer: true, continued: false }');
+    check('S6 a newer game asks for an update', A.ev('lanternMore()').includes('Update Questa to continue the game here'));
+  }],
+  ['the quick count, a tap meanwhile, a new day', async () => {
+    const timers = [];
+    const A = await start({ lantern: 'on', setTimeout: (f, ms) => { if(ms === 400) timers.push(f); return 0; } });
+    A.ev('__n = 0; __go = null; LanternStore.countNow = () => { __n++; return new Promise(r => { __go = () => r({ embers: 0, strikes: 0 }); }); }');
+    timers.length = 0; A.ev('_lanternTimer = null; lanternQuick()'); await wait(20);
+    A.ev('lanternQuick()');
+    A.ev('__go()'); await wait(40);
+    timers.splice(0).forEach(f => f()); await wait(20);
+    check('T1 a tap during a count is counted after it', A.ev('__n') === 2, A.ev('__n'));
+    A.ev('__go && __go()'); await wait(40);
+    A.ev('_lanternTimer = null; lanternSoon = () => { __soon = 1; }; __soon = 0; startDay()'); await wait(20);
+    check('T2 the start of a day asks for a count', A.ev('__soon') === 1);
+  }],
+  ['not over a question', async () => {
+    for(const id of ['confirmOverlay', 'deathOverlay']){
+      const A = await start({ lantern: 'on' });
+      show(A, id, true); A.ev('lanternShow()');
+      check('W3 not opened over ' + id, A.ui.opened === 0);
+    }
+  }],
+  ['focus back to the way in', async () => {
+    const A = await start({ lantern: 'on' });
+    let focused = 0;
+    A.el('gearBtn').focus = () => { focused++; };
+    A.ev('lanternShow()');
+    check('F1 from the header the focus is left alone', focused === 0 && A.ui.opened === 1);
+    show(A, 'scrim', true);
+    A.sb.closeSheet = () => show(A, 'scrim', false);
+    let at = null;
+    A.sb.LanternUI.open = () => { at = focused; };
+    A.sb.history.back = () => {};
+    A.ev('_layerPushed = true; lanternShow()');
+    (A.listeners.win.popstate || []).slice().forEach(f => f({ state: null }));
+    check('F2 from Settings the gear has the focus when the game opens, to get it back', at === 1, at);
+  }],
+  ['hidden export row', async () => {
+    const A = await start({ lantern: 'on' });
+    A.ev('_ioBindRows = () => {}; showExportFormatPicker = k => { __k = k; }; countEvents = async () => 0; __k = null');
+    A.ev('showExportSectionPicker()');
+    check('E5 no game: no row', !/data-iokey="lantern"/.test(A.el('sheet').innerHTML));
+    A.el('ioExpGo').onclick();
+    check('E6 the export still looks for one', A.ev('__k').includes('lantern'), A.ev('__k'));
+  }],
+  ['midnight', async () => {
+    const A = await start({ lantern: 'on' });
+    A.ev('var __days = 0; _startNewDay = () => { __days++; }; _dayRolloverDone = true; _yesterDay = null');
+    A.ui.isUp = true; A.ui.drafts = true;
+    A.ev('checkDay()');
+    check('M1 the new day waits for typed words', A.ev('__days') === 0);
+    A.ui.drafts = false;
+    A.ev('checkDay()');
+    check('M2 without words it starts', A.ev('__days') === 1);
+  }]
+]);

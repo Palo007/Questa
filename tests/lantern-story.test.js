@@ -91,6 +91,58 @@ function books(){
   check('words are filled in everywhere', S.fill('{a} and {a}', { a: 'x' }) === 'x and x');
 }
 
+// Rules of the steps that the shared vectors do not reach, on a small book of its own.
+function rules(){
+  const now = 1767600000000, none = { memories: [], items: [] };
+  const scene = id => ({ id: id, requires: null, otherwise: null, inputs: [], choices: [{ id: 'a', requires: null,
+    roll: { virtue: 'wit', target: 8 }, triumph: none, cost: none, setback: none }] });
+  const book = { prologue: [], finds: [], comeback: '', welcomeBack: '', classes: [{ id: 'Mage', virtue: 'heart' }], shades: [],
+    scenes: ['r1', 'r2', 's1', 'alt'].map(scene), stages: [{ number: 1, scenes: ['r1', 'r2'] }, { number: 2, scenes: ['s1'] }] };
+  const fresh = () => {
+    const g = L.newGame(now, 'UTC', 'd1', 'g1');
+    g.story.classId = 'Mage';
+    return g;
+  };
+  const wit = n => {
+    const g = fresh();
+    g.days = [[g.startDay, 0, Array.from({ length: n }, (x, i) => ['t' + i, 'wit'])]];
+    return S.view(g, book, [], [], now).virtues.wit;
+  };
+  check('12 tasks give a virtue point', wit(11) === 0 && wit(12) === 1);
+  check('a virtue ends at 3', wit(36) === 3 && wit(200) === 3);
+
+  const open = (g, id) => { g.story.open = { scene: id, kind: 'road', seed: '1', answered: false }; return g; };
+  const daily = streak => [{ id: 'd', title: 'Run', type: 'daily', streak: streak, done: false }];
+  check('an ally needs a streak of 7', S.ally(open(fresh(), 'r1'), book, daily(6), now) === null &&
+    S.ally(open(fresh(), 'r1'), book, daily(7), now) === 'Run');
+
+  const play = (g, id) => S.choose(open(g, id), book, { choiceId: 'a', useSkill: true, useAlly: true, tasks: daily(9), now: now }).game;
+  const last = g => g.story.choices[g.story.choices.length - 1];
+  let g = play(fresh(), 'r1');
+  check('skill and ally help the roll', last(g).skill && last(g).ally === 'Run' && last(g).bonus === 3);
+  g = play(g, 'r2');
+  check('once per stage: not again in the same one', !last(g).skill && last(g).ally === null && last(g).bonus === 0);
+  g = play(g, 's1');
+  check('again in the next stage', last(g).skill && last(g).ally === 'Run');
+
+  const who = { cls: 'Mage', memories: ['LAMP'], items: ['key'], virtues: { wit: 1 } };
+  const meets = c => S.meets(Object.assign({ cls: null, memory: null, notMemory: null, item: null, virtue: null, min: 0 }, c), who);
+  check('conditions on memories', meets({ memory: 'LAMP' }) && !meets({ memory: 'X' }) && !meets({ notMemory: 'LAMP' }) && meets({ notMemory: 'X' }));
+  check('conditions on items, class and virtue', meets({ item: 'key' }) && !meets({ item: 'X' }) && !meets({ cls: 'Warrior' }) &&
+    meets({ virtue: 'wit', min: 1 }) && !meets({ virtue: 'wit', min: 2 }));
+
+  book.scenes[0].requires = { cls: null, memory: 'X', notMemory: null, item: null, virtue: null, min: 0 };
+  book.scenes[0].otherwise = 'alt';
+  check('a failed condition leads to the stand-in scene', S.nextStep(fresh(), book).sceneId === 'alt');
+  const met = fresh();
+  met.story.memories = ['X'];
+  check('a met one to the scene itself', S.nextStep(met, book).sceneId === 'r1');
+
+  book.scenes[1].inputs = [{ key: 'name', maxLength: 5, default: 'Ash' }];
+  const word = typed => (S.setWord(fresh(), book, { key: 'name', value: typed }).game.story.words[0] || [])[1];
+  check('a word is cut to its length', word('abcdefgh') === 'abcde' && word('   ') === 'Ash' && word('abcd\u{1F600}') === 'abcd');
+}
+
 (async () => {
   files();
   const book = await S.load(async p => json(p));
@@ -98,5 +150,6 @@ function books(){
   books();
   vectors(book);
   views(book);
+  rules();
   process.exit(failed ? 1 : 0);
 })();

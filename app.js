@@ -1,6 +1,6 @@
 // Questa app logic — extracted from index.html on 2026-06-24 18:48
 // APP_VERSION is stamped on every edit; it is shown at the bottom of Settings. It must equal sw.js VERSION.
-const APP_VERSION = "v2026.12.25-1332";
+const APP_VERSION = "v2026.12.25-1418";
 // Global diagnostic error ring buffer (2026-07-12): mobile has no console, so
 // capture uncaught errors + promise rejections into a bounded buffer that the
 // full diagnostic export (questaFullDiagnostic) includes. Last 50 only.
@@ -3053,6 +3053,8 @@ function checkDay(){
   if(['scrim','confirmOverlay','optScrim'].some(id=>{ const el=document.getElementById(id); return !!(el && el.classList.contains('show')); })) return;
   const a = document.activeElement;
   if(a && /^(INPUT|TEXTAREA)$/.test(a.tagName||'') && a.value) return;
+  // words typed in the open game
+  if(typeof LanternUI!=="undefined" && LanternUI.isOpen() && LanternUI.hasDrafts && LanternUI.hasDrafts()) return;
   _startNewDay();
 }
 function _startNewDay(){
@@ -3628,6 +3630,7 @@ function renderStats(){
   document.getElementById('charName').textContent=c.name;
   document.getElementById('charLvl').textContent=c.lvl;
   document.getElementById('charClass').textContent=c.cls;
+  if(typeof lanternHeader==="function" && typeof lanternOn==="function") lanternHeader();
   document.getElementById('statGold').textContent=Math.floor(c.gold);
   document.getElementById('hpFill').style.width=clamp(c.hp/c.maxHp*100,0,100)+'%';
   document.getElementById('hpLab').textContent=Math.ceil(Math.max(0,c.hp))+' / '+c.maxHp+' HP';
@@ -7628,6 +7631,7 @@ function openSettings(){
   h+='<button class="catBtn" type="button" onclick="openCat(\'interaction\')"><span class="catIcon">⚙️</span><span class="catLabel">Interaction</span><span class="catChev">›</span></button>';
   h+='<button class="catBtn" type="button" onclick="openCat(\'activityFeed\')"><span class="catIcon">📋</span><span class="catLabel">Activity Feed</span><span class="catChev">›</span></button>';
   h+='</div>';
+  if(typeof lanternRow==="function") h+=lanternRow();
   const syncTip='Sync via Dropbox (your account, no server) keeps this device and your other devices up to date automatically.';
   h+='<div class="colTitle"><h2 style="font-size:13px;flex:none">Sync</h2>'+infoIcon('Sync\n'+syncTip)+'</div>';
   if(typeof syncCfg==="function"){
@@ -8750,9 +8754,9 @@ var _lanternBook = null, _lanternBookLoad = null, _lanternStarted = false;
 var _lanternTimer = null, _lanternCounting = false, _lanternAgain = false;
 var _lanternFiles = new WeakMap();   // import data -> the game taken out of it
 
-// The switch of this device; off until there is a settings row for it.
+// The switch of this device; on unless switched off, as on Android.
 function lanternOn(){
-  try{ return localStorage.getItem('questa.lantern.on')==='1'; }catch(e){ return false; }
+  try{ return localStorage.getItem('questa.lantern.on')!=='0'; }catch(e){ return false; }
 }
 function lanternZone(){ return Intl.DateTimeFormat().resolvedOptions().timeZone; }
 
@@ -8779,7 +8783,9 @@ function lanternBook(){
 function lanternSetClass(classId){
   if(S.char.cls===classId) return;
   S.char.cls = classId;
-  S.char.updatedAt = _charStamp();
+  // Not connected: no new stamp, or this old character would beat the one in Dropbox later.
+  const c = syncCfg();
+  if(!(c.enabled && c.refreshToken)) _adoptStateStamps();   // else save() stamps it
   save(); renderStats();
 }
 
@@ -8800,6 +8806,7 @@ function lanternHost(){
     connected: function(){ const c = syncCfg(); return !!(lanternOn() && c.enabled && c.refreshToken); },
     enabled: lanternOn,
     setClass: lanternSetClass,
+    toast: function(msg){ toast(msg); },
     askSync: function(){ if(typeof scheduleSync==="function") scheduleSync(); }
   };
 }
@@ -8813,9 +8820,12 @@ function lanternHave(){ return _lanternStarted; }
 function lanternStart(){
   if(typeof LanternStore==="undefined") return;
   LanternStore.use(lanternHost());
+  if(typeof LanternUI!=="undefined") LanternUI.use(lanternHost());
   LanternStore.onChange(lanternSeen);
+  LanternStore.onChange(lanternBadge);
   lanternSeen();
-  if(lanternOn()) lanternBook();
+  lanternBadge();
+  if(lanternOn()) lanternBook().then(lanternSoon);
 }
 if(typeof document!=="undefined" && document.addEventListener) document.addEventListener('DOMContentLoaded', lanternStart);
 
@@ -8828,7 +8838,14 @@ function lanternQuick(){
   _lanternTimer = null;
   if(_lanternCounting){ _lanternAgain = true; return; }
   _lanternCounting = true;
-  LanternStore.countNow().catch(function(e){ console.warn('lantern count', e); }).then(function(){
+  let before = null;
+  LanternStore.read().then(function(got){ before = got; return LanternStore.countNow(); }).then(function(r){
+    if(!r || !(r.embers>0 || r.strikes>0 || r.fell || r.find)) return;
+    return Promise.all([LanternStore.read(), lanternBook()]).then(function(both){
+      if(lanternOn()) lanternChip(lanternChipText(r, before, both[0], both[1] && both[1].full));
+      return lanternBadge();
+    });
+  }).catch(function(e){ console.warn('lantern count', e); }).then(function(){
     _lanternCounting = false;
     if(_lanternAgain){ _lanternAgain = false; lanternSoon(); }
   });
@@ -8849,7 +8866,156 @@ function lanternReset(){
   try{ localStorage.removeItem('questa.lantern.on'); }catch(e){}
   _lanternStarted = false;
   if(typeof LanternStore==="undefined") return Promise.resolve();
-  return LanternStore.reset().catch(function(e){ console.warn('lantern reset', e); });
+  return LanternStore.reset().then(function(after){ if(after.status==='blocked') throw new Error('blocked'); }).catch(function(e){
+    console.warn('lantern reset', e);
+    alertDialog('The Lantern Road', 'The Lantern Road could not be erased on this device. Restart the app and reset again.');
+  });
+}
+
+// ---- The Lantern Road in the app: header entry, chip and settings row ----
+var _lanternEmbers = 0, _lanternChipTimer = null, _lanternSaid = false, _lanternFromSheet = false;
+var _lanternState = { error: '', newer: false, continued: false };
+const LANTERN_TIP = 'Finished tasks light embers, and embers open new scenes. The game never changes your tasks, gold or HP. A Questa backup contains the game too.';
+
+// Reads the game for the badge and the settings row.
+function lanternBadge(){
+  if(typeof LanternStore==="undefined" || typeof Lantern==="undefined") return Promise.resolve();
+  if(!lanternOn()){ lanternDraw(); return Promise.resolve(); }
+  return LanternStore.read().then(function(got){
+    const local = got.local || {};
+    _lanternEmbers = got.status==='ok' ? Lantern.balance(got.game) : 0;
+    _lanternState = { error: local.lastError || '', newer: got.status==='newer' || !!local.newer, continued: !!local.continued };
+    lanternDraw();
+  }).catch(function(e){ console.warn('lantern', e); });
+}
+function lanternDraw(){ lanternHeader(); lanternRowDraw(); }
+
+// The avatar is the way in, with a small lantern while embers wait. Off: the header as it was.
+function lanternHeader(){
+  const a = document.getElementById('avatarFace');
+  if(!a || !a.setAttribute) return;
+  const old = document.getElementById('lanternBadge');
+  if(old && old.remove) old.remove();
+  if(typeof LanternUI==="undefined" || !lanternOn()){
+    if(a.getAttribute && a.getAttribute('onclick')==='lanternShow()'){
+      ['onclick','role','tabindex','aria-label'].forEach(function(n){ a.removeAttribute(n); });
+      a.style.position = ''; a.style.cursor = '';
+    }
+    return;
+  }
+  const n = _lanternEmbers;
+  a.setAttribute('onclick', 'lanternShow()');
+  a.setAttribute('role', 'button');
+  a.setAttribute('tabindex', '0');
+  a.setAttribute('aria-label', 'Open The Lantern Road' + (n>0 ? ', ' + lanternCount(n, 'ember') + ' waiting' : ''));
+  a.style.position = 'relative'; a.style.cursor = 'pointer';
+  if(n>0){
+    const b = document.createElement('span');
+    b.id = 'lanternBadge';
+    b.textContent = '\u{1F3EE}' + n;
+    b.style.cssText = 'position:absolute;right:-4px;bottom:-4px;font-size:9px;font-weight:700;color:var(--gold);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0 3px;white-space:nowrap';
+    a.appendChild(b);
+  }
+}
+function lanternCount(n, word){ return n + ' ' + word + (n===1 ? '' : 's'); }
+
+// Opens the game. A window of the app is closed first: its step back would shut the game.
+function lanternShow(){
+  if(typeof LanternUI==="undefined" || !lanternOn()) return;
+  if(layerShown('confirmOverlay') || layerShown('deathOverlay') || layerShown('yScrim')) return;
+  if(layerShown('optScrim')) closeOpt();
+  if(layerShown('scrim')){ closeSheet(); _lanternFromSheet = true; }
+  layerSync();
+  if(_layerBacking){ window.addEventListener('popstate', lanternShow, {once:true}); return; }
+  _lanternSaid = false;
+  // The game gives the focus back to what had it. A button in the closed Settings can't take it: the gear can.
+  const gear = _lanternFromSheet && document.getElementById('gearBtn');
+  if(gear) gear.focus();
+  _lanternFromSheet = false;
+  LanternUI.open();
+}
+
+// The one short message after a task, as on Android; '' when there is nothing to say.
+function lanternChipText(report, before, after, book){
+  const parts = [];
+  if(report.embers > 0) parts.push('+' + lanternCount(report.embers, 'ember'));
+  const shadeOf = function(got){
+    return got && got.status==='ok' && book && typeof LanternStory!=="undefined"
+      ? LanternStory.view(got.game, book, S.tasks || [], got.notes, Date.now(), lanternZone()).shade : null;
+  };
+  const shade = shadeOf(after), was = shadeOf(before);
+  const fellBefore = !!(shade && was && was.fallen && was.name===shade.name);
+  const forNext = fellBefore && shade.moreToCome;
+  if(shade && report.fell) parts.push(shade.name + ' has fallen!');
+  else if(shade && report.strikes > 0 && (!fellBefore || forNext))
+    parts.push((report.fullLantern ? 'All dailies done! ' : '') + lanternCount(report.strikes, 'strike') +
+      (forNext ? ' for the next Shade' : ', ' + shade.name + ' ' + shade.damage + '/' + shade.health));
+  if(report.find) parts.push('A find on the road');
+  return parts.join('\n');
+}
+// Above the toasts, so it never covers Undo. A newer message replaces the old one.
+function lanternChip(text){
+  if(!text || (typeof LanternUI!=="undefined" && LanternUI.isOpen())) return;
+  let chip = document.getElementById('lanternChip');
+  if(!chip){
+    chip = document.createElement('div');
+    chip.id = 'lanternChip';
+    chip.setAttribute('role', 'status');
+    chip.style.cssText = 'position:fixed;left:50%;top:60%;transform:translateX(-50%);z-index:200;pointer-events:none;white-space:pre-line;text-align:center;max-width:90%;width:max-content;background:var(--panel);border:1px solid var(--gold);color:var(--gold);border-radius:20px;padding:7px 14px;font-size:13px;font-weight:700';
+    document.body.appendChild(chip);
+  }
+  chip.textContent = text;
+  chip.hidden = false;
+  clearTimeout(_lanternChipTimer);
+  _lanternChipTimer = setTimeout(function(){ chip.hidden = true; chip.textContent = ''; }, 2800);
+}
+
+// The settings row. The switch stays in place when the rest is drawn again, so it keeps the focus.
+function lanternRow(){
+  if(typeof LanternStore==="undefined") return '';
+  const sheet = document.getElementById('scrim');
+  if(!(sheet && sheet.classList.contains('show'))) _lanternSaid = false;   // a new visit
+  lanternBadge();
+  return '<div class="catSetting"><div class="catSettingMain">'+
+      '<div class="catSettingLabel">The Lantern Road '+infoIcon('The Lantern Road\n'+LANTERN_TIP)+'</div>'+
+      '<label class="toggle"><input type="checkbox" aria-label="The Lantern Road" '+(lanternOn()?'checked':'')+' onchange="setLantern(this.checked)"><span class="slider"></span></label>'+
+    '</div><div class="catSettingDesc">The story game behind your avatar. Turning it off hides it and keeps your progress.</div>'+
+    '<div id="lanternMore">'+lanternMore()+'</div></div>';
+}
+function lanternMore(){
+  if(!lanternOn()) return '';
+  const s = _lanternState;
+  let h = typeof LanternUI==="undefined" ? '' : '<button class="btn ghost" type="button" aria-label="Open The Lantern Road" onclick="lanternShow()">Open</button>';
+  if(s.newer) h += '<div class="catSettingDesc" role="status" style="color:#f7a24e">Update Questa to continue the game here</div>';
+  else if(s.error) h += '<div class="catSettingDesc" role="status" style="color:#f74e52">'+esc(s.error)+'</div>';
+  if(_lanternSaid) h += '<div class="catSettingDesc" role="status">The story continued on another device</div>';
+  return h + '<div class="catSettingDesc">Art: the fox, the moth, the other Shades and the small lantern drawn as SVG by Claude; the river, the road, the ferrywoman and the large lantern generated with Google Gemini.</div>';
+}
+function lanternRowDraw(){
+  const more = document.getElementById('lanternMore');
+  if(!more) return;
+  if(_lanternState.continued && !_lanternSaid && lanternOn() && layerShown('scrim')){
+    _lanternSaid = true;                      // said once
+    _lanternState.continued = false;
+    LanternStore.change(function(h){ h.local.continued = false; return h; }).catch(function(e){ console.warn('lantern', e); });
+  }
+  const html = lanternMore();
+  if(more._html !== html){ more._html = html; more.innerHTML = html; }
+}
+
+// On: load the book and count everything. Off: stop counting; the game stays.
+function setLantern(on){
+  try{ localStorage.setItem('questa.lantern.on', on ? '1' : '0'); }catch(e){}
+  if(!on){
+    clearTimeout(_lanternTimer); _lanternTimer = null; _lanternAgain = false;
+    const chip = document.getElementById('lanternChip');
+    if(chip) chip.hidden = true;
+  }
+  lanternDraw();
+  if(!on || typeof LanternStore==="undefined") return Promise.resolve();
+  return lanternBook().then(function(){ return LanternStore.countNow({full:true}); })
+    .catch(function(e){ console.warn('lantern count', e); })
+    .then(function(){ if(typeof scheduleSync==="function") scheduleSync(); return lanternBadge(); });
 }
 
 // Takes the game out of import data: {status:'ok'|'newer'|'damaged'|'none', game}, or null without the key.
@@ -8857,15 +9023,21 @@ function lanternTake(data){
   if(!data || !Object.prototype.hasOwnProperty.call(data, 'lantern')) return null;
   const raw = data.lantern;
   delete data.lantern;
-  if(typeof Lantern==="undefined") return { status: 'none', game: null };
+  if(typeof Lantern==="undefined") return { status: raw ? 'unloaded' : 'none', game: null };
   const parsed = Lantern.parse(raw);
   return { status: parsed.result, game: parsed.game };
 }
 function lanternFileOf(data){ return _lanternFiles.get(data) || null; }
 
-function lanternSkipped(status, where){
+// Shows a message about the game, or adds it to `said` so the caller shows one dialog.
+function lanternTell(text, said){
+  if(said) said.push(text); else alertDialog('The Lantern Road', text);
+}
+function lanternSkipped(status, where, said){
   if(status==='none') return;
-  alertDialog('The Lantern Road', 'The Lantern Road in ' + where + (status==='newer' ? ' needs a newer Questa' : ' is damaged') + ' and was skipped.');
+  const file = 'The Lantern Road in ' + where;
+  lanternTell(status==='unloaded' ? file + ' was skipped: the story game is not loaded. Restart the app and import again.'
+    : file + (status==='newer' ? ' needs a newer Questa' : ' is damaged') + ' and was skipped.', said);
 }
 
 // "stage 2, 7 scenes"; without the story files only the scenes.
@@ -8884,7 +9056,7 @@ function lanternWhere(game, book){
 // Adds what the dialog shows about both games, then opens it.
 function lanternShowPicker(data, detected, file){
   _lanternFiles.set(data, file);
-  return Promise.all([lanternForExport(), lanternBook()]).catch(function(e){ console.warn('lantern import', e); return [null, null]; })
+  return Promise.all([lanternForExport().catch(function(){ return null; }), lanternBook()]).catch(function(e){ console.warn('lantern import', e); return [null, null]; })
     .then(function(got){
       const own = got[0], book = got[1];
       file.ownFurther = !!own && Lantern.progress(own, file.game) > 0;
@@ -8910,11 +9082,14 @@ function lanternOfferSave(text, version){
 }
 
 // Merge or Replace with a parsed game, then count and give the class to the character.
-async function lanternImport(game, mode){
-  if(typeof LanternStore==="undefined") return false;
+async function lanternImport(game, mode, said){
+  if(typeof LanternStore==="undefined"){
+    lanternTell('The Lantern Road was not imported: the story game is not loaded. Restart the app and import again.', said);
+    return false;
+  }
   try{
     if(!(await LanternStore.importGame(game, mode==='merge'))){
-      alertDialog('The Lantern Road', 'The Lantern Road could not be saved on this device.');
+      lanternTell('The Lantern Road could not be saved on this device.', said);
       return false;
     }
     if(lanternOn()){
@@ -8927,16 +9102,15 @@ async function lanternImport(game, mode){
     await lanternSeen();
     return true;
   }catch(e){
-    alertDialog('The Lantern Road', 'The import of the game did not finish: ' + ((e && e.message) || String(e)));
+    lanternTell('The import of the game did not finish: ' + ((e && e.message) || String(e)), said);
     return false;
   }
 }
 
-function lanternRestore(text){
-  if(typeof Lantern==="undefined") return Promise.resolve();
-  const parsed = Lantern.parse(text);
-  if(parsed.result!=='ok'){ lanternSkipped(parsed.result, 'this snapshot'); return Promise.resolve(); }
-  return lanternImport(parsed.game, 'replace');
+function lanternRestore(text, said){
+  const parsed = typeof Lantern==="undefined" ? { result: 'unloaded' } : Lantern.parse(text);
+  if(parsed.result!=='ok'){ lanternSkipped(parsed.result, 'this snapshot', said); return Promise.resolve(); }
+  return lanternImport(parsed.game, 'replace', said);
 }
 
 // Call between putting restored data into S and save(). `prev` is S from before.
@@ -9015,9 +9189,17 @@ async function buildBackupFile(eventsArr, sectionKeys){
   }) : [];
   let src = Object.assign({}, isFull ? S : sliceStateForExport(S, keys));
   delete src.lantern;
+  let gameTrouble = '';
   if(wantGame){
     src = JSON.parse(JSON.stringify(src));   // S as it is now: it can change while the game is read
-    const game = await lanternForExport();
+    let game = null;
+    try{ game = await lanternForExport(); }
+    catch(e){
+      gameTrouble = 'The Lantern Road could not be read: ' + e.message + '.';
+      // The automatic backup names no sections: skip it, or it would replace a good one.
+      // With only the game picked there is nothing to write.
+      if(!Array.isArray(sectionKeys) || keys.length===1) throw new Error(gameTrouble);
+    }
     if(game) src.lantern = game;   // directly before "events"
     else keys = keys.filter(function(k){ return k!=='lantern'; });   // no started game: no key
   }
@@ -9072,7 +9254,7 @@ async function buildBackupFile(eventsArr, sectionKeys){
   // A partial file is named differently on purpose: it is NOT a backup, and the
   // filename is the only thing the user sees in their downloads folder a year later.
   const filename = (isFull ? 'questa-backup-' : 'questa-partial-')+stamp+'.json';
-  return {blob, filename, eventCount: evts.length, partial: !isFull, sections: keys};
+  return {blob, filename, eventCount: evts.length, partial: !isFull, sections: keys, gameTrouble};
 }
 
 // --- Plain-text exports (CSV / Markdown) -------------------------------------
@@ -9548,6 +9730,10 @@ function runExport(sectionKeys){
       // Only a full backup may go to the fixed Dropbox path and stop the reminder.
       const opts = res.partial ? { isBackup:false, title:'Export part of your data',
         hint:'Restores only the parts you ticked. This is not a full backup.', logNote:'Created partial export' } : {};
+      if(res.gameTrouble){   // without the game it must not replace the backup in Dropbox
+        if(!res.partial) Object.assign(opts, { isBackup:false, title:'Export without The Lantern Road', logNote:'Created export without The Lantern Road' });
+        opts.hint = res.gameTrouble + ' This file is without it.' + (opts.hint ? ' ' + opts.hint : '');
+      }
       const inFile = [['habits','habit'],['dailies','daily'],['todos','todo']]
         .some(p => keys.indexOf(p[0])!==-1 && _tasksOfType(S.tasks, p[1]).some(t => attList(t).length));
       if(inFile) opts.hint = (opts.hint || 'Choose where to save your backup.') +
@@ -9708,19 +9894,20 @@ async function applyImportSections(data, keys, mode){
     const note = 'Restored ' + added + ' events (' + eventImportSummaryText(impSum) + '; ' + skipped + ' already present, skipped) [' +
                  (full ? 'all sections' : keys.join('+')) + '; ' + (replacing ? 'replace' : 'merge') + ']';
     logEvent({kind: 'import', taskTitle: 'Import Data', notes: note});
+    const gameSaid = [];   // the game first: one dialog tells about both
+    if(game) await lanternImport(game, mode, gameSaid);
     toast('Imported \u00b7 ' + added + ' events restored');
     if(bulkRes && (bulkRes.aborted || bulkRes.failed)){
-      alertDialog('Import incomplete',
+      _ioImportSaid('Import incomplete',
         'The sections you picked were restored, but only ' + added + ' of ' + add.length +
         ' events could be written to this device. Keep your backup file and free up storage, then import again.',
-        eventImportSummaryHTML(impSum));
+        gameSaid, true, eventImportSummaryHTML(impSum));
     } else {
-      alertDialog('Import complete',
+      _ioImportSaid('Import complete',
         added + ' events restored to this device.',
-        eventImportSummaryHTML(impSum));
+        gameSaid, false, eventImportSummaryHTML(impSum));
     }
     if(TAB==='analytics'||TAB==='activity') render();
-    if(game) await lanternImport(game, mode);
     // F-import: run the same startup day-rollover the app runs on normal load
     // (app.js startDay) so imported dailies get reset / the missed-yesterday
     // prompt fires if the device calendar has advanced. Without this, importing
@@ -9728,9 +9915,13 @@ async function applyImportSections(data, keys, mode){
     // "yesterday" completion with no start-of-day correction.
     startDay();
   } else {
-    if(embeddedEvents) alertDialog('Import incomplete', keys.length===1
-      ? 'The event log on this device could not be read, so nothing was imported. Restart the app and import again.'
-      : 'The other parts you picked were restored, the event log was not: it could not be read on this device. Restart the app and import again with only Event log ticked.');
+    const gameSaid = [];
+    const gameIn = game ? await lanternImport(game, mode, gameSaid) : false;
+    if(embeddedEvents) _ioImportSaid('Import incomplete', keys.length>1
+      ? 'The other parts you picked were restored, the event log was not: it could not be read on this device. Restart the app and import again with only Event log ticked.'
+      : gameIn
+      ? 'The Lantern Road was imported. The event log on this device could not be read, so the events were not imported. Restart the app and import again with only Event log ticked.'
+      : 'The event log on this device could not be read, so nothing was imported. Restart the app and import again.', gameSaid);
     const what = embeddedEvents ? 'Event log not imported: the log on this device could not be read'
                : full ? 'Imported from backup'
                       : ('Imported sections: ' + keys.join('+') + ' (' + (replacing ? 'replace' : 'merge') + ')');
@@ -9738,13 +9929,22 @@ async function applyImportSections(data, keys, mode){
     if(!embeddedEvents) toast('Imported');
     if(TAB==='analytics'||TAB==='activity') render();
     if(!full && !embeddedEvents){
-      alertDialog('Import complete',
+      _ioImportSaid('Import complete',
         'Restored: ' + keys.map(function(k){ const s=ioSectionByKey(k); return s?s.label:k; }).join(', ') +
-        '.\n\nEverything else on this device was left as it was.');
-    }
-    if(game) await lanternImport(game, mode);
+        '.\n\nEverything else on this device was left as it was.', gameSaid);
+    } else if(!embeddedEvents && gameSaid.length) alertDialog('The Lantern Road', gameSaid.join('\n\n'));
     startDay();
   }
+}
+
+// One dialog at the end of an import: what happened to the tasks, then to the game. There is only
+// one window for it: a second dialog would replace the first. The summary hides the plain text,
+// so what has to be read goes into it too.
+function _ioImportSaid(title, text, gameSaid, trouble, html){
+  const all = [text].concat(gameSaid);
+  const shown = trouble ? all : gameSaid;
+  if(html && shown.length) html = shown.map(function(t){ return '<p>' + esc(t) + '</p>'; }).join('') + html;
+  alertDialog(title, all.join('\n\n'), html);
 }
 
 // The import counterpart of showExportSectionPicker(). Offers only the sections
@@ -10082,10 +10282,10 @@ async function confirmRestore(id){
     // Union-insert only: existing local events are left untouched, and only
     // genuinely new backup events (by uid, falling back to content signature)
     // are added.
-    let eventsOk = true;
+    let eventsOk = true, told = '';   // said at the end, in one dialog with what the game says
     if(events.length > 0 && !existing){
       eventsOk = false;
-      alertDialog('Restore incomplete', 'Your tasks and your character were restored. The event log on this device could not be read, so no events were added from the snapshot.');
+      told = 'Your tasks and your character were restored. The event log on this device could not be read, so no events were added from the snapshot.';
     } else if(events.length > 0 && typeof indexedDB !== "undefined"){
       const merge = eventMergeFilter(events, existingUidSet, existingSigSet);
       const add = merge.add, skipped = merge.skipped;
@@ -10099,13 +10299,14 @@ async function confirmRestore(id){
       logEvent({kind: 'restore', taskTitle: 'Restore from snapshot', notes: 'Restored ' + added + ' events (' + skipped + ' already present, skipped)'});
       if(bulkResult && (bulkResult.aborted || bulkResult.failed)){
         eventsOk = false;
-        alertDialog('Restore incomplete',
-          'The character and tasks were restored, but only ' + added + ' of ' + add.length +
-          ' events could be written to this device. Keep the snapshot and free up storage, then restore again.');
+        told = 'The character and tasks were restored, but only ' + added + ' of ' + add.length +
+          ' events could be written to this device. Keep the snapshot and free up storage, then restore again.';
       }
     }
 
-    if(data.lantern && typeof lanternRestore==='function') await lanternRestore(data.lantern);
+    const gameSaid = [];
+    if(data.lantern && typeof lanternRestore==='function') await lanternRestore(data.lantern, gameSaid);
+    if(told || gameSaid.length) alertDialog(told ? 'Restore incomplete' : 'The Lantern Road', [told].concat(gameSaid).filter(Boolean).join('\n\n'));
     closeSheet();
     startDay();   // renders; a snapshot of an earlier day must not show its ticks as today's
     if(stored && eventsOk) toast('Restored snapshot from ' + new Date(snap.ts).toLocaleString());

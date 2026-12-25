@@ -19,7 +19,8 @@ Ships from this directory via GitHub Pages — so **paths must stay relative**
 | `app.js` | All application logic (~6.4k lines). `APP_VERSION` is at the top. |
 | `sync.js` | Dropbox sync engine. Loads **after** app.js and uses its globals (`S`, `save`, `uid`, `idbOpen`, `toast`, `render`, `esc`, `STORE_KEY`). |
 | `lantern.js` | Rules of the story game The Lantern Road: pure functions, same results as the Android app (`tests/fixtures/lantern/` is the same in both repositories). |
-| `lantern-store.js` | Where the game is kept (IndexedDB `questa-lantern`) and the counting call. App knowledge comes in through `LanternStore.use(host)`. Also its sync step (`/lantern/game.json`, after the events). |
+| `lantern-store.js` | Where the game is kept (IndexedDB `questa-lantern`) and the counting call. App knowledge comes in through `LanternStore.use(host)`. Also its sync step (`/lantern/game.json`, after the events), and the game's part in backup, import, snapshots and reset. |
+| `lantern-ui.js` | The game's screens (`LanternUI`). `app.js` opens them (functions `lantern*`: badge at the avatar, chip after a tick, switch in Settings, on by default as on Android). |
 | `lantern-story.js`, `story/` | The story steps without any screen, and the copied texts and pictures (`python3 tools/copy_story.py ANDROID_FOLDER`; never edit `story/` here). |
 | `sw.js` | Service worker / offline cache. `CACHE` + `ASSETS` at the top. |
 | `manifest.json`, `icon*` | PWA install assets. |

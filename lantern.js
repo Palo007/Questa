@@ -1,6 +1,6 @@
 // ============================================================================
 // lantern.js - the rules of the shared story game (no DOM, no storage, no clock)
-// build: v2026.12.25-1332   (the version stamp; sw.js refuses another one)
+// build: v2026.12.25-1418   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // The Android app has the same rules in Kotlin; tests/fixtures/lantern keeps both equal.
 var Lantern = (function(){   // var: after a failed load typeof Lantern is still safe
@@ -526,13 +526,21 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
       if (!groups.has(key)) groups.set(key, { day: strikeDay, task: e.task, events: [] });
       groups.get(key).events.push(e);
     }
-    const added = [];
+    // Maps, not a search through all rows for each task and day.
+    const byKey = new Map(), taps = new Map(), tasks = new Set();
+    for (const r of rows){
+      byKey.set(JSON.stringify([r[0], r[1], r[2]]), r);
+      const key = JSON.stringify([r[0], r[1]]);
+      taps.set(key, Math.max(taps.get(key) || 0, r[4]));
+      tasks.add(r[1]);
+    }
+    const added = [], size = rows.length;
     const order = [...groups.values()].sort((a, b) => compareKeys([a.day, a.task], [b.day, b.task]));
     for (const g of order){
       const first = g.events[0];
-      if (first.kind === 'complete' && first.type === 'todo' && rows.some(r => r[1] === g.task)) continue;
+      if (first.kind === 'complete' && first.type === 'todo' && tasks.has(g.task)) continue;
       const want = Math.min(g.events.length, first.kind === 'complete' ? 1 : 3);
-      const covered = coveredTaps(rows, g.day, g.task);
+      const key = JSON.stringify([g.day, g.task]), covered = taps.get(key) || 0;
       if (want <= covered) continue;
       let strikes = 0;
       for (let i = covered; i < want; i++){
@@ -541,11 +549,23 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
         strikes += n;
         added.push({ day: g.day, task: g.task, strikes: n, title: titleOf(e), at: e.at });
       }
-      addRow(rows, g.day, g.task, opts.stage, strikes, want);
+      const id = JSON.stringify([g.day, g.task, opts.stage]);
+      let row = byKey.get(id);
+      if (!row){
+        row = [g.day, g.task, opts.stage, 0, 0];
+        rows.push(row);
+        byKey.set(id, row);
+      }
+      row[3] += strikes;
+      row[4] = want;
+      taps.set(key, want);
+      tasks.add(g.task);
     }
+    if (rows.length > size) rows.sort(rowOrder);
     return added;
   }
 
+  const rowOrder = (a, b) => compareKeys([a[0], a[1], a[2]], [b[0], b[1], b[2]]);
   const coveredTaps = (rows, d, task) => Math.max(0, ...rows.filter(r => r[0] === d && r[1] === task).map(r => r[4]));
 
   function addRow(rows, d, task, stage, strikes, taps){
@@ -553,7 +573,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     if (!row){
       row = [d, task, stage, 0, 0];
       rows.push(row);
-      rows.sort((a, b) => compareKeys([a[0], a[1], a[2]], [b[0], b[1], b[2]]));
+      rows.sort(rowOrder);
     }
     row[3] += strikes;
     row[4] = taps;

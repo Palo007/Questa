@@ -1,6 +1,6 @@
 // ============================================================================
 // lantern-store.js - where the shared story game is kept, and the counting call
-// build: v2026.12.25-1332   (the version stamp; sw.js refuses another one)
+// build: v2026.12.25-1418   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // The app gives everything it knows through use(host); no app globals here.
 //   events({from}) -> promise of log records, null when the read failed
@@ -21,6 +21,7 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
   const GAME_PATH = '/lantern/game.json';
   const FORMAT = 'lantern-road';
   const ROUNDS = 3;
+  const MARKS = 10;
 
   let host = null;
   let opened = null;          // promise of the connection, null when there is none
@@ -168,7 +169,7 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
   function toEvent(record, tallies){
     const number = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
     return { uid: record.uid || '', at: record.ts, kind: record.kind, task: record.taskId || '',
-      dir: number(record.dir), type: record.taskType || null, title: record.taskTitle || '',
+      dir: number(record.dir), type: record.taskType || null, title: record.taskTitle == null ? '' : String(record.taskTitle),
       streak: number(record.streak), value: number(record.value),
       logOnly: record.log === true || tallies.has(record.taskId),
       late: record.late === true && record.kind === 'complete' };
@@ -416,14 +417,20 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
 
   const isPrefix = (part, whole) => JSON.stringify(part) === JSON.stringify(whole.slice(0, part.length));
 
+  // The wrapper's "replace": the marks of the last pushes, newest first.
+  const marksOf = text => (text || '').split(' ').filter(m => m);
+
   // Merges the remote game into held.
   function join(held, remote){
     const own = held.game, local = held.local;
-    const first = local.known !== remote.gameId;
-    // The same mark in the file: that upload had arrived, only its answer was lost.
-    if (first || local.pending === remote.replace) local.pending = null;
+    // The file was made again while a push waits: no first contact, the push still goes over it.
+    const remade = !!own && local.known !== '' && local.known !== remote.gameId && local.pending !== null;
+    const first = local.known !== remote.gameId && !remade;
+    // Its mark is in the file: that upload had arrived, only its answer was lost.
+    if (first || !remade && marksOf(remote.replace).includes(local.pending)) local.pending = null;
     local.known = remote.gameId;
     if (!own){ held.game = remote.game; return; }
+    if (remade) own.gameId = remote.gameId;
     if (local.pending) own.epoch = Math.max(own.epoch, remote.game.epoch) + 1;
     held.game = L.merge(own, remote.game, first ? 'FIRST' : 'SYNC');
     const story = held.game.story;
@@ -438,7 +445,7 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
     await changeLinked(job.linkNo, held => {
       out = null;
       if (held.status === 'newer' || held.status === 'damaged') throw new Error('The game on this device could not be read.');
-      if (!held.game && !remote.game) return null;
+      if (!held.game && !remote.game){ held.local.lastError = ''; return held; }
       const local = held.local, fitShade = !local.known && remote.status === 'none';
       const send = !!remote.game || started(held.game);
       if (remote.game) join(held, { game: remote.game, gameId: remote.game.gameId, replace: remote.replace });
@@ -452,7 +459,9 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
   }
 
   function fileText(out, remote){
-    const head = JSON.stringify({ format: FORMAT, savedAt: host.now(), deviceId: host.dev(), replace: out.pending || remote.replace });
+    const replace = out.pending
+      ? [out.pending, ...marksOf(remote.replace).filter(m => m !== out.pending)].slice(0, MARKS).join(' ') : remote.replace;
+    const head = JSON.stringify({ format: FORMAT, savedAt: host.now(), deviceId: host.dev(), replace: replace });
     return head.slice(0, -1) + ',"game":' + L.canon(out.game) + '}';
   }
 
@@ -494,19 +503,23 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
 
   const gameStep = dbx => guarded(dbx, job => syncRounds(dbx, job));
 
+  // Pending is set also with the game off; the next step that runs brings it.
   // The first contact and a game that is not started take only the normal step.
-  const gameForcePush = dbx => guarded(dbx, async job => {
-    await changeLinked(job.linkNo, held => {
+  const gameForcePush = async dbx => {
+    if (host) await change(held => {
       if (!held.local.known || held.local.newer || !started(held.game)) return null;
       held.game = L.replaceWith(held.game, held.game, host.now());
       held.local.pending = newId();
       return held;
     });
-    await syncRounds(dbx, job);
-  });
+    await guarded(dbx, job => syncRounds(dbx, job));
+  };
 
   // Own becomes what Dropbox has. Without a readable file own stays.
   const gameForcePull = dbx => guarded(dbx, async job => {
+    const seen = await read();
+    // Never synced: only the normal step. A damaged or newer stored game is still replaced.
+    if (!seen.local.known && (seen.status === 'ok' || seen.status === 'none')) return syncRounds(dbx, job);
     const remote = await fetchRemote(dbx);
     if (remote.status !== 'damaged') await setNewer(job, remote.status === 'newer');
     if (!remote.game) return;
@@ -528,15 +541,23 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
 
   // ---------------------------------------------------------------- backups, snapshots, reset
 
-  // The own game for a backup or a snapshot: null unless it is started and readable.
+  // The own game for a backup or a snapshot: null when there is none. Throws when it can't be read.
   async function exportGame(){
     const held = await read();
+    if (held.status === 'blocked') throw new Error('its storage can\'t be opened');
+    if (held.status === 'damaged') throw new Error('it is damaged');
+    if (held.status === 'newer') throw new Error('it is from a newer Questa');
     return held.status === 'ok' && started(held.game) ? JSON.parse(L.canon(held.game)) : null;
   }
 
+  // A snapshot does not wait long for a database that does not answer.
   async function snapshotText(){
-    const game = await exportGame();
-    return game && L.canon(game);
+    let timer;
+    const late = new Promise((resolve, reject) => { timer = setTimeout(() => reject(new Error('its storage does not answer')), 1000); });
+    try {
+      const game = await Promise.race([exportGame(), late]);
+      return game && L.canon(game);
+    } finally { clearTimeout(timer); }
   }
 
   // Merge or Replace with a parsed game from a file. False when nothing was stored.
@@ -544,13 +565,12 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
     let done = false;
     const after = await change(held => {
       done = false;
-      if (held.status === 'newer') return null;
       const own = held.status === 'ok' ? held.game : null;
       if (own && merge) held.game = L.merge(own, file, 'IMPORT');
       else {
         held.game = L.replaceWith(own, file, host.now());
-        if (!merge && host.connected && host.connected()) held.local.pending = newId();
-        held.keepSafety = !!own || held.status === 'damaged';
+        if (!merge && (held.local.known || host.connected && host.connected())) held.local.pending = newId();
+        held.keepSafety = held.status !== 'none';   // also the raw text of a game we can't read
       }
       held.replaceBroken = true;
       done = true;

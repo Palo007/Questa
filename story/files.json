@@ -11,6 +11,11 @@
    "sha256": "eef38207342a9a17052cf77432a523faee30bce1c659500d1f0c9379b769ae53"
   },
   {
+   "path": "story/en/gear.json",
+   "size": 3304,
+   "sha256": "36329a92c7c2c4e712c4c6fbd6de893d8e208b6602455de6cca138592b0307f1"
+  },
+  {
    "path": "story/en/prologue.json",
    "size": 4682,
    "sha256": "7b7720f29b6eef88254d45038870a025cb7863f35d8ed400735749a66f61ae26"
@@ -44,6 +49,11 @@
    "path": "story/en/stage5.json",
    "size": 13643,
    "sha256": "3d38c290be8bf59bb39c25a2686ec4c159733d5e842da791313a46a251a864ec"
+  },
+  {
+   "path": "story/hero-art.json",
+   "size": 105565,
+   "sha256": "8a263883360e58eacecf53ff7db50a7a662c13ef45d38502cc3e23e6a0381648"
   },
   {
    "path": "story/art/art_fox_companion.webp",

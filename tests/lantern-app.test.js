@@ -55,6 +55,20 @@ run([
   ['header', async () => {
     const A = await start({ lantern: 'on' });
     check('H1 the game gets its host', A.ui.host && ['events', 'tasks', 'tags', 'pause', 'now', 'dev', 'zone', 'toast', 'setClass'].every(k => typeof A.ui.host[k] === 'function'));
+    const spent = await A.ev(`(async () => {
+      const host = lanternHost(), item = { cost: 40, title: 'Star Hat', effect: 'Gear for the Lantern Road' };
+      const log = [], keep = logEvent;
+      logEvent = e => log.push(e);
+      S.char.gold = 50;
+      const out = [await host.spend(item, async () => false), host.gold(),
+        await host.spend(item, async () => { throw new Error('x'); }), host.gold(), log.length,
+        await host.spend(item, async () => true), host.gold(), log[0].kind, log[0].cost,
+        await host.spend(item, async () => true), host.gold(), log.length];
+      logEvent = keep;
+      return JSON.stringify(out);
+    })()`);
+    check('H3 gear is paid like a potion and the gold comes back when it is not written',
+      spent === JSON.stringify(['failed', 50, 'failed', 50, 0, 'done', 10, 'purchase', 40, 'short', 10, 1]), spent);
     A.ui.host.toast('hello');
     check('H2 with the toast of the app', A.said(/toast: hello/), A.D);
     await seed(A, GAME);

@@ -1,5 +1,5 @@
 // lantern-story.js - the story steps of The Lantern Road (no DOM, no storage)
-// build: v2026.12.25-2356   (the version stamp; sw.js refuses another one)
+// build: v2026.12.26-0044   (the version stamp; sw.js refuses another one)
 var LanternStory = (function(){   // var: after a failed load typeof LanternStory is still safe
   const L = typeof Lantern !== 'undefined' ? Lantern : require('./lantern.js');
 
@@ -35,10 +35,11 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     MemoryInfo: { id: str, line: str },
     ShadeInfo: { stage: int, name: str, picture: optStr, pictureAlt: optStr, arrives: str, falls: str },
     FindInfo: { id: str, text: str },
+    GearInfo: { id: str, slot: str, virtue: str, rare: ['bool', false], name: str, text: str },
     Book: { title: ['string', ''], prologue: listOf('string', []), stages: listOf('Stage', []), comeback: ['string', ''],
       welcomeBack: ['string', ''], roadGoesOn: ['string', ''], classes: listOf('ClassInfo', []), items: listOf('Item', []),
       memories: listOf('MemoryInfo', []), scenes: listOf('Scene', []), shades: listOf('ShadeInfo', []),
-      finds: listOf('FindInfo', []) },
+      finds: listOf('FindInfo', []), gear: listOf('GearInfo', []) },
   };
 
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -52,6 +53,7 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     if (type.endsWith('?')) return value === null ? null : read(value, type.slice(0, -1), where);
     if (type === 'string'){ if (typeof value !== 'string') bad(); return value; }
     if (type === 'int'){ if (!Number.isInteger(value)) bad(); return value; }
+    if (type === 'bool'){ if (typeof value !== 'boolean') bad(); return value; }
     if (value === null || typeof value !== 'object' || Array.isArray(value)) bad();
     const shape = SHAPES[type];
     for (const k of Object.keys(value)) if (!has(shape, k)) throw new Error('story: unknown ' + where + '.' + k);
@@ -106,6 +108,102 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
       shown.delete(name);   // asked again next time
       return url;
     }
+  }
+
+  // ---------------------------------------------------------------- the hero's drawing
+
+  const COLOR = /^(#[0-9a-fA-F]{6}|[a-z]+[0-2]?)$/;
+  const PATH = /^[MLHVCSQTAZmlhvcsqtaz0-9 ,.+\-eE]+$/;
+  const finite = v => typeof v === 'number' && Number.isFinite(v);
+  const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const colorRows = (table, keys) => isObject(table) && keys.every(k => Array.isArray(table[k]) && table[k].length === 3 &&
+    table[k].every(c => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c)));
+
+  const shapeOk = s => isObject(s) && typeof s.d === 'string' && PATH.test(s.d) &&
+    ['f', 's'].every(k => s[k] === undefined || typeof s[k] === 'string' && COLOR.test(s[k])) &&
+    ['o', 'w'].every(k => s[k] === undefined || finite(s[k]) && s[k] >= 0) && (s.f !== undefined || s.s !== undefined);
+
+  const layerOk = l => isObject(l) && (l.box === undefined || Array.isArray(l.box) && l.box.length === 4 && l.box.every(finite)) &&
+    ['back', 'front', 'trim'].every(k => l[k] === undefined || Array.isArray(l[k]) && l[k].every(shapeOk));
+
+  // hero-art.json goes into markup, so it is taken only when every part of it is as expected; else null.
+  function checkHeroArt(art){
+    const six = ['1', '2', '3', '4', '5', '6'];
+    return isObject(art) && art.v === 1 && Array.isArray(art.size) && art.size.length === 2 && art.size.every(finite) &&
+      isObject(art.colors) && colorRows(art.colors.skin, six) && colorRows(art.colors.haircolor, six) &&
+      colorRows(art.colors.virtue, VIRTUES) && isObject(art.layers) && Object.values(art.layers).every(layerOk) ? art : null;
+  }
+
+  // null when the file is missing or bad: then there is simply no picture.
+  async function loadHeroArt(fetchJson){
+    try { return checkHeroArt(await fetchJson('story/hero-art.json')); }
+    catch (e) { return null; }
+  }
+
+  const layerOf = (art, name) => name && has(art.layers, name) ? art.layers[name] : null;
+
+  function shapes(list, colors){
+    return (list || []).map(shape => {
+      const paint = c => {
+        if (c === undefined) return 'none';
+        const word = /^(skin|hair|v)([0-2])$/.exec(c);
+        return word ? (colors[word[1]] || colors.none)[+word[2]] : c;
+      };
+      return '<path d="' + shape.d + '" fill="' + paint(shape.f) + '"' +
+        (shape.s === undefined ? '' : ' stroke="' + paint(shape.s) + '" stroke-width="' + (shape.w === undefined ? 1 : shape.w) +
+          '" stroke-linecap="round" stroke-linejoin="round"') +
+        (shape.o === undefined ? '' : ' opacity="' + shape.o + '"') + '/>';
+    }).join('');
+  }
+
+  const paints = (art, skin, haircolor, virtue) => ({ skin: art.colors.skin[skin], hair: art.colors.haircolor[haircolor],
+    v: art.colors.virtue[VIRTUES.includes(virtue) ? virtue : 'might'], none: ['none', 'none', 'none'] });
+
+  const xml = v => String(v).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const svgOpen = (box, cls, label) => '<svg class="' + cls + '" viewBox="' + box.join(' ') + '" ' +
+    (label ? 'role="img" aria-label="' + xml(label) + '"' : 'aria-hidden="true"') + ' focusable="false">';
+
+  // The hero with what is worn, as one inline svg; '' without the art. look: {skin, hair, haircolor, face},
+  // cls: a class id or null, worn: {slot: {id, virtue, level}}.
+  function heroSvg(art, who, label, cssClass){
+    if (!art) return '';
+    const look = who.look, out = [];
+    const colorsOf = item => paints(art, look.skin, look.haircolor, item && item.virtue);
+    const part = (name, list, item) => {
+      const layer = layerOf(art, name);
+      if (layer) out.push(shapes(layer[list], colorsOf(item)));
+    };
+    const worn = (slot, list) => {
+      const item = who.worn[slot];
+      if (!item) return;
+      part(item.id, list, item);
+      if (list === 'front' && item.level >= 2) part(item.id, 'trim', item);
+    };
+    const hair = look.hair ? 'hair' + look.hair : null;
+    worn('cloak', 'back');
+    part(hair, 'back');
+    worn('off', 'back');
+    worn('hand', 'back');
+    worn('head', 'back');
+    part('body', 'front');
+    part(who.cls !== null && layerOf(art, 'outfit_' + who.cls) ? 'outfit_' + who.cls : 'outfit_none', 'front');
+    worn('cloak', 'front');
+    part('face' + look.face, 'front');
+    part(hair, 'front');
+    worn('head', 'front');
+    worn('off', 'front');
+    worn('hand', 'front');
+    return svgOpen([0, 0, art.size[0], art.size[1]], cssClass, label) + out.join('') + '</svg>';
+  }
+
+  // An item alone, cut to its box; '' when there is no drawing of it.
+  function itemSvg(art, item, cssClass){
+    const layer = art && layerOf(art, item.id);
+    if (!layer || !layer.box) return '';
+    const colors = paints(art, LOOKS.skin.def, LOOKS.haircolor.def, item.virtue);
+    return svgOpen(layer.box, cssClass, '') + shapes(layer.back, colors) + shapes(layer.front, colors) +
+      (item.level >= 2 ? shapes(layer.trim, colors) : '') + '</svg>';
   }
 
   // ---------------------------------------------------------------- the book's questions
@@ -241,11 +339,171 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     return !!stage && game.story.skillUsedStage !== stage.number;
   }
 
+  // ---------------------------------------------------------------- gear
+
+  const SLOTS = ['hand', 'off', 'head', 'cloak'];
+  const GEAR_MAX = 2, PRICE = 40, ATTUNE = 20, TEMPER = 80;
+  const LOOKS = { skin: { min: 1, max: 6, def: 2 }, hair: { min: 0, max: 5, def: 1 }, haircolor: { min: 1, max: 6, def: 2 },
+    face: { min: 1, max: 3, def: 1 } };
+  const PRICES = { buy: PRICE, attune: ATTUNE, temper: TEMPER };
+  const price = op => PRICES[op] || 0;
+
+  const catalogue = book => book.gear || [];   // a book without the part has no gear
+  const itemOf = (book, id) => catalogue(book).find(x => x.id === id) || null;
+  const gearRow = (game, id) => (game.gear || []).find(r => r[0] === id) || null;
+  const heroRow = (game, key) => (game.hero || []).find(r => r[0] === key) || null;
+
+  // Per slot the id of the item worn: known, of that slot and owned; else null.
+  function worn(game, book){
+    return Object.fromEntries(SLOTS.map(slot => {
+      const row = heroRow(game, slot);
+      const item = row && itemOf(book, row[1]);
+      return [slot, item && item.slot === slot && gearRow(game, item.id) ? item.id : null];
+    }));
+  }
+
+  function gearBonus(game, book, virtue){
+    if (!VIRTUES.includes(virtue)) return 0;
+    const rows = Object.values(worn(game, book)).filter(Boolean).map(id => gearRow(game, id));
+    return Math.min(GEAR_MAX, sum(rows.filter(r => r[1] === virtue).map(r => r[2])));
+  }
+
+  function look(game){
+    return Object.fromEntries(Object.entries(LOOKS).map(([key, range]) => {
+      const row = heroRow(game, key);
+      return [key, row && lookValue(key, row[1]) ? Number(row[1]) : range.def];
+    }));
+  }
+
+  const lookValue = (key, value) => has(LOOKS, key) && /^(0|[1-9])$/.test(value) &&
+    Number(value) >= LOOKS[key].min && Number(value) <= LOOKS[key].max;
+
+  // The items not owned that the Shade of a stage leaves to pick from, in the order shown.
+  function offer(game, book, stage){
+    const seed = game.gameId + ':' + stage + ':';
+    const ranked = catalogue(book).filter(x => !gearRow(game, x.id)).map(x => ({ item: x, rank: L.rank(seed + x.id) }))
+      .sort((a, b) => a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : compare(a.item.id, b.item.id)).map(x => x.item);
+    const commons = ranked.filter(x => !x.rare), rares = ranked.filter(x => x.rare);
+    const withRare = stage % 4 === 0 || L.rank(seed + 'rare') % 6n === 0n;
+    const out = withRare && rares.length ? [rares[0]] : [];
+    const add = (list, ok) => {
+      for (const x of list) if (out.length < 3 && !out.includes(x) && ok(x)) out.push(x);
+    };
+    add(commons, x => !out.some(y => y.slot === x.slot));
+    add(commons, () => true);
+    add(rares, () => true);
+    return out.map(x => x.id);
+  }
+
+  // The first fallen Shade whose pick still waits, {stage, offer}; null when there is none.
+  function waiting(game, book){
+    const stage = game.story.shades.filter(s => s.fellBy !== null && !(game.gear || []).some(r => r[4] === s.stage))
+      .map(s => s.stage).sort((a, b) => a - b)[0];
+    if (stage === undefined) return null;
+    const ids = offer(game, book, stage);
+    return ids.length ? { stage: stage, offer: ids } : null;
+  }
+
+  // A list with the row of one key written; "at" grows past the old row's.
+  function written(rows, key, now, make){
+    const old = rows.find(r => r[0] === key);
+    const row = make(old ? Math.max(now, old[at(old)] + 1) : now);
+    return rows.filter(r => r[0] !== key).concat([row]).sort((a, b) => compare(a[0], b[0]));
+  }
+  const at = row => row.length === 5 ? 3 : 2;
+
+  const putGear = (out, id, now, make) => { out.gear = written(out.gear || [], id, now, make); out.saved = now; };
+  const putHero = (out, key, value, now) => {
+    out.hero = written(out.hero || [], key, now, t => [key, value, t]);
+    out.saved = now;
+  };
+
+  // A new item, put on at once when its slot is empty.
+  function gain(out, book, item, level, stage, now){
+    const free = worn(out, book)[item.slot] === null;
+    putGear(out, item.id, now, t => [item.id, item.virtue, level, t, stage]);
+    if (free && SLOTS.includes(item.slot)) putHero(out, item.slot, item.id, now);
+  }
+
+  // The gear steps give {game}; a step that is not allowed gives the game unchanged.
+  // input: {itemId, now}
+  function pick(game, book, input){
+    const out = clone(game);
+    const next = waiting(out, book);
+    if (next && next.offer.includes(input.itemId)){
+      const item = itemOf(book, input.itemId);
+      gain(out, book, item, item.rare ? 2 : 1, next.stage, input.now);
+    }
+    return { game: out };
+  }
+
+  // input: {itemId, now}
+  function buy(game, book, input){
+    const out = clone(game);
+    const item = itemOf(book, input.itemId);
+    if (item && !item.rare && !gearRow(out, item.id)) gain(out, book, item, 1, 0, input.now);
+    return { game: out };
+  }
+
+  // input: {itemId, virtue, now}
+  function attune(game, book, input){
+    const out = clone(game);
+    const old = gearRow(out, input.itemId);
+    if (old && VIRTUES.includes(input.virtue) && old[1] !== input.virtue){
+      putGear(out, old[0], input.now, t => [old[0], input.virtue, old[2], t, old[4]]);
+    }
+    return { game: out };
+  }
+
+  // input: {itemId, now}
+  function temper(game, book, input){
+    const out = clone(game);
+    const old = gearRow(out, input.itemId);
+    if (old && old[2] === 1) putGear(out, old[0], input.now, t => [old[0], old[1], 2, t, old[4]]);
+    return { game: out };
+  }
+
+  // input: {slot, itemId, now}; itemId "" takes off.
+  function wear(game, book, input){
+    const out = clone(game);
+    const item = itemOf(book, input.itemId);
+    if (SLOTS.includes(input.slot) && (input.itemId === '' ||
+        item && item.slot === input.slot && gearRow(out, item.id))) putHero(out, input.slot, input.itemId, input.now);
+    return { game: out };
+  }
+
+  // input: {key, value, now}
+  function setLook(game, book, input){
+    const out = clone(game);
+    if (lookValue(input.key, input.value)) putHero(out, input.key, input.value, input.now);
+    return { game: out };
+  }
+
+  // What the screens show of the gear.
+  function gearView(game, book, f){
+    const on = worn(game, book);
+    const one = item => {
+      const row = gearRow(game, item.id);
+      return { id: item.id, slot: item.slot, name: item.name, text: item.text, rare: item.rare,
+        virtue: row ? row[1] : item.virtue, level: row ? row[2] : item.rare ? 2 : 1, worn: on[item.slot] === item.id };
+    };
+    const owned = catalogue(book).filter(x => SLOTS.includes(x.slot) && gearRow(game, x.id)).map(one);
+    const next = waiting(game, book);
+    const stage = next && shadeInfo(book, next.stage);
+    return { owned: owned, look: look(game),
+      worn: Object.fromEntries(SLOTS.map(slot => [slot, owned.find(x => x.worn && x.slot === slot) || null])),
+      bonus: Object.fromEntries(VIRTUES.map(v => [v, gearBonus(game, book, v)])),
+      shop: catalogue(book).filter(x => !x.rare && SLOTS.includes(x.slot) && !gearRow(game, x.id)).map(one),
+      pick: next ? { stage: next.stage, name: stage ? (f ? f(stage.name) : stage.name) : 'The Shade',
+        items: next.offer.map(id => one(itemOf(book, id))) } : null };
+  }
+
   // The dice bonus without the skill and the chances of a choice; null odds without a roll.
   function odds(game, book, choice){
-    if (!choice.roll) return { bonus: 0, odds: null, oddsWithSkill: null };
-    const bonus = virtueValues(game, book)[choice.roll.virtue] || 0;
-    return { bonus: bonus, odds: L.odds(choice.roll.target, bonus),
+    if (!choice.roll) return { bonus: 0, gear: 0, odds: null, oddsWithSkill: null };
+    const gear = gearBonus(game, book, choice.roll.virtue);
+    const bonus = (virtueValues(game, book)[choice.roll.virtue] || 0) + gear;
+    return { bonus: bonus, gear: gear, odds: L.odds(choice.roll.target, bonus),
       oddsWithSkill: L.odds(choice.roll.target, bonus + SKILL_BONUS) };
   }
 
@@ -297,8 +555,8 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     const helper = input.useAlly && stage ? ally(game, book, input.tasks || [], input.now, input.device) : null;
     if (input.useAlly && input.shownAlly != null && helper !== input.shownAlly) return false;
     const dice = L.dice(story.open.seed);
-    const bonus = (virtueValues(game, book)[choice.roll.virtue] || 0) + (skill ? SKILL_BONUS : 0) +
-      (helper !== null ? ALLY_BONUS : 0);
+    const bonus = (virtueValues(game, book)[choice.roll.virtue] || 0) + gearBonus(game, book, choice.roll.virtue) +
+      (skill ? SKILL_BONUS : 0) + (helper !== null ? ALLY_BONUS : 0);
     Object.assign(record, { tier: L.tier(dice[0] + dice[1] + bonus, choice.roll.target), dice: dice, bonus: bonus,
       target: choice.roll.target, skill: skill, ally: helper });
     if (skill) story.skillUsedStage = stage.number;
@@ -524,6 +782,7 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
       chronicle: chronicle(game, book, f), tagLinks: linkMap(game.links),
       walked: Math.min(story.walked, road(book).length), roadLength: road(book).length,
       shade: shadeView(game, book, tasks, f), today: todayView(game, book, tasks, notes || [], now, device),
+      gear: gearView(game, book, f),
       tasks: tasks.filter(t => t.type === 'habit' || t.type === 'daily')
         .map(t => ({ id: t.id, title: t.title, type: t.type, canStrike: canStrike(t) })),
       taskLinks: linkMap(game.taskLinks), fallen: fallenViews(game, book, f), finds: findTexts(game, book) },
@@ -531,6 +790,8 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
   }
 
   return { load, makeBook, art, view, nextStep, openNext, choose, finish, chooseClass, setVow, canVow, setWord,
-    linkTag, linkTask, noteDeath, startShade, ally, skillReady, odds, meets, fill };
+    linkTag, linkTask, noteDeath, startShade, ally, skillReady, odds, meets, fill,
+    SLOTS, GEAR_MAX, PRICE, ATTUNE, TEMPER, LOOKS, price, worn, gearBonus, look, offer, waiting, pick, buy, attune, temper,
+    wear, setLook, gearView, loadHeroArt, checkHeroArt, heroSvg, itemSvg };
 })();
 if(typeof module!=="undefined") module.exports=LanternStory;

@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.25-2356   (the version stamp; sw.js refuses another one)
+// build: v2026.12.26-0044   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');
@@ -12,7 +12,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const TARGET = { 7: 'Easy', 9: 'Fair', 11: 'Hard', 13: 'Perilous' };
   const DAY_MS = 86400000, PACE_DAYS = 14;
 
-  let host = null, book = null, loadFailed = false, loadingBook = null;
+  let host = null, book = null, heroArt = null, loadFailed = false, loadingBook = null;
   let root = null, opener = null, listening = false;
   let drafts = {};   // typed words outlive closing the game
   let held = null, ui = freshUi();
@@ -20,7 +20,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
 
   function freshUi(){
     return { page: 'road', drafts: drafts, boosts: {}, picked: null, vowOpen: false, vowPick: null, openTask: null,
-      openTag: null, continued: false, shownAlly: null, key: '', html: '' };
+      openTag: null, lookOpen: false, shopOpen: false, forge: null, continued: false, shownAlly: null, key: '', html: '' };
   }
 
   // ---------------------------------------------------------------- text
@@ -161,7 +161,94 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       out += shadePart(v.shade);
       if (v.classId !== null && !v.shade.fallen && v.shade.vow === null && v.tasks.some(t => t.canStrike)) out += vowPart(v.tasks.filter(t => t.canStrike));
     }
-    return out + todayPart(v.today, v.shade);
+    return out + pickCard(v.gear.pick) + todayPart(v.today, v.shade);
+  }
+
+  // ---------------------------------------------------------------- gear
+
+  const SLOT_LABEL = { hand: 'Hand', off: 'Off hand', head: 'Head', cloak: 'Cloak' };
+  const LOOK_LABEL = { skin: 'Skin', hair: 'Hair', haircolor: 'Hair colour', face: 'Face' };
+
+  const bonusText = item => virtueLabel(item.virtue) ? virtueLabel(item.virtue) + ' +' + item.level : 'No bonus';
+  const itemCard = (item, extra) => card(Story.itemSvg(heroArt, item, 'lt-item') + strong(item.name) +
+    note(bonusText(item) + (item.rare ? ', rare' : '')) + body(item.text) + extra);
+  // A button that needs its item in its name for a screen reader.
+  const itemButton = (label, act, item, data, spoken) => button(label, act, Object.assign({ id: item.id }, data),
+    ' aria-label="' + esc(spoken || label + ': ' + item.name) + '"');
+
+  function figure(v){
+    const names = Object.values(v.gear.worn).filter(Boolean).map(item => item.name);
+    const label = 'Your hero' + (v.classId === null ? '' : ', ' + cap(v.classId)) + '. ' +
+      (names.length ? 'Wearing: ' + names.join(', ') + '.' : 'Nothing worn yet.');
+    return Story.heroSvg(heroArt, { look: v.gear.look, cls: v.classId, worn: v.gear.worn }, label, 'lt-hero');
+  }
+
+  function pickCard(pick){
+    if (!pick) return '';
+    return card(strong(pick.name + ' left something behind. ' + (pick.items.length === 3 ? 'Pick one of three.' : 'Pick one.')) +
+      pick.items.map(item => itemCard(item, itemButton('Take this one', 'take', item, { stage: pick.stage },
+        'Take this one: ' + item.name))).join(''), true);
+  }
+
+  const fold = (label, act, open, data) => button(label, act, data, ' aria-expanded="' + open + '"');
+
+  function lookChoice(key, value, on){
+    const colors = heroArt && (key === 'skin' || key === 'haircolor') ? heroArt.colors[key][value][0] : null;
+    const label = key === 'hair' && value === 0 ? 'None' : String(value);
+    return '<button type="button" class="lt-btn" data-act="look" data-look="' + key + '" data-value="' + value +
+      '" data-key="look:' + key + '/' + value + '" aria-pressed="' + on + '" aria-label="' +
+      esc(LOOK_LABEL[key] + ': ' + label) + '">' +
+      (colors ? '<span class="lt-swatch" style="background:' + colors + '"></span> ' : '') + esc(label) + '</button>';
+  }
+
+  function lookPart(look){
+    let out = fold('Change your look', 'lookOpen', ui.lookOpen);
+    if (!ui.lookOpen) return out;
+    for (const [key, range] of Object.entries(Story.LOOKS)){
+      let choices = '';
+      for (let value = range.min; value <= range.max; value++) choices += lookChoice(key, value, look[key] === value);
+      out += note(LOOK_LABEL[key]) + '<div class="lt-row" role="group" aria-label="' + LOOK_LABEL[key] + '">' +
+        choices + '</div>';
+    }
+    return out;
+  }
+
+  function forgePart(item){
+    const open = ui.forge === item.id;
+    let out = button('At the forge', 'forge', { id: item.id },
+      ' aria-expanded="' + open + '" aria-label="' + esc('At the forge: ' + item.name) + '"');
+    if (!open) return out;
+    out += note('Change its virtue: ' + Story.ATTUNE + ' gold') + '<div class="lt-row" role="group" aria-label="' +
+      esc('Change its virtue: ' + item.name) + '">' + VIRTUES.filter(x => x[0] !== item.virtue).map(([virtue, label]) =>
+        itemButton(label, 'attune', item, { virtue: virtue },
+          'Change ' + item.name + ' to ' + label + ' for ' + Story.ATTUNE + ' gold')).join('') + '</div>';
+    if (item.level === 1){
+      out += itemButton('Temper to +2: ' + Story.TEMPER + ' gold', 'temper', item, {},
+        'Temper ' + item.name + ' to +2 for ' + Story.TEMPER + ' gold');
+    }
+    return out;
+  }
+
+  function gearPage(v){
+    const gear = v.gear;
+    const bonus = VIRTUES.filter(x => gear.bonus[x[0]] > 0).map(x => x[1] + ' +' + gear.bonus[x[0]]).join(', ');
+    let out = heading('Gear') + figure(v) + strong('Your gear on a roll: ' + (bonus || 'Nothing yet')) +
+      note('Your gold: ' + Math.floor(host.gold() * 100) / 100) + lookPart(gear.look) + pickCard(gear.pick);
+    out += heading('Worn and carried') + (gear.owned.length ? '' : note('Nothing yet. A fallen Shade leaves something behind.'));
+    for (const slot of Story.SLOTS){
+      const list = gear.owned.filter(item => item.slot === slot);
+      if (!list.length) continue;
+      out += note(SLOT_LABEL[slot]) + list.map(item => itemCard(item,
+        (item.worn ? note('Worn') + itemButton('Take off', 'takeOff', item, { slot: slot })
+          : itemButton('Wear', 'wear', item, { slot: slot })) + forgePart(item))).join('');
+    }
+    out += heading('For gold') + fold('See what is for sale', 'shopOpen', ui.shopOpen);
+    if (ui.shopOpen){
+      out += gear.shop.length ? gear.shop.map(item => itemCard(item, note(Story.PRICE + ' gold') +
+        itemButton('Buy', 'buy', item, {}, 'Buy ' + item.name + ' for ' + Story.PRICE + ' gold'))).join('')
+        : note('Nothing left to buy.');
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- scene
@@ -184,7 +271,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     let facts = '', extra = '';
     if (roll !== null){
       const bonus = c.bonus + (useSkill ? 2 : 0) + (useAlly ? 1 : 0);
-      facts = '<span class="lt-facts">' + esc(virtueLabel(roll.virtue) + ' +' + bonus) + '</span><span class="lt-facts">' +
+      facts = '<span class="lt-facts">' + esc(virtueLabel(roll.virtue) + ' +' + bonus +
+        (c.gear ? ' (gear +' + c.gear + ')' : '')) + '</span><span class="lt-facts">' +
         esc('Target ' + roll.target + (TARGET[roll.target] ? ' (' + TARGET[roll.target] + ')' : '')) +
         '</span><span class="lt-facts">' + esc(oddsText(L.odds(roll.target, bonus))) + '</span>';
     }
@@ -314,7 +402,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
 
   function heroPage(v, tags){
     const info = book.classes.find(x => x.id === v.classId);
-    let out = heading(v.classId === null ? 'Your hero' : cap(v.classId));
+    let out = heading(v.classId === null ? 'Your hero' : cap(v.classId)) + figure(v);
     out += info ? body(fill(info.line, v)) : note('Your class is chosen at the end of the prologue.');
     if (info) out += note('To change it, use the Orb of Rebirth on the Rewards tab.');
     out += heading('Virtues') + virtueCards(v, info) + heading('Your habits and dailies');
@@ -393,6 +481,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       road: () => roadPage(v),
       story: () => v.scene ? scenePage(v) : classPage(v),
       hero: () => heroPage(v, host.tags()),
+      gear: () => gearPage(v),
       chronicle: () => chroniclePage(v),
     };
     const top = ui.continued ? card(body('Your story continued from your other device'), true) : '';
@@ -407,7 +496,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     const title = book && book.title ? book.title : 'The Lantern Road';
     const bar = c.embers === null ? '' : '<div class="lt-row"><span class="lt-embers" aria-label="' +
       esc(count(c.embers, 'ember') + ' in your lantern') + '">' + esc(count(c.embers, 'ember')) + '</span>' +
-      button('Hero', 'hero') + button('Chronicle', 'chronicle') + '</div>';
+      button('Hero', 'hero') + button('Gear', 'gear') + button('Chronicle', 'chronicle') + '</div>';
     return { key: c.key, html: '<div class="lt-page"><div class="lt-top">' +
       (ui.page === 'road' || c.embers === null ? '' : button('Back', 'road', { from: 'top' })) +
       '<h2 id="lt-title">' + esc(title) + '</h2>' + button('Close', 'close') + '</div>' + bar + c.html + '</div>' };
@@ -452,8 +541,11 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
         if (!answer.ok) throw new Error('story: ' + path);
         return answer.json();
       };
-      loadingBook = Story.load(fetchJson).then(b => { book = b; loadFailed = false; return b; },
-        () => { loadFailed = true; return null; }).finally(() => { loadingBook = null; });
+      loadingBook = Story.load(fetchJson).then(b => {
+        book = b; loadFailed = false;
+        Story.loadHeroArt(fetchJson).then(art => { heroArt = art; render(); });
+        return b;
+      }, () => { loadFailed = true; return null; }).finally(() => { loadingBook = null; });
     }
     return loadingBook;
   }
@@ -538,7 +630,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       if (L.canon(game) === L.canon(before)) return null;
       const story = played(game) !== played(before);
       h.game = game;
-      if (story || JSON.stringify([game.links, game.taskLinks]) !== JSON.stringify([before.links, before.taskLinks])){
+      const marks = g => JSON.stringify([g.links, g.taskLinks, g.gear, g.hero]);
+      if (story || marks(game) !== marks(before)){
         game.saved = host.now();
       }
       if (story) Store.noteAction(h, host.now(), host.dev());
@@ -550,6 +643,35 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     Store.askSync();
     return result;
   }
+
+  // True only when the step really changed the stored game.
+  async function writeGear(step){
+    let changed = false;
+    const result = await act(game => {
+      const out = step(game);
+      changed = L.canon(out.game) !== L.canon(game);
+      return out;
+    });
+    return result !== null && changed;
+  }
+
+  // A forge or shop step. It asks once, then the app takes the gold, writes the gear and gives the gold
+  // back when that failed. offer: {cost, item (its name), ask, effect}.
+  async function spend(el, step, offer){
+    if (host.gold() < offer.cost){ host.toast('Not enough gold'); return false; }
+    const yes = await host.confirm(offer.item, offer.ask);
+    if (root) el.focus();
+    if (!yes) return false;
+    const seen = await Store.read();
+    if (seen.status !== 'ok' || seen.local.newer || L.canon(step(seen.game).game) === L.canon(seen.game)) return false;
+    const done = await host.spend({ cost: offer.cost, title: offer.item, effect: offer.effect }, () => writeGear(step));
+    if (done === 'short') host.toast('Not enough gold');
+    else if (done !== 'done') host.toast('That did not work. Try again.');
+    return done === 'done';
+  }
+
+  const itemOf = el => (book.gear || []).find(x => x.id === el.getAttribute('data-id'));
+  const gearStep = (step, input) => game => step(game, book, Object.assign({ now: host.now() }, input));
 
   // For the steps that may measure a Shade: the history is read before the change.
   async function actWithHistory(step){
@@ -625,6 +747,35 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       ui.vowOpen = false;
       ui.vowPick = null;
     },
+    take: el => act(game => {
+      const next = Story.waiting(game, book);   // only the pick that was on the screen
+      return next && String(next.stage) === el.getAttribute('data-stage')
+        ? gearStep(Story.pick, { itemId: el.getAttribute('data-id') })(game) : { game: game };
+    }),
+    wear: el => act(gearStep(Story.wear, { slot: el.getAttribute('data-slot'), itemId: el.getAttribute('data-id') })),
+    takeOff: el => act(gearStep(Story.wear, { slot: el.getAttribute('data-slot'), itemId: '' })),
+    look: el => act(gearStep(Story.setLook, { key: el.getAttribute('data-look'), value: el.getAttribute('data-value') })),
+    buy: async el => {
+      const item = itemOf(el);
+      if (!item) return;
+      if (await spend(el, gearStep(Story.buy, { itemId: item.id }), { cost: Story.price('buy', item), item: item.name,
+        ask: 'Buy ' + item.name + ' for ' + Story.price('buy', item) + ' gold?', effect: 'Gear for the Lantern Road' })){
+        host.toast('Bought: ' + item.name);
+      }
+    },
+    attune: async el => {
+      const item = itemOf(el), virtue = el.getAttribute('data-virtue');
+      if (!item) return;
+      await spend(el, gearStep(Story.attune, { itemId: item.id, virtue: virtue }), { cost: Story.price('attune', item),
+        item: item.name, ask: 'Change ' + item.name + ' to ' + virtueLabel(virtue) + ' for ' + Story.price('attune', item) +
+        ' gold?', effect: 'Now for ' + virtueLabel(virtue) });
+    },
+    temper: async el => {
+      const item = itemOf(el);
+      if (!item) return;
+      await spend(el, gearStep(Story.temper, { itemId: item.id }), { cost: Story.price('temper', item), item: item.name,
+        ask: 'Temper ' + item.name + ' to +2 for ' + Story.price('temper', item) + ' gold?', effect: 'Tempered' });
+    },
     linkTask: el => act(game => Story.linkTask(game, book, { taskId: el.getAttribute('data-id'),
       virtue: el.getAttribute('data-virtue'), now: host.now() })),
     linkTag: el => act(game => Story.linkTag(game, book, { tagId: el.getAttribute('data-id'),
@@ -637,6 +788,10 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     story: () => { ui.page = 'story'; },
     hero: () => { ui.page = 'hero'; },
     chronicle: () => { ui.page = 'chronicle'; },
+    gear: () => { ui.page = 'gear'; },
+    lookOpen: () => { ui.lookOpen = !ui.lookOpen; },
+    shopOpen: () => { ui.shopOpen = !ui.shopOpen; },
+    forge: el => { ui.forge = ui.forge === el.getAttribute('data-id') ? null : el.getAttribute('data-id'); },
     pick: el => { ui.picked = el.getAttribute('data-id'); },
     vowOpen: () => { ui.vowOpen = !ui.vowOpen; },
     vowPick: el => { ui.vowPick = el.getAttribute('data-id'); },
@@ -718,6 +873,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     '.lt-check{display:flex;align-items:center;gap:10px;min-height:48px}.lt-check input{width:22px;height:22px}',
     '.lt-field{display:flex;flex-direction:column;gap:4px}.lt-field input{min-height:48px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:inherit;padding:8px 12px}',
     '.lt-pic{display:block;max-width:100%;height:auto;border-radius:12px;align-self:center}',
+    '.lt-hero{display:block;width:100%;max-width:200px;height:auto;flex:none;align-self:center}',
+    '.lt-item{width:72px;height:72px;flex:none;align-self:center}',
+    '.lt-swatch{display:inline-block;width:18px;height:18px;border-radius:50%;border:1px solid var(--ink);vertical-align:middle}',
     '.lt-pic.lt-shade{max-width:180px}',   // two classes: .lt-pic alone would win
     '.lt-bar{width:100%;height:12px;accent-color:var(--hp)}',
     '.lt-road{width:100%;height:24px;flex:none}.lt-road path{fill:none;stroke-width:4;stroke-linecap:round}',

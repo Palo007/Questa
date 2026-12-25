@@ -1,0 +1,24 @@
+{
+  "gear": [
+    {"id": "kettle_hammer", "slot": "hand", "virtue": "might", "name": "Kettle-Smith's Hammer", "text": "Made for mending pots. It still prefers that to fighting."},
+    {"id": "question_staff", "slot": "hand", "virtue": "wit", "name": "Question Staff", "text": "The top bends like a question mark. Leaning on it, you ask better ones."},
+    {"id": "long_mile_bow", "slot": "hand", "virtue": "grit", "name": "Long-Mile Bow", "text": "Strung with the lace of a boot that walked until it could not."},
+    {"id": "porch_lute", "slot": "hand", "virtue": "heart", "name": "Porch Lute", "text": "Three strings are left. They are the right three."},
+    {"id": "barn_door_shield", "slot": "off", "virtue": "might", "name": "Barn-Door Shield", "text": "The hinge is still on it. Some doors open once you stand behind them."},
+    {"id": "margin_book", "slot": "off", "virtue": "wit", "name": "Book of Margins", "text": "All the good parts are written at the edge, in many hands."},
+    {"id": "ferry_rope", "slot": "off", "virtue": "grit", "name": "Ferryman's Rope", "text": "Forty knots, one for every time somebody nearly let go."},
+    {"id": "window_lantern", "slot": "off", "virtue": "heart", "name": "Window Lantern", "text": "Somebody left it lit for whoever was late. Tonight that was you."},
+    {"id": "soup_pot_helm", "slot": "head", "virtue": "might", "name": "Soup-Pot Helm", "text": "It smells of onions and has never once failed."},
+    {"id": "star_hat", "slot": "head", "virtue": "wit", "name": "Star-Counter's Hat", "text": "The tip leans towards the star you were just thinking of."},
+    {"id": "rain_hood", "slot": "head", "virtue": "grit", "name": "Nine-Rains Hood", "text": "It got wet nine times before it learned not to mind."},
+    {"id": "field_wreath", "slot": "head", "virtue": "heart", "name": "Field-Flower Wreath", "text": "Picked on the way to somewhere else. It has not wilted yet."},
+    {"id": "bear_mantle", "slot": "cloak", "virtue": "might", "name": "Winter Mantle", "text": "Heavy as a hand on your shoulder that means well."},
+    {"id": "map_cloak", "slot": "cloak", "virtue": "wit", "name": "Map Cloak", "text": "The lining shows the roads that nobody has drawn yet."},
+    {"id": "patched_cloak", "slot": "cloak", "virtue": "grit", "name": "Patched Road Cloak", "text": "More patch than cloak. Every patch is a day you went anyway."},
+    {"id": "neighbour_shawl", "slot": "cloak", "virtue": "heart", "name": "Neighbours' Shawl", "text": "Eleven people knitted it. No two of them used the same pattern."},
+    {"id": "first_promise", "slot": "hand", "virtue": "might", "rare": true, "name": "First Promise", "text": "A sword whose edge is a promise that was kept. It cuts only what stands in the way."},
+    {"id": "moon_mirror", "slot": "off", "virtue": "wit", "rare": true, "name": "Moon Mirror", "text": "It does not show how you look. It shows how you looked on your best day."},
+    {"id": "small_hours_crown", "slot": "head", "virtue": "heart", "rare": true, "name": "Crown of Small Hours", "text": "No king wore it. It belonged to everyone who got up once more."},
+    {"id": "dusk_cloak", "slot": "cloak", "virtue": "grit", "rare": true, "name": "Dusk-Feather Cloak", "text": "Each feather fell from a bird that flew one valley further."}
+  ]
+}

@@ -81,15 +81,19 @@ const walkedOf = r => r.data.lantern && r.data.lantern.story.walked;
   // Code point order and UTF-16 order differ for these two characters.
   const high = String.fromCodePoint(0xFF21), pair = String.fromCodePoint(0x1F600);
   const a = game('A', 2, {saved: 5, extra: {[high]: 1, [pair]: 2}, odd: high,
-    days: [[20260101, 0, [[high, 'might'], [pair, 'wit']]]], finds: [[20260101, high]]});
+    days: [[20260101, 0, [[high, 'might'], [pair, 'wit']]]], finds: [[20260101, high]],
+    gear: [['g1', 'might', 1, 5, 0], ['g2', 'wit', 2, 5, 1]], hero: [['hand', 'g1', 5]]});
   const b = game('B', 7, {saved: 9, odd: pair, strikes: [[20260102, 't1', 1, 3, 1]], finds: [[20260101, pair]]});
-  const c = game('C', 4, {saved: 7, strikes: [[20260102, 't1', 1, 1, 4]], links: [['g1', 'grit', 3]], ratio: 1.5e-7});
+  const c = game('C', 4, {saved: 7, strikes: [[20260102, 't1', 1, 1, 4]], links: [['g1', 'grit', 3]], ratio: 1.5e-7,
+    gear: [['g1', 'grit', 1, 5, 0], ['g3', 'heart', 1, 6, 0]], hero: [['hand', '', 7], ['skin', '4', 1]]});
   const files = [write('b.json', shell(2000, b)), write('c.json', shell(3000, c)), write('a.json', shell(1000, a))];
   const r = join(files);
   const want = folded([a, b, c]);
   ok(r.data.lantern && Lantern.canon(r.data.lantern) === Lantern.canon(want), 'three files: as lantern.js folds them by __savedAt');
   ok(r.data.lantern && r.data.lantern.gameId === 'A' && beforeEvents(r.data), 'three files: the oldest gameId, game directly before events');
   ok(r.data.lantern && JSON.stringify(r.data.lantern) === Lantern.canon(want), 'three files: written in canonical key order');
+  ok(JSON.stringify([r.data.lantern.gear, r.data.lantern.hero]) === JSON.stringify([[['g1', 'might', 1, 5, 0], ['g2', 'wit', 2, 5, 1],
+    ['g3', 'heart', 1, 6, 0]], [['hand', '', 7], ['skin', '4', 1]]]), 'three files: gear and looks of all of them');
 }
 {
   const text = JSON.stringify(shell(1000, game('A', 3))).replace('"walked":3', '"walked":3.0').replace('"epoch":0', '"epoch":-0.0');

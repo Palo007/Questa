@@ -5,12 +5,12 @@
 /* VERSION must equal APP_VERSION (app.js line 3); tests/sw-update.test.js T5
    fails when they differ. The cache is named after the build. Without a new
    stamp NO installed copy ever gets the new files. */
-const VERSION = "v2026.12.25-2356";
+const VERSION = "v2026.12.26-0044";
 const CACHE = "questa-" + VERSION;
 /* These belong together: they are always answered from one build. */
 const SHELL = ["./index.html", "./app.js", "./sync.js", "./lantern.js", "./lantern-store.js", "./lantern-story.js", "./lantern-ui.js"];
 const ASSETS = SHELL.concat(["./manifest.json", "./icon.svg", "./icon-192.png", "./icon-512.png"],
-  ["files", "en/book", "en/extras", "en/prologue", "en/shades", "en/stage1", "en/stage2", "en/stage3", "en/stage4", "en/stage5"].map(n => "./story/" + n + ".json"));
+  ["files", "hero-art", "en/book", "en/extras", "en/gear", "en/prologue", "en/shades", "en/stage1", "en/stage2", "en/stage3", "en/stage4", "en/stage5"].map(n => "./story/" + n + ".json"));
 const SCOPE = self.registration.scope;
 const at = file => new URL(file, SCOPE).href;
 

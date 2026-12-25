@@ -78,8 +78,15 @@ global.document = { body, head, querySelector: () => onTop, activeElement: body,
   addEventListener: (t, f) => { keys[t] = f; }, removeEventListener: t => { delete keys[t]; } };
 
 const story = { fail: false };
+// A tiny drawing: the real one is checked in lantern-gear.test.js.
+const three = ['#111111', '#222222', '#333333'];
+const table = keys => Object.fromEntries(keys.map(k => [k, three]));
+const ART = { v: 1, size: [200, 250], colors: { skin: table(['1', '2', '3', '4', '5', '6']),
+  haircolor: table(['1', '2', '3', '4', '5', '6']), virtue: table(['might', 'wit', 'grit', 'heart']) },
+  layers: { body: { front: [{ d: 'M0 0L1 1', f: 'skin0' }] }, star_hat: { box: [0, 0, 9, 9], front: [{ d: 'M0 0L2 2', f: 'v0' }] } } };
 global.fetch = async url => {
   if (story.fail) return { ok: false };
+  if (url === 'story/hero-art.json') return { ok: true, json: async () => ART };
   return { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(__dirname, '..', url), 'utf8')) };
 };
 
@@ -94,10 +101,17 @@ function check(name, ok, detail){
 }
 
 const NOW = Date.UTC(2026, 11, 25, 12);
-const h = { events: [], tasks: [], tags: [], toasts: [], synced: 0 };
+const h = { events: [], tasks: [], tags: [], toasts: [], synced: 0, gold: 100, yes: true, asked: [], paid: [] };
 const host = { events: ({ from }) => Promise.resolve(h.events.filter(e => e.ts >= from)), tasks: () => h.tasks,
   tags: () => h.tags, pause: () => ({ paused: false, pausedDays: [] }), now: () => NOW, dev: () => 'me', zone: () => 'UTC',
-  toast: t => h.toasts.push(t), confirm: async () => true };
+  toast: t => h.toasts.push(t), gold: () => h.gold, confirm: async (title, ask) => { h.asked.push(ask); return h.yes; },
+  spend: async (item, write) => {
+    if (h.gold < item.cost) return 'short';
+    h.gold -= item.cost;
+    if (!await write()){ h.gold += item.cost; return 'failed'; }
+    h.paid.push(item);
+    return 'done';
+  } };
 Store.use(Object.assign({ book: () => UI.book(), askSync: () => h.synced++ }, host));
 UI.use(host);
 
@@ -115,6 +129,63 @@ const press = async (act, match) => { tap(act, match); await idle(); };
 const stored = () => L.parse(disk.data.get('game')).game;
 const reopen = async () => { UI.close(); UI.open(); await idle(); };
 const local = async patch => { await Store.change(x => { Object.assign(x.local, patch); return x; }); await idle(); };
+
+async function gearScreens(){
+  const before = disk.data.get('game');
+  const game = stored();
+  game.story.shades = [{ stage: 1, health: 10, carried: 0, vow: null, fellBy: 'Read' }];
+  delete game.gear;
+  delete game.hero;
+  disk.data.set('game', L.canon(game));
+  UI.open(); await idle();
+  check('a waiting pick is a card on the road, above Today', /left something behind\. Pick one of three\./.test(text()) &&
+    text().indexOf('left something behind') < text().indexOf('Today') && !!find('take'), text());
+  const first = find('take').getAttribute('data-id');
+  tap('take'); tap('take');   // a double tap
+  await idle();
+  check('one item is taken and put on', stored().gear.length === 1 && stored().gear[0][0] === first &&
+    stored().hero.length === 1 && !find('take') && stored().saved === NOW, JSON.stringify([stored().gear, stored().hero]));
+
+  await press('gear');
+  check('gear page', shows('Your gear on a roll: ') && shows('Your gold: 100') && shows('Worn and carried') &&
+    shows('For gold') && !!find('takeOff') && !find('buy') && !find('look'), text());
+  check('the hero is drawn with a label', /<svg class="lt-hero"[^>]*role="img" aria-label="Your hero/.test(dialog().html));
+  await press('takeOff');
+  check('take off', shows('Your gear on a roll: Nothing yet') && !!find('wear'), text());
+  await press('wear');
+  check('wear', !!find('takeOff'), text());
+  await press('lookOpen');
+  await press('look', e => e.getAttribute('data-look') === 'skin' && e.getAttribute('data-value') === '5');
+  check('a look is chosen', stored().hero.some(r => r[0] === 'skin' && r[1] === '5'), JSON.stringify(stored().hero));
+
+  await press('shopOpen');
+  h.yes = false;
+  await press('buy', e => e.getAttribute('data-id') !== first);
+  check('no is no', h.asked.length === 1 && /^Buy .+ for 40 gold\?$/.test(h.asked[0]) && h.gold === 100 && stored().gear.length === 1, h.asked);
+  h.yes = true;
+  const want = find('buy').getAttribute('data-id');
+  tap('buy'); tap('buy'); await idle();
+  check('a double tap buys once', h.gold === 60 && stored().gear.length === 2 && h.paid.length === 1 &&
+    h.paid[0].effect === 'Gear for the Lantern Road' && h.toasts.some(t => t.startsWith('Bought: ')), JSON.stringify(h.paid));
+
+  await press('forge', e => e.getAttribute('data-id') === want);
+  await press('attune', e => e.getAttribute('data-id') === want);
+  check('a new virtue for 20 gold', h.gold === 40 && /^Now for /.test(h.paid[1].effect), JSON.stringify(h.paid));
+  h.gold = 80;
+  disk.failWrite = true;
+  await press('temper', e => e.getAttribute('data-id') === want);
+  disk.failWrite = false;
+  check('gold comes back when the gear is not written', h.gold === 80 && h.paid.length === 2 &&
+    stored().gear.find(r => r[0] === want)[2] === 1, h.gold);
+  await press('temper', e => e.getAttribute('data-id') === want);
+  check('tempered for 80 gold', h.gold === 0 && h.paid[2].effect === 'Tempered' && stored().gear.find(r => r[0] === want)[2] === 2);
+  await press('buy');
+  check('not enough gold asks nothing', h.toasts[h.toasts.length - 1] === 'Not enough gold' && h.asked.length === 5, h.asked);
+  await press('hero');
+  check('the Hero page shows the drawn hero', dialog().html.includes('class="lt-hero"'));
+  UI.close(); await idle();
+  disk.data.set('game', before);
+}
 
 (async () => {
   UI.open();
@@ -421,6 +492,8 @@ const local = async patch => { await Store.change(x => { Object.assign(x.local, 
   check('opening as an app window closes keeps the game', UI.isOpen() && !!hist.state && hist.state.lantern === 1,
     JSON.stringify(hist.stack));
   UI.close(); await idle();
+
+  await gearScreens();
 
   delete require.cache[require.resolve('../lantern-ui.js')];
   const fresh = require('../lantern-ui.js');

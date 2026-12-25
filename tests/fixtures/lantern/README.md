@@ -8,6 +8,7 @@ Same bytes in both repos. Each file: {"about", "cases":[{"name","in","out"}]}; g
 - dice.json: in {seed: text, target, bonus}; out {dice:[a,b], tier: triumph|cost|setback}.
 - embers.json: in {game}; out {balance, virtues}. virtues = number of tasks in days from startDay per virtue id, key "" = class virtue, no zero entries.
 - legacy.json: in {save: the save file as TEXT, zone, now, dev, gameId}; out game.
+- gear.json: hero and gear, one list per rule: rank, offer, bonus, waiting, act, merge, replace, canon, damaged; every case holds its inputs and "expect".
 - backup-with-game.json: one plain (not tokenized, no _backup) backup; "lantern" stands directly before "events".
 
 Compare games by canonical text with saved set to 0 in count (merge, replace, legacy and canon compare saved too).

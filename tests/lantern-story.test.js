@@ -23,9 +23,10 @@ function files(){
     const data = fs.readFileSync(path.join(root, f.path));
     return data.length === f.size && hash(data) === f.sha256;
   }));
-  const there = ['story/en', 'story/art'].flatMap(d => fs.readdirSync(path.join(root, d)).map(n => d + '/' + n));
+  const there = ['story/en', 'story/art'].flatMap(d => fs.readdirSync(path.join(root, d)).map(n => d + '/' + n))
+    .concat(fs.existsSync(path.join(root, 'story/hero-art.json')) ? ['story/hero-art.json'] : []);
   check('no story file is missing from the list', there.sort().join() === list.map(f => f.path).sort().join());
-  const sources = { 'story/en/': 'app/src/main/assets/saga/en', 'story/art/': 'app/src/main/res/drawable-nodpi' };
+  const sources = { 'story/': 'app/src/main/assets/saga', 'story/en/': 'app/src/main/assets/saga/en', 'story/art/': 'app/src/main/res/drawable-nodpi' };
   if (!fs.existsSync(android)){
     console.log('[SKIP] no Android folder: the copies are not compared with their source');
     return;
@@ -33,7 +34,7 @@ function files(){
   const source = f => path.join(android, sources[f.path.slice(0, f.path.lastIndexOf('/') + 1)], path.basename(f.path));
   check('the copies equal the Android files', list.every(f => fs.existsSync(source(f)) && hash(fs.readFileSync(source(f))) === f.sha256));
   const count = Object.values(sources).flatMap(d => fs.readdirSync(path.join(android, d))
-    .filter(n => n.endsWith('.json') || /^art_.*\.webp$/.test(n))).length;
+    .filter(n => n.endsWith('.json') || /^art_.*\.webp$/.test(n))).length;   // saga/ itself: only hero-art.json
   check('every Android story file is copied', count === list.length);
 }
 

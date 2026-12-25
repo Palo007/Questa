@@ -1,6 +1,6 @@
 // ============================================================================
 // lantern.js - the rules of the shared story game (no DOM, no storage, no clock)
-// build: v2026.12.25-2356   (the version stamp; sw.js refuses another one)
+// build: v2026.12.26-0044   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // The Android app has the same rules in Kotlin; tests/fixtures/lantern keeps both equal.
 var Lantern = (function(){   // var: after a failed load typeof Lantern is still safe
@@ -40,7 +40,9 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
 
   // ---------------------------------------------------------------- shape of the object
 
-  const GAME_KEYS = ['v','content','gameId','epoch','saved','zone','startDay','comeback','story','days','strikeFrom','strikes','finds','links','taskLinks'];
+  const GAME_KEYS = ['v','content','gameId','epoch','saved','zone','startDay','comeback','story','days','strikeFrom','strikes','finds','links','taskLinks','gear','hero'];
+  // Lists that are only there when they have a row: absent = empty.
+  const OPTIONAL_LISTS = ['gear', 'hero'];
   const STORY_KEYS = ['at','dev','classId','reborn','prologueWalked','walked','spent','skillUsedStage','allyUsedStage','welcome','open','choices','shades','memories','items','words'];
   const OPEN_KEYS = ['scene','kind','seed','answered'];
   const CHOICE_KEYS = ['scene','choice','tier','dice','bonus','target','skill','ally','at'];
@@ -68,7 +70,16 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     return '{' + parts.join(',') + '}';
   }
 
-  const canon = game => write(game, GAME_SHAPE);
+  // The game without its empty optional lists.
+  function lean(game){
+    const empty = OPTIONAL_LISTS.filter(k => has(game, k) && Array.isArray(game[k]) && !game[k].length);
+    if (!empty.length) return game;
+    const out = {};
+    for (const k of Object.keys(game)) if (!empty.includes(k)) put(out, k, game[k]);
+    return out;
+  }
+
+  const canon = game => write(lean(game), GAME_SHAPE);
   const same = (a, b) => canon(Object.assign(clone(a), { saved: 0 })) === canon(Object.assign(clone(b), { saved: 0 }));
 
   // ---------------------------------------------------------------- days and zones
@@ -150,6 +161,16 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
   // ---------------------------------------------------------------- dice
 
   const u64 = x => BigInt.asUintN(64, x);
+
+  // Where a text stands in a shuffle that both apps share: FNV-1a 64, then the mix of SplitMix64.
+  // An unsigned 64-bit BigInt.
+  function rank(value){
+    let z = 0xcbf29ce484222325n;
+    for (const byte of new TextEncoder().encode(value)) z = u64((z ^ BigInt(byte)) * 0x100000001b3n);
+    z = u64((z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n);
+    z = u64((z ^ (z >> 27n)) * 0x94d049bb133111ebn);
+    return z ^ (z >> 31n);
+  }
 
   function dice(seed){
     let state = u64(BigInt(seed));
@@ -246,6 +267,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
 
   const dayRow = tuple(day, v => v === 0 || v === 1, listOf(tuple(text, text)));
   const linkRow = tuple(text, text, time);
+  const gearRow = tuple(text, text, v => int(v) && v >= 1, time, int);   // item, virtue, level, at, stage
 
   function checkGame(g){
     record(g, { v: x => x === VERSION, content: int, gameId: text, epoch: int, saved: time, zone: text,
@@ -258,6 +280,12 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     sortUnique(g.finds, x => [x[0]]);
     sortUnique(g.links, x => [x[0]]);
     sortUnique(g.taskLinks, x => [x[0]]);
+    for (const [name, row] of [['gear', gearRow], ['hero', linkRow]]){
+      if (!has(g, name)) continue;
+      need(listOf(row)(g[name]));
+      sortUnique(g[name], x => [x[0]]);
+      if (!g[name].length) delete g[name];
+    }
   }
 
   // Takes the text or an object. Returns {result: 'ok' | 'newer' | 'damaged', game}.
@@ -421,6 +449,12 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
 
   const later = (x, y) => compareKeys([x[2], x[1]], [y[2], y[1]]) >= 0 ? x : y;
 
+  // The later row's virtue; the greater level (it was paid for) and stage (that Shade's pick is taken) stay.
+  const joinGear = (x, y) => {
+    const last = compareKeys([x[3], x[1]], [y[3], y[1]]) >= 0 ? x : y;
+    return [x[0], last[1], Math.max(x[2], y[2]), last[3], Math.max(x[4], y[4])];
+  };
+
   const mergeDay = (x, y) => [x[0], Math.max(x[1], y[1]),
     union(x[2], y[2], t => [t[0]], (p, q) => p[1] >= q[1] ? p : q)];
 
@@ -456,6 +490,11 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
       links: union(own.links, other.links, l => [l[0]], later),
       taskLinks: union(own.taskLinks, other.taskLinks, l => [l[0]], later)
     };
+    // Gear and looks are always united, whichever story wins.
+    for (const [name, both] of [['gear', joinGear], ['hero', later]]){
+      const rows = union(own[name] || [], other[name] || [], r => [r[0]], both);
+      if (rows.length) out[name] = rows;
+    }
     mergeUnknown(out, own, other);
     return clone(out);
   }
@@ -739,6 +778,6 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
   }
 
   return { parse, canon, same, newGame, merge, rebirth, progress, replaceWith, count, embersOf, earned, balance, virtues,
-    dice, tier, odds, dayOf, dayStamp, missedDays, shadeHealth, legacyToGame };
+    dice, rank, tier, odds, dayOf, dayStamp, missedDays, shadeHealth, legacyToGame };
 })();
 if(typeof module!=="undefined") module.exports=Lantern;

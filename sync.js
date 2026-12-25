@@ -1,6 +1,6 @@
 // ============================================================================
 // sync.js — Dropbox-backed cross-device sync for Questa
-// build: v2026.12.25-2356   (the version stamp; sw.js refuses another one)
+// build: v2026.12.26-0044   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // Loads AFTER app.js (see index.html). References app.js globals directly:
 // S, save, uid, idbOpen, toast, render, esc, STORE_KEY. Every entry point that

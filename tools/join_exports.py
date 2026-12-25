@@ -400,7 +400,7 @@ _STORY_SHAPE = _shape(
                                     "skill", "ally", "at"))),
      "shades": _shape(each=_shape(("stage", "health", "carried", "vow", "fellBy")))})
 _GAME_KEYS = ("v", "content", "gameId", "epoch", "saved", "zone", "startDay", "comeback",
-              "story", "days", "strikeFrom", "strikes", "finds", "links", "taskLinks")
+              "story", "days", "strikeFrom", "strikes", "finds", "links", "taskLinks", "gear", "hero")
 _GAME_SHAPE = _shape(_GAME_KEYS, {"story": _STORY_SHAPE})
 
 
@@ -587,6 +587,15 @@ def _check_game(g):
             strikes=_list_of(_tuple(_day, _text, _int, _int, _int)),
             finds=_list_of(_tuple(_day, _text)), links=_list_of(link_row),
             taskLinks=_list_of(link_row))
+    # Only there once there is gear or a look; an empty list is left out.
+    checks = {"gear": _tuple(_text, _text, lambda v: _int(v) and v >= 1, _time, _int),
+              "hero": link_row}
+    for name, check in checks.items():
+        if name in g:
+            _need(_list_of(check)(g[name]))
+            _sort_unique(g[name], lambda x: [x[0]])
+            if not g[name]:
+                del g[name]
     _sort_unique(g["days"], lambda x: [x[0]])
     for row in g["days"]:
         _sort_unique(row[2], lambda x: [x[0]])
@@ -667,6 +676,12 @@ def _later(x, y):
     return x if _order([x[2], x[1]]) >= _order([y[2], y[1]]) else y
 
 
+def _join_gear(x, y):
+    """Rows are [item, virtue, level, at, stage]: the later virtue, the greater level and stage."""
+    last = x if _order([x[3], x[1]]) >= _order([y[3], y[1]]) else y
+    return [x[0], last[1], max(x[2], y[2]), last[3], max(x[4], y[4])]
+
+
 def _merge_day(x, y):
     tasks = _union(x[2], y[2], lambda t: t[:1], lambda p, q: p if _u16(p[1]) >= _u16(q[1]) else q)
     return [x[0], max(x[1], y[1]), tasks]
@@ -704,6 +719,10 @@ def lantern_merge(own, other, mode):
         "links": _union(own["links"], other["links"], lambda r: r[:1], _later),
         "taskLinks": _union(own["taskLinks"], other["taskLinks"], lambda r: r[:1], _later),
     }
+    for name, better in (("gear", _join_gear), ("hero", _later)):
+        rows = _union(own.get(name, []), other.get(name, []), lambda r: r[:1], better)
+        if rows:
+            out[name] = rows
     for game in (own, other):
         for k, v in game.items():
             if k not in _GAME_KEYS and (k not in out or _u16(_write(v)) > _u16(_write(out[k]))):

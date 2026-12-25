@@ -1,6 +1,6 @@
 // ============================================================================
 // lantern-store.js - where the shared story game is kept, and the counting call
-// build: v2026.12.25-2356   (the version stamp; sw.js refuses another one)
+// build: v2026.12.26-0044   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // The app gives everything it knows through use(host); no app globals here.
 //   events({from}) -> promise of log records, null when the read failed
@@ -156,7 +156,8 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
 
   const onChange = cb => { listeners.push(cb); };
   const use = h => { host = h; };
-  const started = game => !!game && (game.story.prologueWalked > 0 || game.story.open !== null);
+  // Gear can be bought before the story begins.
+  const started = game => !!game && (game.story.prologueWalked > 0 || game.story.open !== null || !!game.gear || !!game.hero);
 
   // ---------------------------------------------------------------- days
 

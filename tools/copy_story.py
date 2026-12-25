@@ -7,6 +7,7 @@ import shutil
 import sys
 
 SETS = [("app/src/main/assets/saga/en", "*.json", "story/en"),
+        ("app/src/main/assets/saga", "hero-art.json", "story"),
         ("app/src/main/res/drawable-nodpi", "art_*.webp", "story/art")]
 
 

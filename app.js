@@ -1,6 +1,6 @@
 // Questa app logic — extracted from index.html on 2026-06-24 18:48
 // APP_VERSION is stamped on every edit; it is shown at the bottom of Settings. It must equal sw.js VERSION.
-const APP_VERSION = "v2026.12.25-2356";
+const APP_VERSION = "v2026.12.26-0044";
 // Global diagnostic error ring buffer (2026-07-12): mobile has no console, so
 // capture uncaught errors + promise rejections into a bounded buffer that the
 // full diagnostic export (questaFullDiagnostic) includes. Last 50 only.
@@ -19,6 +19,8 @@ if(typeof window!=="undefined"){
 // scrolls. A short window (~200) beats that commit; raising it (e.g. 1000) makes the
 // freeze MORE likely, not less. The setting exists so it can be tuned on a real device.
 const DRAG_DELAY_DEFAULT = 200;
+// One dialog for questions and notices: a new one answers the open one first (a question with no).
+let _closeDialog = null;
 function confirmDialog(title, text) {
   return new Promise((resolve) => {
     const overlay = document.getElementById('confirmOverlay');
@@ -35,6 +37,7 @@ function confirmDialog(title, text) {
       return;
     }
 
+    if(_closeDialog) _closeDialog();
     titleEl.textContent = title || 'Are you sure?';
     textEl.textContent = text || '';
     noBtn.style.display = ''; // Show cancel button
@@ -43,6 +46,7 @@ function confirmDialog(title, text) {
     try{ noBtn.focus(); }catch(e){}   // keys must not reach the field behind the question
 
     const cleanUp = (result) => {
+      _closeDialog = null;
       overlay.classList.remove('show');
       yesBtn.onclick = null;
       noBtn.onclick = null;
@@ -51,6 +55,7 @@ function confirmDialog(title, text) {
 
     yesBtn.onclick = () => cleanUp(true);
     noBtn.onclick = () => cleanUp(false);
+    _closeDialog = () => cleanUp(false);
   });
 }
 
@@ -67,6 +72,7 @@ function alertDialog(title, text, html) {
       return;
     }
 
+    if(_closeDialog) _closeDialog();
     titleEl.textContent = title || 'Info';
     // If an HTML body was provided (e.g. a structured import summary), render it
     // as markup; otherwise fall back to the safe plain-text path.
@@ -78,6 +84,7 @@ function alertDialog(title, text, html) {
     try{ yesBtn.focus(); }catch(e){}   // keys must not reach the field behind the notice
 
     const cleanUp = () => {
+      _closeDialog = null;
       overlay.classList.remove('show');
       noBtn.style.display = ''; // Restore default display
       yesBtn.textContent = 'Yes';
@@ -85,7 +92,7 @@ function alertDialog(title, text, html) {
       resolve();
     };
 
-    yesBtn.onclick = cleanUp;
+    yesBtn.onclick = _closeDialog = cleanUp;
   });
 }
 function longPressMs(){
@@ -8887,6 +8894,21 @@ function lanternHost(){
     setClass: lanternSetClass,
     reborn: lanternReborn,
     toast: function(msg){ toast(msg); },
+    // Gear of the story game, paid like a potion. write() gives true when the gear is stored; else
+    // the gold comes back. Gives 'done', 'short' (not enough gold) or 'failed'.
+    gold: function(){ return S.char.gold; },
+    confirm: function(title, text){ return confirmDialog(title, text); },
+    spend: async function(item, write){
+      if(S.char.gold < item.cost) return 'short';
+      S.char.gold = +(S.char.gold-item.cost).toFixed(2);
+      save(); render();
+      let written = false;
+      try{ written = await write(); }catch(e){ console.warn('lantern gear', e); }
+      if(!written){ S.char.gold = +(S.char.gold+item.cost).toFixed(2); save(); render(); return 'failed'; }
+      try{ logEvent({kind:'purchase', taskTitle:item.title, cost:item.cost, effect:item.effect}); }catch(e){}
+      save(); render();
+      return 'done';
+    },
     askSync: function(){ if(typeof scheduleSync==="function") scheduleSync(); }
   };
 }

@@ -2252,6 +2252,9 @@ function reminderFireKey(r, now) {
 function reminderAppliesToday(t, r, now) {
   if (!r.enabled) return false;
   if (t.type === 'todo' && t.done) return false;
+  // A daily ticked on this day needs no reminder. A tick left from an earlier day, before the new
+  // day has started, still rings. Same rule: ReminderEngine.appliesToday (Android).
+  if (t.type === 'daily' && t.done && (!t.doneDay || String(t.doneDay) === reminderFireKey(r, now).slice(0, 8))) return false;
   if (!r.time) return false;
 
   if (r.kind === 'once') {
@@ -2343,6 +2346,8 @@ function findMissedReminderSlots(tasks, lastCheckMs, nowMs, includeToday) {
         const ms = slot.getTime();
         if (!(from < ms && ms < nowMs)) return;
         if (!reminderAppliesToday(t, r, slot)) return;
+        // An earlier day of a daily: ticked that day, or since then. As missedEarlierSlot (Android).
+        if (t.type === 'daily' && day.getTime() < todayStart && (t.done || String(t.doneDay) === reminderFireKey(r, slot).slice(0, 8))) return;
         const date = `${slot.getFullYear()}-${String(slot.getMonth() + 1).padStart(2, '0')}-${String(slot.getDate()).padStart(2, '0')}`;
         out.push({ k: t.id + '|' + date + '|' + r.time, taskId: t.id, title: t.title || 'Questa Reminder', date: date, time: r.time });
       });
@@ -2404,6 +2409,8 @@ function checkReminders() {
       // A sync can bring back a task copy without the lastFiredKey written below.
       const fired = t.id + '|' + reminderFireKey(r, now);
       if (typeof reminderFiredHere === 'function' && reminderFiredHere(fired)) return;
+      // Tracking is paused: stay silent, and don't show this slot later either.
+      if (S.prefs.paused) { reminderFiredHere(fired, true); return; }
       const payload = getReminderNotificationPayload(t, r, missed);
       payload.tag = reminderNotificationTag(t, r); // PWA-17: one tag per slot, not per task
       if (navigator.serviceWorker && navigator.serviceWorker.controller) {
@@ -2454,7 +2461,8 @@ function runReminderPass() {
   try { lastCheck = parseInt(localStorage.getItem('questa.reminderLastCheck') || '', 10); } catch (e) {}
   // S3 review: bad task data must not stop the stamp or today's checkReminders().
   try {
-    if (S.prefs && S.prefs.notificationsEnabled) {
+    // Paused: nothing is listed, and the stamp below moves on, so nothing of the pause comes later.
+    if (S.prefs && S.prefs.notificationsEnabled && !S.prefs.paused) {
       // With permission granted, today's passed slots go out through the existing
       // same-day "Missed at" path in checkReminders(); without it they would vanish.
       const includeToday = (typeof Notification === 'undefined' || Notification.permission !== 'granted');
@@ -7528,7 +7536,14 @@ function saveReward(){
   try{ logEvent({kind:_rwNew?'rewardCreate':'rewardEdit', rewardId:REDIT.id, taskTitle:REDIT.title, cost:REDIT.cost}); }catch(e){}
   closeSheet(); save(); render();
 }
-function delReward(){ try{ logEvent({kind:'rewardDelete', rewardId:REDIT.id, taskTitle:REDIT.title, cost:REDIT.cost}); }catch(e){} delMark(REDIT.id); S.rewards=S.rewards.filter(r=>r.id!==REDIT.id); closeSheet(); save(); render(); }
+function delReward(){
+  confirmDialog('Delete Reward', 'Delete this reward?').then(ok => {
+    if(!ok || !REDIT) return;
+    try{ logEvent({kind:'rewardDelete', rewardId:REDIT.id, taskTitle:REDIT.title, cost:REDIT.cost}); }catch(e){}
+    delMark(REDIT.id); S.rewards=S.rewards.filter(r=>r.id!==REDIT.id);
+    closeSheet(); save(); render();
+  });
+}
 function buyReward(id){
   const r=S.rewards.find(x=>x.id===id); if(!r)return;
   // 2026-09-18 (round 2): validate the cost. A relational comparison with NaN is
@@ -8002,7 +8017,11 @@ function setHideConflictDecisions(n){ S.prefs.hideConflictDecisions=!!n; save();
 function setShowStreaks(n){ S.prefs.showStreaks=!!n; save(); closeOpt(); openSettings(); render(); }
 function setSaveBtnTop(n){ S.prefs.saveBtnTop=!!n; save(); closeOpt(); if(EDIT) drawSheet(); else if(REDIT) openReward(REDIT.id); openSettings(); }
 function setAutoBackupTiers(patch){ S.prefs.autoBackupEnabled = Object.assign({}, S.prefs.autoBackupEnabled||{fourHour:false,daily:false,weekly:false,monthly:false}, patch); save(); openSettings(); openOpt('autoBackup'); }   // several can be ticked: the menu stays
-function setPause(n){ S.prefs.paused=!!n; S.prefs.pausedAt=now(); if(n && !Array.isArray(S.prefs.pausedDays)) S.prefs.pausedDays=[]; save(); closeOpt(); openSettings(); renderStats(); }
+function setPause(n){
+  // The slots up to now belong to the pause: noted now, so none of them comes right after it.
+  if(!n && S.prefs.paused && typeof runReminderPass==='function') runReminderPass();
+  S.prefs.paused=!!n; S.prefs.pausedAt=now(); if(n && !Array.isArray(S.prefs.pausedDays)) S.prefs.pausedDays=[]; save(); closeOpt(); openSettings(); renderStats();
+}
 function setCharName(v){ S.char.name=(v||'').trim()||'Adventurer'; save(); renderStats(); }
 function setDeviceName(v){
   if(typeof syncDeviceId!=="function") return;

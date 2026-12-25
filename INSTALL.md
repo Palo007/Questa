@@ -117,9 +117,9 @@ To fix it, register your own Dropbox app:
 1. Go to <https://www.dropbox.com/developers/apps> and **Create app**.
 2. Choose **Scoped access**, then **App folder** access. Name it anything.
 3. On the app's **Settings** tab, under **OAuth 2 → Redirect URIs**, add the
-   exact address you serve Questa from, with no trailing slash — for example
-   `https://your-name.github.io/questa` or `http://localhost:8080`. Add one
-   entry per address you use.
+   exact address you serve Questa from, **with the slash at the end** — for
+   example `https://your-name.github.io/questa/` or `http://localhost:8080/`.
+   Add one entry per address you use.
 4. On the **Permissions** tab, tick `files.content.read` and
    `files.content.write`, then **Submit**.
 5. Copy the **App key** from the Settings tab. It is a public client id, not a

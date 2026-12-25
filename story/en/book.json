@@ -1,0 +1,136 @@
+{
+ "title": "The Lantern Road",
+ "prologue": [
+  "p_rain",
+  "p_well",
+  "p_night"
+ ],
+ "comeback": "x_comeback",
+ "welcomeBack": "x_welcome",
+ "roadGoesOn": "x_road",
+ "stages": [
+  {
+   "number": 1,
+   "title": "Ordinary World",
+   "scenes": [
+    "s1_lamp",
+    "s1_forgetting",
+    "s1_baker",
+    "s1_road"
+   ]
+  },
+  {
+   "number": 2,
+   "title": "Call to Adventure",
+   "scenes": [
+    "s2_stranger",
+    "s2_want",
+    "s2_lantern",
+    "s2_stones"
+   ]
+  },
+  {
+   "number": 3,
+   "title": "Refusal of the Call",
+   "scenes": [
+    "s3_reasons",
+    "s3_later",
+    "s3_chair",
+    "s3_door"
+   ]
+  },
+  {
+   "number": 4,
+   "title": "Meeting the Mentor",
+   "scenes": [
+    "s4_keys",
+    "s4_trick",
+    "s4_hook",
+    "s4_ward"
+   ]
+  },
+  {
+   "number": 5,
+   "title": "Crossing the Threshold",
+   "scenes": [
+    "s5_rope",
+    "s5_bank",
+    "s5_fox",
+    "s5_map"
+   ]
+  }
+ ],
+ "classes": [
+  {
+   "id": "Warrior",
+   "virtue": "might",
+   "line": "Does the hard thing first.",
+   "fit": "You like challenge, training and effort you can see.",
+   "skill": "Stand Firm"
+  },
+  {
+   "id": "Mage",
+   "virtue": "wit",
+   "line": "Looks twice, then acts once.",
+   "fit": "You like learning, planning and quiet focus.",
+   "skill": "Foresight"
+  },
+  {
+   "id": "Ranger",
+   "virtue": "grit",
+   "line": "Keeps walking, in any weather.",
+   "fit": "You like routine, open air and steady progress.",
+   "skill": "Pathfinding"
+  },
+  {
+   "id": "Bard",
+   "virtue": "heart",
+   "line": "Nobody walks alone.",
+   "fit": "You like people, making things and looking after others.",
+   "skill": "Rally"
+  }
+ ],
+ "items": [
+  {
+   "id": "first_mile_lantern",
+   "name": "Lantern of the First Mile",
+   "text": "Cut from a milestone, with a handle that is still growing leaves.",
+   "picture": "art_item_first_mile_lantern"
+  },
+  {
+   "id": "ferry_key",
+   "name": "The Spare Key",
+   "text": "From the empty hook. It has not yet said what it opens."
+  }
+ ],
+ "memories": [
+  {
+   "id": "LAMP",
+   "line": "You shared your flame and left a second lamp burning."
+  },
+  {
+   "id": "BREAD",
+   "line": "You helped the baker remember the morning loaf."
+  },
+  {
+   "id": "GUEST",
+   "line": "You let the stranger with the cold lantern sit by your fire."
+  },
+  {
+   "id": "STONE",
+   "line": "You carry one of the first stones of the road."
+  },
+  {
+   "id": "DOOR",
+   "line": "You left your door open behind you."
+  },
+  {
+   "id": "TRUTH",
+   "line": "You told the Woman with the Keys something true."
+  },
+  {
+   "id": "FOX",
+   "line": "You freed a fox cub under the jetty."
+  }
+ ]
+}

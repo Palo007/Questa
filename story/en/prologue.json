@@ -1,0 +1,121 @@
+{
+ "scenes": [
+  {
+   "id": "p_rain",
+   "title": "Before the Road: Rain",
+   "text": "It has rained for three days. Your neighbour's woodpile is slumping into the mud, their windows are dark, and your own tea has only this minute become ready. From the windowsill you can watch the logs go one by one, rolling gently toward the ditch.",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Go out and haul the logs in",
+     "result": {
+      "text": "You carry wet wood until your arms hum. By the last armful the neighbour is awake, astonished, and holding your tea, which they have kept warm under a saucepan lid."
+     },
+     "leans": "Warrior"
+    },
+    {
+     "id": "b",
+     "text": "Work out why the pile is sliding",
+     "result": {
+      "text": "One stone at the bottom has sunk. You wedge a slate under it and the whole pile sighs and settles. It takes five minutes. You feel unreasonably pleased for the rest of the day."
+     },
+     "leans": "Mage"
+    },
+    {
+     "id": "c",
+     "text": "Move a few logs now, a few more after",
+     "result": {
+      "text": "Ten logs, then tea. Ten logs, then dry socks. By evening the pile stands under the eave, and you cannot say when exactly it stopped being a job."
+     },
+     "leans": "Ranger"
+    },
+    {
+     "id": "d",
+     "text": "Knock, and do it together",
+     "result": {
+      "text": "The neighbour has a cold and a great many opinions about woodpiles. You stack while they direct from a blanket. It is the best afternoon either of you has had this month."
+     },
+     "leans": "Bard"
+    }
+   ]
+  },
+  {
+   "id": "p_well",
+   "title": "Before the Road: The Well",
+   "text": "The bucket at the village well has lost its rope again. A patient little queue has already formed around it, each person holding empty jugs, and everyone is discussing whose turn it was to fix it last spring. A child is patiently trying to reach the water with a soup ladle.",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Climb down and fetch the bucket",
+     "result": {
+      "text": "Cold stones, a long way, and a frog who has plainly claimed the bucket. You negotiate firmly. You come up soaked to the knees to a round of applause from people holding jugs."
+     },
+     "leans": "Warrior"
+    },
+    {
+     "id": "b",
+     "text": "Tie a better knot than last time",
+     "result": {
+      "text": "You remember a knot from an old book, the kind sailors trust. The queue watches, doubtful, then borrows it. By noon somebody is teaching it to the child with the ladle."
+     },
+     "leans": "Mage"
+    },
+    {
+     "id": "c",
+     "text": "Walk to the spring and fill jugs",
+     "result": {
+      "text": "It is a long half mile, twice. Nobody asked you to. On the second trip you notice the first violets, which the queue, still discussing last spring, will not."
+     },
+     "leans": "Ranger"
+    },
+    {
+     "id": "d",
+     "text": "Get the queue working as one",
+     "result": {
+      "text": "You give the oldest the job of judging and the loudest the job of pulling. Within the hour there is a new rope, a small argument and a shared pot of soup."
+     },
+     "leans": "Bard"
+    }
+   ]
+  },
+  {
+   "id": "p_night",
+   "title": "Before the Road: Night",
+   "text": "Late that night every lamp in the village is out but yours. You sit with a thing you have meant to do for a long while. It is nothing grand. It waits on the table, the flame leans toward it, and somewhere outside an owl clears its throat.",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Start it badly, right now",
+     "result": {
+      "text": "The first attempt is crooked and the second is worse. The third is nearly something. You go to bed with sore fingers and the peculiar lightness of a thing begun."
+     },
+     "leans": "Warrior"
+    },
+    {
+     "id": "b",
+     "text": "Plan the first three steps",
+     "result": {
+      "text": "You write three lines on the back of a seed packet. Only the first has to happen tomorrow. It is so small that it looks slightly embarrassed to be written down."
+     },
+     "leans": "Mage"
+    },
+    {
+     "id": "c",
+     "text": "Do ten minutes, as every night",
+     "result": {
+      "text": "Ten minutes, then you stop, even though you could go on. It will be there tomorrow and so will you. The owl, apparently satisfied, moves along."
+     },
+     "leans": "Ranger"
+    },
+    {
+     "id": "d",
+     "text": "Tell someone you are going to",
+     "result": {
+      "text": "You write a short note and slide it under a friend's door. It says what you mean to do. At dawn a note comes back: \"Good. I will ask you about it.\""
+     },
+     "leans": "Bard"
+    }
+   ]
+  }
+ ]
+}

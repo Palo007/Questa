@@ -1,0 +1,81 @@
+{
+ "scenes": [
+  {
+   "id": "x_comeback",
+   "title": "Someone Kept It Lit",
+   "text": "You wake by a small stove you do not remember walking to. Your boots are drying. On the table stands your lantern, trimmed, filled and burning, and beside it a bowl with a plate on top to keep it warm. Whoever sat up with it has slipped out, leaving the chair still turned your way.",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Eat, and then stand up",
+     "result": {
+      "text": "Barley soup, a great deal of pepper. By the bottom of the bowl your legs have opinions again. The road is where you left it, and has not thought any less of you."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Leave a thank-you under the bowl",
+     "result": {
+      "text": "You write three words and a drawing of a lantern. It occurs to you, as you weigh the paper down, that one day you will be the one turning a chair."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Rest one more hour, without apology",
+     "result": {
+      "text": "You pull the blanket up and sleep soundly. Resting on purpose is nothing like sinking. When you rise the light through the shutter is good and the lantern has waited."
+     }
+    }
+   ]
+  },
+  {
+   "id": "x_welcome",
+   "title": "Welcome Back",
+   "text": "The gate creaks the same creak. A pigeon looks up, recognises you and goes back to the crumbs. Somebody has swept your patch of road while you were gone, and a few leaves have fallen on it since. Your lantern is on its hook. Nobody asks where you have been.",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Take down the lantern",
+     "result": {
+      "text": "It is a little dusty. You polish it on your sleeve and the flame comes up at once, as though it had only been resting its eyes. Off you go."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Tell the pigeon everything",
+     "result": {
+      "text": "The pigeon is a superb listener until the crumbs run out. By then you have said what you needed to and find you are already facing the right way."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Pick one small thing and start there",
+     "result": {
+      "text": "Not the whole road. The next bend, and possibly the stile after it. You name the thing to yourself, shoulder your pack and are surprised how light it is."
+     }
+    }
+   ]
+  },
+  {
+   "id": "x_road",
+   "title": "The Road Goes On",
+   "text": "This is as far as the story has been walked. Ahead the hills are still being made: you can hear stones being carried up and someone arguing about where to put a bridge. Your lantern is full. The embers you gather will keep until there is somewhere new to spend them.",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Sit on the ridge and look back",
+     "result": {
+      "text": "All those lit windows. Some of them went gold after you passed, and some were lit by people who saw yours. You stay until the last colour has gone."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Wait for the next stretch",
+     "result": {
+      "text": "You make camp where the drawn road stops. The fire is good, the sky is large, and {nemesis} is somewhere below, still trying to get its blanket dry."
+     }
+    }
+   ]
+  }
+ ]
+}

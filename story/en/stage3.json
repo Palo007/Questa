@@ -1,0 +1,273 @@
+{
+ "scenes": [
+  {
+   "id": "s3_reasons",
+   "title": "Good Reasons to Stay",
+   "text": "The morning you meant to leave, the reasons arrive. The roof wants a slate. The beans want picking. Your left knee has an opinion about hills. Every one of them is perfectly true, and they stand about your kitchen looking sensible, waiting for you to offer them chairs.",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Deal with one reason and dismiss the rest",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "You fix the slate, which was the only one that could not wait. The others, finding themselves not chosen, shrink to their real size and go and sit in the garden."
+     },
+     "cost": {
+      "text": "You pick the wrong one and reorganise the spoons. The other reasons applaud. Still, you catch yourself at it halfway through the forks, and put your boots on."
+     },
+     "setback": {
+      "text": "You argue with all of them at once and lose narrowly to the knee. You sit down with it, and discover it mostly wanted to be asked along."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Lace your boots while they talk",
+     "roll": {
+      "virtue": "grit",
+      "target": 7
+     },
+     "triumph": {
+      "text": "Left boot, right boot. They are still making excellent points when you reach the door. It turns out you do not have to win an argument to walk out of it."
+     },
+     "cost": {
+      "text": "You get one boot on and lose half the morning to the beans. You set off after lunch, smelling of them, with a pocketful for the road."
+     },
+     "setback": {
+      "text": "The lace snaps. While hunting for string you find a letter from yourself, years old, about this very road. You read it on the step for a long while."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Give the reasons to the neighbour",
+     "requires": {
+      "memory": "LAMP"
+     },
+     "lockedHint": "Needs a memory you do not have",
+     "result": {
+      "text": "Perrin, awake and bright-eyed since you lit their lamp, takes the beans, the roof and the hens without blinking. \"Go on,\" they say. \"You did mine.\""
+     }
+    },
+    {
+     "id": "d",
+     "text": "Stay one more day, on purpose",
+     "result": {
+      "text": "You name the day and say it out loud to the lantern, then spend it well: slate, beans, a long nap. In the morning your pack is by the door, where you put it."
+     }
+    },
+    {
+     "id": "e",
+     "text": "Turn the reasons into a marching song",
+     "requires": {
+      "cls": "Bard"
+     },
+     "lockedHint": "Needs the voice of a Bard",
+     "result": {
+      "text": "By the second verse the roof is rhyming with hoof and the knee has a chorus. It is very hard to be stopped by anything you can whistle."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s3_later",
+   "title": "The One Called Later",
+   "text": "Halfway down your lane something sits, large and soft as a heap of felt, hugging a lantern that has just gone out. It has heavy eyelids and a kind smile. \"You look tired,\" it says warmly. \"Sit with me. Nothing has to happen today.\" You know this voice. You give it its name.",
+   "picture": "art_nemesis_later",
+   "pictureAlt": "A large, sleepy grey moth wrapped in a felt blanket, hugging a lantern that has gone out",
+   "inputs": [
+    {
+     "key": "nemesis",
+     "prompt": "What do you call the thing that keeps you sitting?",
+     "default": "Later",
+     "maxLength": 24
+    }
+   ],
+   "choices": [
+    {
+     "id": "a",
+     "text": "Name it and walk straight past",
+     "roll": {
+      "virtue": "might",
+      "target": 9
+     },
+     "triumph": {
+      "text": "\"{nemesis},\" you say, to its face, and keep walking. It blinks. It has not often been recognised this early in the day, and it is still thinking about it at the corner."
+     },
+     "cost": {
+      "text": "You get past, but it catches the hem of your coat and you drag it a good ten yards before it lets go. \"See you this evening,\" says {nemesis}, comfortably."
+     },
+     "setback": {
+      "text": "It is very soft. You wake after an hour in its lap with the lantern down to a blue bead. {nemesis} is asleep too. You creep away in your socks."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Sit down and ask what it wants",
+     "roll": {
+      "virtue": "heart",
+      "target": 9
+     },
+     "triumph": {
+      "text": "{nemesis} thinks for a long time. \"Company,\" it admits. You promise it an evening now and then, on purpose, and it moves to the side of the lane to wait."
+     },
+     "cost": {
+      "text": "{nemesis} wants company and takes a little too much of it. You leave at noon knowing its favourite pillow, its fear of bells and where it keeps the afternoon."
+     },
+     "setback": {
+      "text": "It answers at such length, so gently, that the shadows swing round. You learn a great deal about {nemesis}. That knowledge leaves with you, when you finally do."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Watch how it feeds before you move",
+     "roll": {
+      "virtue": "wit",
+      "target": 7
+     },
+     "triumph": {
+      "text": "It grows each time someone says \"in a minute\". You watch the pattern, pick a sentence with a number in it, and step round {nemesis} while it is still puzzling."
+     },
+     "cost": {
+      "text": "You see how it works, but only after saying \"in a minute\" twice yourself. It swells pleasantly. You squeeze by along the wall, scraping an elbow."
+     },
+     "setback": {
+      "text": "You observe so carefully that the observing takes all day. {nemesis} is delighted. Your notes, however, are very good, and you keep them."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Show it the Lantern of the First Mile",
+     "requires": {
+      "item": "first_mile_lantern"
+     },
+     "lockedHint": "Needs something you do not carry",
+     "result": {
+      "text": "The leaves on the handle shiver. {nemesis} squints at the light, draws its blanket up to its chin and shuffles over to the ditch to let the old lantern by."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s3_chair",
+   "title": "The Warm Chair",
+   "text": "By the roadside, where no chair has any business being, stands the most comfortable one you have ever seen. It has your cushion. A cup steams on the arm. Behind it the grey haze is folding itself politely, and {nemesis} can be heard plumping something.",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Drink the tea standing up",
+     "roll": {
+      "virtue": "grit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "It is excellent tea. You drink it on your feet, thank the empty chair and set the cup down. The chair looks puzzled. It is not used to half measures."
+     },
+     "cost": {
+      "text": "You drink it leaning on one arm, which is how it starts. Twenty minutes pass before your own knee complains and gets you moving. Good old knee."
+     },
+     "setback": {
+      "text": "Just for the second half of the cup, you sit. You rise at dusk, stiff, with a splendid dream about {want} that you can now describe in detail."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Tip the chair over and look beneath",
+     "roll": {
+      "virtue": "wit",
+      "target": 7
+     },
+     "triumph": {
+      "text": "Underneath, pasted neatly, is a label: \"One evening. Renewable.\" Once you have read it the cushion stops looking quite so much like yours."
+     },
+     "cost": {
+      "text": "You find the label and also a great drift of lost buttons. Sorting them takes longer than it should. One of them is yours."
+     },
+     "setback": {
+      "text": "The chair objects to being tipped and tips you instead. From the ground you notice a path behind it that avoids the haze altogether, if you do not mind nettles."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Eat the bread Ysolde packed for you",
+     "requires": {
+      "memory": "BREAD"
+     },
+     "lockedHint": "Needs a memory you do not have",
+     "result": {
+      "text": "One bite of her first loaf and you are thoroughly awake, with the taste of early morning in your mouth. Chairs have very little power over people who are having breakfast."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Carry the chair along for later rest",
+     "result": {
+      "text": "It is absurd and awkward and it works. A chair you choose to sit in at the end of a day is a different animal. This one even seems pleased."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s3_door",
+   "title": "The Door Left Open",
+   "text": "At the last house of the village you look back. Your own door stands open, your lamp's ring of light on the step. From here the whole lane is visible: some windows gold now, some grey. You could still go back and close things up properly.",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Leave it open for whoever needs it",
+     "result": {
+      "text": "Let the lamp oil burn and the moths come. Somebody may want a bench, a dry towel or a light to steer by. You turn your back on your own house, gently.",
+      "memories": [
+       "DOOR"
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "text": "Call goodbye so the whole lane hears",
+     "roll": {
+      "virtue": "heart",
+      "target": 7
+     },
+     "triumph": {
+      "text": "Windows open all down the lane. Somebody shouts to bring back cheese. You walk out of the village with the noise of it warm between your shoulders.",
+      "memories": [
+       "DOOR"
+      ]
+     },
+     "cost": {
+      "text": "Your voice cracks on the second word. Only the miller hears, and waves a floury hand. It is one hand more than you expected, and you take it with you."
+     },
+     "setback": {
+      "text": "No window opens. You stand there feeling foolish, and then hear a lamp being trimmed somewhere in the dark, very carefully, so you will not notice."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Go back, shut it, and set out again",
+     "roll": {
+      "virtue": "grit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "Latch, shutters, lamp trimmed low. Then the whole lane a second time, brisker than the first. It seems you can leave a place twice without once staying."
+     },
+     "cost": {
+      "text": "You go back to shut the door and remember the kettle, the cat dish and the stove. It is noon before you pass this spot again, but pass it you do."
+     },
+     "setback": {
+      "text": "Indoors the chair looks at you and you look at the chair. You sleep in your boots. At first light you slip out through the window, so as not to wake it."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Promise aloud to come back different",
+     "result": {
+      "text": "You say it to the house, which has heard promises before. \"Not better,\" you add, after some thought. \"Just further.\" The door creaks, which from a door is high praise."
+     }
+    }
+   ]
+  }
+ ]
+}

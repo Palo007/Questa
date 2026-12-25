@@ -1,9 +1,9 @@
 // ============================================================================
 // lantern.js - the rules of the shared story game (no DOM, no storage, no clock)
-// build: v2026.12.25-1037   (the version stamp; sw.js refuses another one)
+// build: v2026.12.25-1136   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // The Android app has the same rules in Kotlin; tests/fixtures/lantern keeps both equal.
-const Lantern = (function(){
+var Lantern = (function(){   // var: after a failed load typeof Lantern is still safe
   const VERSION = 1;          // of the object
   const CONTENT = 1;          // of the story text this app knows
   const PACE_DAYS = 14;

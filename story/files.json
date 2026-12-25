@@ -1,0 +1,104 @@
+{
+ "files": [
+  {
+   "path": "story/en/book.json",
+   "size": 2592,
+   "sha256": "e14bcb6ea038174d5738057454d45d608b1a14956b04bd10a324050c39598111"
+  },
+  {
+   "path": "story/en/extras.json",
+   "size": 3243,
+   "sha256": "eef38207342a9a17052cf77432a523faee30bce1c659500d1f0c9379b769ae53"
+  },
+  {
+   "path": "story/en/prologue.json",
+   "size": 4682,
+   "sha256": "7b7720f29b6eef88254d45038870a025cb7863f35d8ed400735749a66f61ae26"
+  },
+  {
+   "path": "story/en/shades.json",
+   "size": 7150,
+   "sha256": "f6e654a386c6ef74f837ae6adce406391911e37eb5d1225271bfb461527e62aa"
+  },
+  {
+   "path": "story/en/stage1.json",
+   "size": 10264,
+   "sha256": "c3e0b2407d0848cc26cb1405dbf205affa5bdfcc74904fd93bfdd5265bae9889"
+  },
+  {
+   "path": "story/en/stage2.json",
+   "size": 10584,
+   "sha256": "1f3b39f7904b25053d4dcd802a87a71ea2b7c7e89ded153f0838d181604bf2c1"
+  },
+  {
+   "path": "story/en/stage3.json",
+   "size": 10921,
+   "sha256": "e64bc5497b952b2b68d487be5b6608da3c5b9f668cc3dc289c2735e2007c92df"
+  },
+  {
+   "path": "story/en/stage4.json",
+   "size": 11113,
+   "sha256": "74e35ee3b3b82d2f7ff452c462b0c8b932eaaceb33fd833e47b17773aee7d752"
+  },
+  {
+   "path": "story/en/stage5.json",
+   "size": 13643,
+   "sha256": "3d38c290be8bf59bb39c25a2686ec4c159733d5e842da791313a46a251a864ec"
+  },
+  {
+   "path": "story/art/art_fox_companion.webp",
+   "size": 32868,
+   "sha256": "ba403439dfdd9e6aac8b3c3c613c4da4cca52c381f1d39cdbc7c35a0fe93c5c3"
+  },
+  {
+   "path": "story/art/art_item_first_mile_lantern.webp",
+   "size": 14844,
+   "sha256": "1c958dd9c68abe92202b56ba6087b5f421e56601ad9c3a4ac96e0cef53743689"
+  },
+  {
+   "path": "story/art/art_item_first_mile_lantern_large.webp",
+   "size": 130792,
+   "sha256": "d9d07c30c5e3bf879188e7c6854c2aa05318dfd3217283ddd8950b0757f821a4"
+  },
+  {
+   "path": "story/art/art_nemesis_later.webp",
+   "size": 25188,
+   "sha256": "af883c1934ebdef46dd81772d75a572bcef15429d71d5947efd07e842839553e"
+  },
+  {
+   "path": "story/art/art_portrait_keykeeper.webp",
+   "size": 76904,
+   "sha256": "a6369bee371cc1aba13d8251c13f408bce9f7ff28d1c3e83da9f6eee25dbdb06"
+  },
+  {
+   "path": "story/art/art_scene_rope_river.webp",
+   "size": 234162,
+   "sha256": "f4a3ad8fb6d6f0be58a4e2eedaed9c7d91372b2202ef8708608821df24c0e27d"
+  },
+  {
+   "path": "story/art/art_scene_waking_road.webp",
+   "size": 265822,
+   "sha256": "e216e2c0d71e6323eaf2547c07e4f06f20445b40913bfc791a12d3d1888a1501"
+  },
+  {
+   "path": "story/art/art_shade_fogling.webp",
+   "size": 25434,
+   "sha256": "1c317b15498c65107029819cf7ab469489c916bf90167797dbe4c9a62f171cdb"
+  },
+  {
+   "path": "story/art/art_shade_naysayer.webp",
+   "size": 30310,
+   "sha256": "22ccdd00aee5de39e239f5b1776c241efb4d309d893e21c045040580e4be22e0"
+  },
+  {
+   "path": "story/art/art_shade_tangle.webp",
+   "size": 72252,
+   "sha256": "eabb34709eb2531596f4c75034958a3b3451560df98b20cab9991b52c559fb3f"
+  },
+  {
+   "path": "story/art/art_shade_toll_taker.webp",
+   "size": 33494,
+   "sha256": "9b4d73fdc228e8ecc3f7e7797cfa3017f364a725da90e30e78f80d81d54e43c1"
+  }
+ ]
+}

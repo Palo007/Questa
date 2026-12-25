@@ -1,0 +1,292 @@
+{
+ "scenes": [
+  {
+   "id": "s2_stranger",
+   "title": "The Stranger with a Cold Lantern",
+   "text": "The footstep arrives at midnight. A thin stranger in a travelling coat stands at your door, holding a lantern with no flame and soot on the inside of its glass. \"Yours is the last lit one for nine miles,\" they say. \"May I sit near it? I will not take it.\"",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Let them in and feed them",
+     "result": {
+      "text": "They eat two bowls and dry their socks on your fender. Near dawn their lantern clicks, though nothing is lit yet, and they look at it as if it had spoken.",
+      "memories": [
+       "GUEST"
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "text": "Ask how their flame went out",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "\"I kept saving it,\" they say at last, \"for a better night.\" Saying it warms them more than your stove. They stay until morning and tell you everything about the road.",
+      "memories": [
+       "GUEST"
+      ]
+     },
+     "cost": {
+      "text": "They answer with a long story that goes in a circle. You catch one useful part about the river before you both nod off by the fire.",
+      "memories": [
+       "GUEST"
+      ]
+     },
+     "setback": {
+      "text": "The question lands hard. They stand, thank you politely and sleep in your woodshed instead. In the morning the logs are stacked far better than before."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Hold your flame to their wick",
+     "roll": {
+      "virtue": "heart",
+      "target": 9
+     },
+     "triumph": {
+      "text": "It will not catch, and you keep holding it there anyway, talking of small things. On the fourth try a blue bead appears, and the stranger makes a sound.",
+      "memories": [
+       "GUEST"
+      ]
+     },
+     "cost": {
+      "text": "The wick smoulders but will not take. You give them your spare and your second blanket. \"Nobody has tried that long,\" they say quietly.",
+      "memories": [
+       "GUEST"
+      ]
+     },
+     "setback": {
+      "text": "Your own flame gutters in the attempt and the two of you sit in the dark, striking flint and laughing. It comes back. So, a little, does their voice."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Offer the bench outside, with soup",
+     "result": {
+      "text": "You pass a bowl through the door. They take no offence. By morning the bowl is washed, and scratched on the step is an arrow pointing down the road, with the word \"soon\"."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s2_want",
+   "title": "A Name for What You Want",
+   "text": "At breakfast the stranger sets a blank brass tag on the table. \"Lanterns on the road burn on names,\" they say. \"Not grand ones. The thing you would be quietly glad to have done. Write it small if you like. Nobody reads it but the flame.\"",
+   "inputs": [
+    {
+     "key": "want",
+     "prompt": "What would you be quietly glad to have done?",
+     "default": "finish the thing on the table",
+     "maxLength": 40
+    }
+   ],
+   "choices": [
+    {
+     "id": "a",
+     "text": "Write it and hang it on your lantern",
+     "result": {
+      "text": "The tag clinks against the glass and the flame stands up straighter. \"{want},\" it says in your own handwriting. It looks more possible there than it ever did in your head."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Say it aloud before you write it",
+     "result": {
+      "text": "Your voice comes out odd. \"{want}.\" The stranger does not smile or give advice, only nods, as if you had told them the name of a town they know."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Ask what happened to their own tag",
+     "roll": {
+      "virtue": "heart",
+      "target": 9
+     },
+     "triumph": {
+      "text": "They turn out their pocket. The tag is there, bent and black. Together you polish it with your sleeve until one word shows. Then you write yours: \"{want}.\""
+     },
+     "cost": {
+      "text": "They change the subject to eggs, firmly. But while you write \"{want}\", you see them reading the back of their own tag with great care."
+     },
+     "setback": {
+      "text": "They go very quiet and step outside. You write \"{want}\" alone at the table. Through the window you see them sitting on the first stone."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Write it in your own secret cipher",
+     "requires": {
+      "cls": "Mage"
+     },
+     "lockedHint": "Needs the learning of a Mage",
+     "result": {
+      "text": "You spell \"{want}\" in the private alphabet you keep for margins. The flame takes a moment, reads it perfectly well and brightens. So much for secrecy."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s2_lantern",
+   "title": "The Lantern of the First Mile",
+   "text": "Under the oldest milestone there is a hollow. The stranger kneels and lifts out a lantern cut from the same grey stone, its handle a living branch with three new leaves. \"It goes to whoever is setting off,\" they say. \"It has been waiting a long, long while.\"",
+   "picture": "art_item_first_mile_lantern_large",
+   "pictureAlt": "An old lantern cut from a grey milestone, with a living branch for a handle",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Take it with both hands",
+     "result": {
+      "text": "It is heavier than it looks and then, after a few steps, lighter. Your flame hops across to its new home without being asked, and one of the leaves uncurls.",
+      "items": [
+       "first_mile_lantern"
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "text": "Read the marks on the stone first",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "The marks are names, hundreds, each with a small tick. Travellers who set off. You add your own with a nail, and the lantern settles into your grip.",
+      "items": [
+       "first_mile_lantern"
+      ]
+     },
+     "cost": {
+      "text": "You read half a list of names before your knees give up. The lantern is yours anyway. It does not seem to require that anyone read all of anything.",
+      "items": [
+       "first_mile_lantern"
+      ]
+     },
+     "setback": {
+      "text": "You mistake a list of names for a warning and back away. The stranger waits, eating an apple, until you have finished being careful. Then the lantern is yours.",
+      "items": [
+       "first_mile_lantern"
+      ]
+     }
+    },
+    {
+     "id": "c",
+     "text": "Carry the milestone lid back into place",
+     "roll": {
+      "virtue": "might",
+      "target": 7
+     },
+     "triumph": {
+      "text": "You set the slab down square, so the next traveller finds it dry. The leaves on the handle rustle, though there is no wind, and the lantern is yours.",
+      "items": [
+       "first_mile_lantern"
+      ]
+     },
+     "cost": {
+      "text": "The slab goes back crooked and traps your sleeve. You leave a square of cloth behind and walk away with the lantern, one cuff short.",
+      "items": [
+       "first_mile_lantern"
+      ]
+     },
+     "setback": {
+      "text": "The slab will not budge. You roof the hollow with branches instead, a good hour of work, and the stranger hands you the lantern with something like respect.",
+      "items": [
+       "first_mile_lantern"
+      ]
+     }
+    },
+    {
+     "id": "d",
+     "text": "Ask the stranger to carry it for you",
+     "result": {
+      "text": "\"I could,\" they say, \"but then it would be going where I go.\" They hold it out again and wait. You take it, and they look relieved, as one does.",
+      "items": [
+       "first_mile_lantern"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "s2_stones",
+   "title": "First Stones",
+   "text": "The road's first mile is broken. Stones lie tipped in the grass like a dropped hand of cards, and where there is a gap the glow skips and stumbles. The stranger shades their eyes. \"It will carry you as it is,\" they say. \"It carries the next one better mended.\"",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Set the fallen stones back",
+     "roll": {
+      "virtue": "might",
+      "target": 9
+     },
+     "triumph": {
+      "text": "By noon there is a clean run of road behind you, humming underfoot. One stone is too small to fit anywhere, so it goes into your pocket, warm.",
+      "memories": [
+       "STONE"
+      ]
+     },
+     "cost": {
+      "text": "You mend about half and skin every knuckle. The stone that did the skinning comes with you, on the principle that you have earned it.",
+      "memories": [
+       "STONE"
+      ]
+     },
+     "setback": {
+      "text": "The first stone rolls straight into the ditch and you follow it. Down there is an old bench, out of the wind, that nobody has sat on in years."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Do one stone, rest, do the next",
+     "roll": {
+      "virtue": "grit",
+      "target": 7
+     },
+     "triumph": {
+      "text": "No rush and no stopping. Somewhere after the twentieth stone you realise you are humming. A loose chip glows in your palm and stays glowing.",
+      "memories": [
+       "STONE"
+      ]
+     },
+     "cost": {
+      "text": "It takes until dark and your supper is a cold potato. The last stone clicks home and leaves a flake of itself in your hand.",
+      "memories": [
+       "STONE"
+      ]
+     },
+     "setback": {
+      "text": "You do five stones beautifully and fall asleep on the sixth. You wake under the stranger's coat. The five are still glowing, and will not stop."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Call the village out to help",
+     "roll": {
+      "virtue": "heart",
+      "target": 9
+     },
+     "triumph": {
+      "text": "They come in ones and twos, slow from the haze, and then not slow at all. Ysolde brings food. A child presses a pebble of the road into your hand.",
+      "memories": [
+       "STONE"
+      ]
+     },
+     "cost": {
+      "text": "Three come. One mends, one supervises and one only wanted to know what the noise was. It is still three more people outdoors than yesterday."
+     },
+     "setback": {
+      "text": "Nobody comes until dusk, when one old voice calls from a window to say you are doing it wrong. You invite them to show you. They put on boots."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Step over the gaps and press on",
+     "result": {
+      "text": "You make good time, hopping. Behind you the glow stumbles at each gap, waits, and tries again. You find yourself looking back at it more often than you expected."
+     }
+    }
+   ]
+  }
+ ]
+}

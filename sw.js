@@ -5,11 +5,12 @@
 /* VERSION must equal APP_VERSION (app.js line 3); tests/sw-update.test.js T5
    fails when they differ. The cache is named after the build. Without a new
    stamp NO installed copy ever gets the new files. */
-const VERSION = "v2026.12.25-1037";
+const VERSION = "v2026.12.25-1136";
 const CACHE = "questa-" + VERSION;
 /* These belong together: they are always answered from one build. */
-const SHELL = ["./index.html", "./app.js", "./sync.js", "./lantern.js", "./lantern-store.js"];
-const ASSETS = SHELL.concat(["./manifest.json", "./icon.svg", "./icon-192.png", "./icon-512.png"]);
+const SHELL = ["./index.html", "./app.js", "./sync.js", "./lantern.js", "./lantern-store.js", "./lantern-story.js"];
+const ASSETS = SHELL.concat(["./manifest.json", "./icon.svg", "./icon-192.png", "./icon-512.png"],
+  ["files", "en/book", "en/extras", "en/prologue", "en/shades", "en/stage1", "en/stage2", "en/stage3", "en/stage4", "en/stage5"].map(n => "./story/" + n + ".json"));
 const SCOPE = self.registration.scope;
 const at = file => new URL(file, SCOPE).href;
 
@@ -53,8 +54,9 @@ self.addEventListener("install", e => {
 /* A page can be half loaded when this worker takes over: its index.html and app.js
    came from the old build, the later scripts would come from this one. Such a page is not in
    `mine`; its script request is answered with a reload instead. `takeover` limits
-   that to three answers, so it can never become an endless loop. */
+   that to three pages, so it can never become an endless loop. */
 const mine = new Set();
+const sentBack = new Set();
 let takeover = 0;
 self.addEventListener("activate", e => {
   /* 2026-09-26 (D4, F-D4b): only delete Questa's OWN old caches. This worker
@@ -87,7 +89,8 @@ async function answer(e, file) {
   } else if (SHELL.includes(file)) {
     const own = mine.has(e.clientId);
     if (own && !shell) return reloadAnswer();    // the copy vanished under a loading page
-    if (!own && takeover > 0) { takeover--; return reloadAnswer(); }
+    if (!own && e.clientId && sentBack.has(e.clientId)) return reloadAnswer();   // its other scripts cost nothing
+    if (!own && takeover > 0) { takeover--; sentBack.add(e.clientId); return reloadAnswer(); }
   }
   const i = SHELL.indexOf(file);
   const hit = i < 0 ? await stored(file) : shell && shell[i];

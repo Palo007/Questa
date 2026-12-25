@@ -100,6 +100,11 @@ async function main(){
   r = await Store.read();
   check('closed on versionchange and opened again', r.status === 'ok' && disk.opened === 2, disk.opened);
 
+  disk.db.close();   // the browser closed it without a word
+  let ran = 0;
+  r = await Store.change(() => { ran++; return null; });
+  check('a closed connection is opened again for the same action', r.status === 'ok' && ran === 1 && disk.opened === 3, [r.status, ran, disk.opened]);
+
   disk.db.onversionchange();
   disk.blocked = true;
   r = await Store.read();
@@ -118,6 +123,15 @@ async function main(){
 
   check('started', !Store.started(null) && !Store.started(fresh()) &&
     Store.started(Object.assign(fresh(), { story: Object.assign(fresh().story, { prologueWalked: 1 }) })));
+
+  const vm = require('vm');
+  for (const [file, name] of [['lantern.js', 'Lantern'], ['lantern-store.js', 'LanternStore'], ['lantern-story.js', 'LanternStory']]){
+    const page = vm.createContext({ console });
+    const code = require('fs').readFileSync(require('path').join(__dirname, '..', file), 'utf8');
+    try { vm.runInContext(code.replace('(function(){', '(function(){ throw new Error("half loaded");'), page); } catch (e) { /* as in a page */ }
+    let kind; try { kind = vm.runInContext('typeof ' + name, page); } catch (e) { kind = 'throws'; }
+    check(name + ' that failed to load is only undefined', kind === 'undefined', kind);
+  }
 
   await counting();
   process.exit(failed ? 1 : 0);

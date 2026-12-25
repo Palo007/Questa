@@ -1,13 +1,16 @@
 // ============================================================================
 // lantern-store.js - where the shared story game is kept, and the counting call
-// build: v2026.12.25-1037   (the version stamp; sw.js refuses another one)
+// build: v2026.12.25-1136   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // The app gives everything it knows through use(host); no app globals here.
 //   events({from}) -> promise of log records, null when the read failed
 //   tasks(), tags(), pause() -> {paused, pausedDays, pausedAt?}
 //   book() -> {stages, finds} or null, now(), zone(), dev()
 //   connected() (optional) -> true while Dropbox is connected with the game on
-const LanternStore = (function(){
+//   enabled() (optional) -> false when the game is off
+//   setClass(classId) (optional), called after each good sync step; writes only a new class
+//   askSync() (optional), asks for a sync round with the usual delay
+var LanternStore = (function(){   // var: after a failed load typeof LanternStore is still safe
   const L = typeof Lantern !== "undefined" ? Lantern : require('./lantern.js');
   const DB_NAME = 'questa-lantern';
   const STORE = 'kv';
@@ -15,6 +18,9 @@ const LanternStore = (function(){
   const OPEN_MS = 5000;
   const DAY_MS = 86400000;
   const PACE_DAYS = 14;
+  const GAME_PATH = '/lantern/game.json';
+  const FORMAT = 'lantern-road';
+  const ROUNDS = 3;
 
   let host = null;
   let opened = null;          // promise of the connection, null when there is none
@@ -73,6 +79,7 @@ const LanternStore = (function(){
       got[key] = value === null ? undefined : value;
       wrote = true;
     };
+    if (next.keepSafety && got.game !== undefined) set('safety', got.game);
     if (!broken || next.replaceBroken){
       const text = next.game ? L.canon(next.game) : null;
       const before = broken ? got.game : old.game && L.canon(old.game);
@@ -89,7 +96,7 @@ const LanternStore = (function(){
     return new Promise((resolve, reject) => {
       let tx;
       try { tx = db.transaction(STORE, mode); }
-      catch (e) { opened = null; resolve(blocked()); return; }
+      catch (e) { opened = null; resolve(null); return; }   // the browser closed the connection
       const store = tx.objectStore(STORE);
       const got = {};
       let wrote = false, failure = null;
@@ -117,8 +124,17 @@ const LanternStore = (function(){
     });
   }
 
-  const read = () => open().then(db => db ? transact(db, 'readonly', null) : blocked());
-  const change = fn => open().then(db => db ? transact(db, 'readwrite', fn) : blocked());
+  // Once more with a new connection when the old one was closed.
+  async function run(mode, fn){
+    for (let i = 0; i < 2; i++){
+      const db = await open();
+      const out = db && await transact(db, mode, fn);
+      if (out) return out;
+    }
+    return blocked();
+  }
+  const read = () => run('readonly', null);
+  const change = fn => run('readwrite', fn);
 
   // ---------------------------------------------------------------- change notice
 
@@ -271,8 +287,13 @@ const LanternStore = (function(){
     catch (e) { return null; }
   }
 
+  // Far enough back for the history; what is too much is filtered by day.
+  const historyFrom = () => host.now() - (PACE_DAYS + 2) * DAY_MS;
+  const fullFrom = startDay => Math.min(historyFrom(), dayNumberToUtc(startDay) - 2 * DAY_MS);
+
   // Counts into held; returns the report of Lantern.count.
-  function countInto(held, records, book, full, step){
+  function countInto(held, records, book, opts){
+    const { full, step, fitShade } = opts;
     const game = held.game, local = held.local;
     const now = host.now(), device = host.zone(), tasks = host.tasks(), pause = host.pause();
     const dayAt = time => L.dayOf(time, game.zone, device);
@@ -291,7 +312,7 @@ const LanternStore = (function(){
       events: events, history: history, now: now, zone: device,
       pausedDays: pausedDays(local, pause.pausedDays, today), pausedNow: !!pause.paused,
       virtueOf: virtueByTask(game, tasks, host.tags()), stages: book.stages, finds: book.finds,
-      random: randomTexts(), fullLantern: fullLantern(events, tasks, now, device), fitShade: !local.known });
+      random: randomTexts(), fullLantern: fullLantern(events, tasks, now, device), fitShade: fitShade });
     held.notes = strikeNotes(held.notes, game, out.game, events, today);
     held.game = out.game;
     return out.report;
@@ -303,21 +324,207 @@ const LanternStore = (function(){
     const full = !!(opts && opts.full), step = !!(opts && opts.step);
     const seen = await read();
     const book = host.book();
-    if (seen.status !== 'ok' || !book) return null;
-    // Far enough back for the history; what is too much is filtered by day.
-    let from = host.now() - (PACE_DAYS + 2) * DAY_MS;
-    if (full) from = Math.min(from, dayNumberToUtc(seen.game.startDay) - 2 * DAY_MS);
-    const records = await readEvents(from);
+    if (seen.status !== 'ok' || seen.local.newer || !book) return null;
+    const records = await readEvents(full ? fullFrom(seen.game.startDay) : historyFrom());
     if (!records) return null;
     let report = null;
     const after = await change(held => {
-      if (held.status !== 'ok') return null;
-      report = countInto(held, records, book, full, step);
+      if (held.status !== 'ok' || held.local.newer) return null;
+      report = countInto(held, records, book, { full: full, step: step, fitShade: !held.local.known });
       return held;
     });
     return after.status === 'ok' ? report : null;
   }
 
-  return { use, read, change, onChange, countNow, started };
+  // ---------------------------------------------------------------- actions of the user
+
+  // Every step of the story calls this inside its change(), and askSync() after it.
+  function noteAction(held, now, dev){
+    const story = held.game.story;
+    held.local.playSeq++;
+    story.at = Math.max(now, story.at + 1);
+    story.dev = dev;
+  }
+
+  function askSync(){ if (host && host.askSync) host.askSync(); }
+
+  // ---------------------------------------------------------------- sync step
+  // dbx: download(path) -> null or {text, rev}; upload(path, text, rev) replaces that rev, without
+  // a rev it only adds; uploadText(path, text) always writes; isConflict(error); errorText(error) (optional).
+
+  class Stop extends Error {}   // the connection changed or the storage is blocked: end, write nothing
+
+  const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+
+  // change(), but only while the connection is still the one of the start.
+  async function changeLinked(linkNo, fn){
+    const after = await change(held => {
+      if (held.local.linkNo !== linkNo) throw new Stop();
+      return fn(held);
+    });
+    if (after.status === 'blocked') throw new Stop();
+    return after;
+  }
+
+  // Runs work({book, linkNo}). Nothing happens while the game is off; an error goes to local.lastError.
+  async function guarded(dbx, work){
+    let linkNo = null;
+    try {
+      const book = host && host.book();
+      if (!book || host.enabled && !host.enabled()) return;
+      const seen = await read();
+      if (seen.status === 'blocked') return;
+      linkNo = seen.local.linkNo;
+      await work({ book: book, linkNo: linkNo });
+    } catch (e) {
+      if (e instanceof Stop || linkNo === null) return;
+      const text = dbx.errorText ? dbx.errorText(e) : String(e && e.message || e);
+      await changeLinked(linkNo, held => { held.local.lastError = text; return held; }).catch(() => {});
+    }
+  }
+
+  // The game file: status none, ok, newer or damaged.
+  async function fetchRemote(dbx){
+    const file = await dbx.download(GAME_PATH);
+    if (!file) return { status: 'none', game: null, rev: null, replace: null };
+    let wrapper = null;
+    try { wrapper = JSON.parse(file.text); } catch (e) { /* damaged */ }
+    const known = !!wrapper && wrapper.format === FORMAT;
+    const parsed = known ? L.parse(wrapper.game) : { result: 'damaged', game: null };
+    return { status: parsed.result, game: parsed.game, rev: file.rev, text: file.text,
+      replace: parsed.game && typeof wrapper.replace === 'string' ? wrapper.replace : null };
+  }
+
+  const setNewer = (job, value) => changeLinked(job.linkNo, held => { held.local.newer = value; return held; });
+
+  // A copy in Dropbox before a damaged file is replaced, once per rev.
+  async function keepDamaged(dbx, job, remote){
+    if ((await read()).local.badRev === remote.rev) return;
+    await dbx.uploadText('/lantern/bad-' + host.now() + '.json', remote.text);
+    await changeLinked(job.linkNo, held => { held.local.badRev = remote.rev; return held; });
+  }
+
+  async function eventsFor(remote){
+    const own = (await read()).game;
+    const days = [own, remote.game].filter(g => g).map(g => g.startDay);
+    if (!days.length) return [];
+    const records = await readEvents(fullFrom(Math.min(...days)));
+    if (!records) throw new Error('The activity history could not be read.');
+    return records;
+  }
+
+  const isPrefix = (part, whole) => JSON.stringify(part) === JSON.stringify(whole.slice(0, part.length));
+
+  // Merges the remote game into held.
+  function join(held, remote){
+    const own = held.game, local = held.local;
+    const first = local.known !== remote.gameId;
+    // The same mark in the file: that upload had arrived, only its answer was lost.
+    if (first || local.pending === remote.replace) local.pending = null;
+    local.known = remote.gameId;
+    if (!own){ held.game = remote.game; return; }
+    if (local.pending) own.epoch = Math.max(own.epoch, remote.game.epoch) + 1;
+    held.game = L.merge(own, remote.game, first ? 'FIRST' : 'SYNC');
+    const story = held.game.story;
+    if (local.playSeq > local.sentSeq && !isPrefix(own.story.choices, story.choices)) local.continued = true;
+    if (!L.same(own, Object.assign({}, own, { story: story }))) local.sentSeq = local.playSeq;
+  }
+
+  // Merge, count and store in one transaction. Returns what to upload, or null.
+  async function mergeStep(job, remote){
+    const records = await eventsFor(remote);
+    let out = null;
+    await changeLinked(job.linkNo, held => {
+      out = null;
+      if (held.status === 'newer' || held.status === 'damaged') throw new Error('The game on this device could not be read.');
+      if (!held.game && !remote.game) return null;
+      const local = held.local, fitShade = !local.known && remote.status === 'none';
+      const send = !!remote.game || started(held.game);
+      if (remote.game) join(held, { game: remote.game, gameId: remote.game.gameId, replace: remote.replace });
+      else if (send) local.known = held.game.gameId = newId();
+      else local.lastError = '';
+      countInto(held, records, job.book, { full: true, step: true, fitShade: fitShade });
+      if (send) out = { game: held.game, pending: local.pending, playSeq: local.playSeq };
+      return held;
+    });
+    return out;
+  }
+
+  function fileText(out, remote){
+    const head = JSON.stringify({ format: FORMAT, savedAt: host.now(), deviceId: host.dev(), replace: out.pending || remote.replace });
+    return head.slice(0, -1) + ',"game":' + L.canon(out.game) + '}';
+  }
+
+  // False when another device was faster.
+  async function send(dbx, out, remote){
+    if (remote.game && L.same(out.game, remote.game)) return true;
+    try { await dbx.upload(GAME_PATH, fileText(out, remote), remote.rev); }
+    catch (e) {
+      if (dbx.isConflict(e)) return false;
+      throw e;
+    }
+    return true;
+  }
+
+  async function confirmSent(job, out){
+    await changeLinked(job.linkNo, held => {
+      const local = held.local;
+      local.sentSeq = out.playSeq;
+      if (local.pending === out.pending) local.pending = null;
+      local.lastError = '';
+      local.newer = false;
+      return held;
+    });
+    if (out.game.story.classId !== null && host.setClass) host.setClass(out.game.story.classId);
+  }
+
+  async function syncRounds(dbx, job){
+    for (let round = 0; round < ROUNDS; round++){
+      const remote = await fetchRemote(dbx);
+      if (remote.status !== 'damaged') await setNewer(job, remote.status === 'newer');
+      if (remote.status === 'newer') return;
+      if (remote.status === 'damaged') await keepDamaged(dbx, job, remote);
+      const out = await mergeStep(job, remote);
+      if (!out) return;
+      if (await send(dbx, out, remote)) return confirmSent(job, out);
+    }
+    throw new Error('Another device was saving the game at the same time. The next sync tries again.');
+  }
+
+  const gameStep = dbx => guarded(dbx, job => syncRounds(dbx, job));
+
+  // The first contact and a game that is not started take only the normal step.
+  const gameForcePush = dbx => guarded(dbx, async job => {
+    await changeLinked(job.linkNo, held => {
+      if (!held.local.known || held.local.newer || !started(held.game)) return null;
+      held.game = L.replaceWith(held.game, held.game, host.now());
+      held.local.pending = newId();
+      return held;
+    });
+    await syncRounds(dbx, job);
+  });
+
+  // Own becomes what Dropbox has. Without a readable file own stays.
+  const gameForcePull = dbx => guarded(dbx, async job => {
+    const remote = await fetchRemote(dbx);
+    if (remote.status !== 'damaged') await setNewer(job, remote.status === 'newer');
+    if (!remote.game) return;
+    const records = await eventsFor(remote);
+    await changeLinked(job.linkNo, held => {
+      const local = held.local;
+      Object.assign(held, { game: remote.game, keepSafety: true, replaceBroken: true });
+      Object.assign(local, { known: remote.game.gameId, pending: null, sentSeq: local.playSeq, lastError: '' });
+      countInto(held, records, job.book, { full: true, step: true, fitShade: false });
+      return held;
+    });
+  });
+
+  // Disconnect, another account or app key, reset.
+  const unlink = () => change(held => {
+    Object.assign(held.local, { linkNo: held.local.linkNo + 1, known: '', pending: null, newer: false });
+    return held;
+  });
+
+  return { use, read, change, onChange, countNow, started, noteAction, askSync, gameStep, gameForcePush, gameForcePull, unlink };
 })();
 if(typeof module!=="undefined") module.exports=LanternStore;

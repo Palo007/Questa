@@ -1,0 +1,295 @@
+{
+ "scenes": [
+  {
+   "id": "s4_keys",
+   "title": "The Woman with the Keys",
+   "text": "A ferrywoman sits on an upturned boat, her cloak hung with keys that overlap like the scales of a fish. She looks a little past you, deciding something. \"I teach walkers,\" she says, \"one thing each. First tell me something true. What makes you put down {want}?\"",
+   "picture": "art_portrait_keykeeper",
+   "pictureAlt": "An old ferrywoman with a grey braid and a cloak fastened with dozens of old keys",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Tell her the truth, all of it",
+     "roll": {
+      "virtue": "heart",
+      "target": 9
+     },
+     "triumph": {
+      "text": "You say it, and it comes out smaller than it was in your head. She nods as if you had told her your shoe size, and shifts along to make room.",
+      "memories": [
+       "TRUTH"
+      ]
+     },
+     "cost": {
+      "text": "You tell it crookedly, with several jokes. She waits each joke out. The true part is in there somewhere, and she picks it up and pockets it.",
+      "memories": [
+       "TRUTH"
+      ]
+     },
+     "setback": {
+      "text": "Your voice stops in your throat. \"No hurry,\" she says, and hands you a fish to gut. You work beside her until dark in a silence that is oddly restful."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Ask what she once put down herself",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "She laughs until the keys ring. \"A boat,\" she says. \"Twelve years.\" She pats the hull beneath her. After that neither of you needs to be impressive."
+     },
+     "cost": {
+      "text": "She likes the question and keeps you up until the moon sets answering hers. You leave knowing about tar, tides and a man named Obb."
+     },
+     "setback": {
+      "text": "\"That was not the game,\" she says, mildly. She turns her back and mends a net. You learn the knot by watching, since there is nothing else to do."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Point to the guest who came before you",
+     "requires": {
+      "memory": "GUEST"
+     },
+     "lockedHint": "Needs a memory you do not have",
+     "result": {
+      "text": "\"A stranger sat by my stove,\" you tell her, \"and that was enough to get their lantern going again.\" She looks at you properly for the first time. \"So you keep doors.\""
+     }
+    },
+    {
+     "id": "d",
+     "text": "Say you do not know yet",
+     "result": {
+      "text": "She weighs that. \"That one is also true,\" she says, \"and rarer than people think.\" She hands you a heel of cheese and tells you to sit where the wind is not."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s4_trick",
+   "title": "One Trick",
+   "text": "\"Here it is,\" says the Keeper, and holds up one finger. \"When the haze comes, you do not fight the whole haze. You do the first inch of the thing. Only the inch.\" A bank of grey rolls up off the water on cue, and she folds her arms to watch you.",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Do the first inch of your own thing",
+     "roll": {
+      "virtue": "grit",
+      "target": 7
+     },
+     "triumph": {
+      "text": "You take out what you need for {want} and do the smallest possible piece of it. The haze parts exactly an inch. Then, not to be rude, several yards more."
+     },
+     "cost": {
+      "text": "Your first inch is more of a half. The haze thins enough to see your feet, which is, the Keeper points out, all anyone needs to see."
+     },
+     "setback": {
+      "text": "You plan the inch so grandly that it becomes a mile, and sit down. \"Smaller,\" says the Keeper from somewhere in the fog, for the next hour or so."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Ask how small an inch can be",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "\"Picking up the pen,\" she says. \"Opening the box.\" You try smaller still, looking at the box, and even that moves the haze a hair. She raises an eyebrow."
+     },
+     "cost": {
+      "text": "The answer takes her an afternoon and involves a herring. You miss the middle. The end is clear enough: smaller than you are comfortable admitting."
+     },
+     "setback": {
+      "text": "\"If you can ask, you can pick up the pen,\" she says, and will say nothing else until you do. It is a long, chilly standoff, and she wins."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Charge the haze anyway",
+     "roll": {
+      "virtue": "might",
+      "target": 11
+     },
+     "triumph": {
+      "text": "You go in swinging your lantern and shouting, and to everyone's surprise it works. The Keeper says it will not work twice, and writes something down."
+     },
+     "cost": {
+      "text": "You clear a fine big hole, which fills in behind you while you are still bowing. Next you try the inch, somewhat damp, and it holds."
+     },
+     "setback": {
+      "text": "You emerge from the far side wearing weed and facing the wrong way. The Keeper wrings out your coat without a single word, which is worse than several."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Get the Keeper to do it with you",
+     "result": {
+      "text": "She grumbles, takes the other end of the net and mends one mesh while you do your inch. The haze cannot seem to settle on two people at once."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s4_hook",
+   "title": "The Empty Hook",
+   "text": "That night you count the keys on the Keeper's cloak by the fire. Among them all, one hook hangs empty. She sees you find it. \"Somebody has the spare,\" she says. \"Or will.\" Under the upturned boat, half sunk in sand, something small and dull catches the light.",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Dig it out and give it to her",
+     "result": {
+      "text": "She turns it over, closes your fingers back round it and looks out at the water. \"Spares are for carrying,\" she says. \"Mine are all spoken for.\"",
+      "items": [
+       "ferry_key"
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "text": "Fish it out without disturbing the boat",
+     "roll": {
+      "virtue": "grit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "Patient as a heron, you work it loose with a reed. It takes an hour and not one grain of sand lands on her blanket. The key is yours.",
+      "items": [
+       "ferry_key"
+      ]
+     },
+     "cost": {
+      "text": "You get the key and also a shower of old barnacles down your neck. She pretends to be asleep. Her shoulders give her away.",
+      "items": [
+       "ferry_key"
+      ]
+     },
+     "setback": {
+      "text": "The boat settles with a thump and buries the thing deeper. You dig until dawn. When it finally comes up she has breakfast waiting and no comment.",
+      "items": [
+       "ferry_key"
+      ]
+     }
+    },
+    {
+     "id": "c",
+     "text": "Ask her what it opens",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "\"Whatever you have been standing outside,\" she says, and nods at the sand. You reach in, and the key slides into your palm as if it had been waiting there.",
+      "items": [
+       "ferry_key"
+      ]
+     },
+     "cost": {
+      "text": "\"A lock,\" she says, pleased with herself, and laughs for some time. When she has finished she fishes it out with her toe and drops it in your hand.",
+      "items": [
+       "ferry_key"
+      ]
+     },
+     "setback": {
+      "text": "She tells a story so long that the fire dies. In the cold grey light the thing in the sand turns out to be a key, and hers was not the story of it.",
+      "items": [
+       "ferry_key"
+      ]
+     }
+    },
+    {
+     "id": "d",
+     "text": "Read the tide lines to where it washed from",
+     "requires": {
+      "cls": "Ranger"
+     },
+     "lockedHint": "Needs the eyes of a Ranger",
+     "result": {
+      "text": "The sand tells it plainly to anyone who has slept out: high water, a drift of weed, a second glint further along. You come back with the key and a good flat stone.",
+      "items": [
+       "ferry_key"
+      ]
+     }
+    },
+    {
+     "id": "e",
+     "text": "Leave it for whoever it is meant for",
+     "result": {
+      "text": "You smooth the sand back. The Keeper watches you do it and says nothing for a long while. \"They all pick it up,\" she says at last, and puts another log on."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s4_ward",
+   "title": "If This, Then That",
+   "text": "At the water's edge the Keeper gives you a strip of cloth and a stick of charcoal. \"A ward,\" she says. \"Not a vow. A vow is a thing you can break. This only says what you do when it comes.\" Somewhere behind you, something soft yawns and calls your name.",
+   "inputs": [
+    {
+     "key": "wardIf",
+     "prompt": "If... (when does it usually get you?)",
+     "default": "I want to put it off",
+     "maxLength": 60
+    },
+    {
+     "key": "wardThen",
+     "prompt": "then... (what small thing will you do?)",
+     "default": "I do two minutes of it",
+     "maxLength": 60
+    }
+   ],
+   "choices": [
+    {
+     "id": "a",
+     "text": "Tie it on your wrist",
+     "result": {
+      "text": "You pull the knot with your teeth. \"If {wardIf}, then {wardThen}.\" The yawning behind you stops, and there follows the sound of something large reconsidering its afternoon."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Tie it to your lantern handle",
+     "result": {
+      "text": "The cloth flutters beside the glass: \"If {wardIf}, then {wardThen}.\" The flame reads it, or seems to, and burns a shade steadier whenever the wind turns grey."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Test it on {nemesis} right now",
+     "roll": {
+      "virtue": "might",
+      "target": 9
+     },
+     "triumph": {
+      "text": "{nemesis} leans in close. You do exactly what the cloth says, \"{wardThen}\", without a speech. It waits for more, gets none, and wanders off to look at a duck."
+     },
+     "cost": {
+      "text": "You do it, late and grumbling, while {nemesis} comments. But you do it. \"{wardThen}\" turns out to survive being done badly, which the Keeper says is the point."
+     },
+     "setback": {
+      "text": "{nemesis} sits on the cloth. You spend the evening sharing a blanket with it, and when you wake the words are pressed backwards into your cheek. You will not forget them."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Say it until you no longer need to think",
+     "roll": {
+      "virtue": "grit",
+      "target": 7
+     },
+     "triumph": {
+      "text": "Fifty times along the shore, in time with your steps. By the last one your mouth does it alone, and your feet seem to be listening."
+     },
+     "cost": {
+      "text": "Somewhere near thirty the words turn to porridge and you have to read them off again. A gull joins in. Between you, it sticks."
+     },
+     "setback": {
+      "text": "You chant yourself hoarse and lose the thread entirely. The Keeper reads it back to you, slowly, in her own voice, and that is how you remember it afterwards."
+     }
+    }
+   ]
+  }
+ ]
+}

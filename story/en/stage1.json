@@ -1,0 +1,260 @@
+{
+ "scenes": [
+  {
+   "id": "s1_lamp",
+   "title": "The Last Lit Lamp",
+   "text": "Dusk, and only your lamp is lit. Across the lane the windows are grey squares, and the people behind them sit very still, as if they had been about to get up. Old Perrin stands at the gate holding a dry wick. \"I came for something,\" they say. \"I think it was fire.\"",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Light their wick from your own",
+     "result": {
+      "text": "Your flame does not shrink at all. Perrin walks home slowly, cupping it, and one window across the lane turns gold. You had not known a second lamp could look so much like company.",
+      "memories": [
+       "LAMP"
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "text": "Ask what they were doing when it went out",
+     "roll": {
+      "virtue": "wit",
+      "target": 7
+     },
+     "triumph": {
+      "text": "Perrin frowns, and it comes back: they were mending a chair for a grandchild. They hurry off to finish it, taking your flame with them without quite asking.",
+      "memories": [
+       "LAMP"
+      ]
+     },
+     "cost": {
+      "text": "They remember half of it. Something about a chair. You walk them home and light their lamp yourself, and your own burns a finger shorter for the trouble."
+     },
+     "setback": {
+      "text": "The question only puzzles them. They sit on your step for an hour being puzzled, and you learn every bird call they know, which turns out to be a great many."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Carry your lamp down the lane for all to see",
+     "roll": {
+      "virtue": "might",
+      "target": 9
+     },
+     "triumph": {
+      "text": "You hold it high until your shoulder burns. Curtains twitch. Three neighbours come out blinking, and one of them sets a lamp of their own in the window to stay.",
+      "memories": [
+       "LAMP"
+      ]
+     },
+     "cost": {
+      "text": "Your arm gives out at the fourth house. Still, one door opens, and a voice asks what time it is. You tell them it is not too late."
+     },
+     "setback": {
+      "text": "The wind takes your flame halfway down. You relight it from the one ember left in your stove, and notice for the first time how long it can sleep in there."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s1_forgetting",
+   "title": "The Forgetting",
+   "text": "By morning it has a shape. A thin grey haze lies along the low places, and whoever walks into it forgets what they set out to do. You watch the miller stroll into it with a sack, stop, set the sack down, and admire a fence post for a very long time.",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Wade in and bring the miller out",
+     "roll": {
+      "virtue": "might",
+      "target": 7
+     },
+     "triumph": {
+      "text": "You march in, take the sack on one shoulder and the miller by the elbow, and march out. You forgot your own name for only a moment, somewhere near the middle."
+     },
+     "cost": {
+      "text": "You get the miller out. The sack stays in the haze, and so does your left boot. The miller promises flour and says nothing useful about boots."
+     },
+     "setback": {
+      "text": "You both end up admiring the fence post. It is a good post. A passing goose breaks the spell at noon by biting you, and the miller is extremely grateful to the goose."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Tie a thread to your finger first",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "Every few steps the thread tugs and you remember: miller, sack, home. You reel the pair of you out like a catch. The miller asks to keep the thread."
+     },
+     "cost": {
+      "text": "The thread snaps on the way back, but you have the miller by then. You arrive at the wrong mill, where they are also very pleased to see flour."
+     },
+     "setback": {
+      "text": "You forget what the thread is for and spend an hour wondering who tied it. The answer, when it comes, is so obvious that you laugh, and the haze draws back from the noise."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Call the miller by name from the edge",
+     "result": {
+      "text": "You call, and keep calling, as if supper were ready. After a while a head turns. People forget their errands in there, it seems, but not their names when someone says them kindly."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Stand firm in the haze and wait it out",
+     "requires": {
+      "cls": "Warrior"
+     },
+     "lockedHint": "Needs the strength of a Warrior",
+     "result": {
+      "text": "You plant your feet as you were taught to with a heavy load, and the grey parts around you like water around a post. The miller follows the gap out."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s1_baker",
+   "title": "What the Baker Lost",
+   "text": "The bakery is open and there is no bread. Ysolde the baker stands floured to the elbows before a cold oven. \"I have done this every morning for thirty years,\" she says. \"I cannot think what comes first.\" The bowl, the sack and the jug are lined up like strangers.",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Knead beside her until her hands remember",
+     "roll": {
+      "virtue": "grit",
+      "target": 7
+     },
+     "triumph": {
+      "text": "You are terrible at it. Around the second lump she cannot bear it any longer, takes over, and does not stop until the shelves are full and smelling of morning.",
+      "memories": [
+       "BREAD"
+      ]
+     },
+     "cost": {
+      "text": "It takes all day and most of the flour. By evening there is one small round loaf, a bit flat. She holds it like a found letter.",
+      "memories": [
+       "BREAD"
+      ]
+     },
+     "setback": {
+      "text": "The dough refuses you both. You sweep up and agree to try again at dawn. She lends you an apron, which is how you discover you own a new apron."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Piece the recipe together from the shelves",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "The dents in the floor show where she stands, the stains show what she reaches for. You lay it out in order, and at the third step she shouts, \"Salt!\"",
+      "memories": [
+       "BREAD"
+      ]
+     },
+     "cost": {
+      "text": "You get the order nearly right. The loaves rise sideways. She knows at a glance what you did wrong, which is the same thing as remembering.",
+      "memories": [
+       "BREAD"
+      ]
+     },
+     "setback": {
+      "text": "You follow your own reasoning faithfully and produce a kind of pale brick. She uses it to prop the door open, which lets in air, which she says is something."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Ask who she bakes the first loaf for",
+     "roll": {
+      "virtue": "heart",
+      "target": 7
+     },
+     "triumph": {
+      "text": "\"My brother,\" she says at once. \"He likes the end crust.\" Her hands are already moving. The rest follows the crust, the way carriages follow a horse.",
+      "memories": [
+       "BREAD"
+      ]
+     },
+     "cost": {
+      "text": "She remembers the person before the recipe, and cries a little into the flour. The bread that comes out is salty and very good.",
+      "memories": [
+       "BREAD"
+      ]
+     },
+     "setback": {
+      "text": "The question is too big for a cold morning. You sit together on the step instead, and she tells you about her brother until the sun is properly up."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Borrow a neighbour loaf and leave her to rest",
+     "result": {
+      "text": "She eats a slice of somebody else's bread with deep professional suspicion. \"Too dense,\" she says, and for a moment looks entirely herself. She will try again tomorrow."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s1_road",
+   "title": "The Road Wakes",
+   "text": "That evening the old stones at the end of the lane begin to glow, one and then the next, running off over the hill. Nobody has walked that road in a lifetime. Your lamp leans toward it like a dog at a door. Behind you, supper is waiting.",
+   "picture": "art_scene_waking_road",
+   "pictureAlt": "An old stone road waking with amber light at dusk, leading away from a sleeping village",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Stand at the first stone and look",
+     "result": {
+      "text": "The stone is warm through your sole. Far off, very small, another amber light answers yours and then holds still. Someone out there has noticed, and is being polite about it."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Run to the top of the hill and see where it goes",
+     "roll": {
+      "virtue": "might",
+      "target": 9
+     },
+     "triumph": {
+      "text": "You reach the crest with your lungs on fire and see it all: the road, a river, three villages gone dim, and one bright point moving steadily toward you."
+     },
+     "cost": {
+      "text": "You make it two thirds of the way. From there you see the river and the first dim village, and you lose a button that you liked."
+     },
+     "setback": {
+      "text": "You trip on a root and see mostly sky. It is an excellent sky. Lying in it, you hear a slow footstep on the road, coming your way."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Copy the pattern of the stones",
+     "roll": {
+      "virtue": "wit",
+      "target": 7
+     },
+     "triumph": {
+      "text": "They do not light at random. Each one wakes a breath after someone in the village finishes something. You watch the miller tie a sack, and a stone comes on."
+     },
+     "cost": {
+      "text": "You fill the back of your hand with marks before the pattern shows: the stones like finished things. Washing it off will be a problem."
+     },
+     "setback": {
+      "text": "You lose count at forty and fall asleep against the milestone. You wake with a crick in your neck and a clear memory of someone saying \"nearly there\"."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Go in and eat supper first",
+     "result": {
+      "text": "The road will not mind. You eat slowly, wipe the bowl and wash it. When you look out, one more stone has lit, and it is nearer to your door."
+     }
+    }
+   ]
+  }
+ ]
+}

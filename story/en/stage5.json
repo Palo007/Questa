@@ -1,0 +1,342 @@
+{
+ "scenes": [
+  {
+   "id": "s5_rope",
+   "title": "The Rope over the River",
+   "text": "The road ends at a gorge with one fat rope across it and a river talking loudly underneath. The far side is a country nobody has mapped for you. At your end, tangled in the mooring net, a small red fox is hanging upside down, trying to look as though this were intentional.",
+   "picture": "art_scene_rope_river",
+   "pictureAlt": "A single rope stretched across a river gorge, with misty unmapped hills beyond it",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Free the fox, then cross",
+     "roll": {
+      "virtue": "heart",
+      "target": 7
+     },
+     "triumph": {
+      "text": "You work the net off leg by leg while the fox pretends not to need you. It bolts, stops, looks back for a long moment, and is gone. The crossing feels short.",
+      "memories": [
+       "FOX"
+      ]
+     },
+     "cost": {
+      "text": "The fox bites you, lightly, on principle, and then is free. You cross with a sore thumb and the distinct feeling of being watched from the bracken.",
+      "memories": [
+       "FOX"
+      ]
+     },
+     "setback": {
+      "text": "The knots beat you until dusk, so you cut the net and owe the Keeper a net. The fox is loose. You cross in the dark, which turns out to help.",
+      "memories": [
+       "FOX"
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "text": "Walk the rope without looking down",
+     "roll": {
+      "virtue": "might",
+      "target": 9
+     },
+     "triumph": {
+      "text": "One foot, then the other, arms out like a scarecrow. You do not look at the water once. On the far side you look back and are astonished at who did that."
+     },
+     "cost": {
+      "text": "You look down exactly halfway and hang there hugging the rope while the river makes remarks. Then you go on by inches, which count the same."
+     },
+     "setback": {
+      "text": "The rope throws you. The river is cold, rude and only waist deep, a fact you might have checked. You wade out on the far side steaming and pleased."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Study the river for stepping stones",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "Under the brown water there is a line of flat stones, laid by someone long ago. You cross with dry knees and add one more where the gap was widest."
+     },
+     "cost": {
+      "text": "The stones are there, mostly. The last one is a turtle. It takes you the rest of the way at its own speed and declines to be hurried."
+     },
+     "setback": {
+      "text": "You chart the river so long that it rises and hides the stones. You take the rope after all, but now you know exactly what is under it."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Steer by the light of your open door",
+     "requires": {
+      "memory": "DOOR"
+     },
+     "lockedHint": "Needs a memory you do not have",
+     "result": {
+      "text": "You look back once. Far off, small and gold, your own door still stands open. With that behind you the rope is only a rope. You unhook the fox cub on your way past.",
+      "memories": [
+       "FOX"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "s5_bank",
+   "title": "The Far Bank",
+   "text": "On this side the grass has never been walked on, and there is no path whatever. A drift of the grey haze has crossed ahead of you; evidently it can swim. {nemesis} sits in the middle of it, wringing out its blanket and looking, for once, a little unsure of the place.",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Set down a stone to mark the spot",
+     "result": {
+      "text": "You choose a good one and press it into the turf: the first stone on this bank. {nemesis} watches. Now there is a here, and from a here you can go somewhere.",
+      "memories": [
+       "STONE"
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "text": "Put it on top of your first stones",
+     "requires": {
+      "memory": "STONE"
+     },
+     "lockedHint": "Needs a memory you do not have",
+     "result": {
+      "text": "You still have the knack, learned on the old road. Stone on stone goes up, waist high and visible from the far shore. Whoever stands over there tonight will know it can be done."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Dry {nemesis} off before you go on",
+     "roll": {
+      "virtue": "heart",
+      "target": 9
+     },
+     "triumph": {
+      "text": "You towel it with your spare shirt. It is so surprised that it forgets to be heavy, and for the whole afternoon trots behind you, light as washing."
+     },
+     "cost": {
+      "text": "It takes the shirt and keeps it. It also takes your offer of a short rest, then a second one. You leave it snoring, wrapped in your sleeve."
+     },
+     "setback": {
+      "text": "Wet, it is enormous, and it wants holding. You are pinned until it dries. It is a long while to sit with a thing, and you know it far better afterwards."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Strike out before the haze settles",
+     "roll": {
+      "virtue": "grit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "You go straight at the hill while the grey is still finding its feet. By the time it has arranged itself comfortably, you are a speck above it."
+     },
+     "cost": {
+      "text": "You outrun most of it. One cold tendril rides your ankle all the way up and has to be shaken off at the top like a burr."
+     },
+     "setback": {
+      "text": "You walk a circle in the murk and meet your own footprints. Fine: you now have a path, the first on this bank, and the second lap goes better."
+     }
+    },
+    {
+     "id": "e",
+     "text": "Follow your ward to the letter",
+     "result": {
+      "text": "\"If {wardIf},\" you say, and {nemesis} mouths it along with you, and you both know what comes next. \"{wardThen}.\" You do it, there on the wet grass, and the way opens."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s5_fox",
+   "title": "The Patient Fox",
+   "text": "At the third thicket there is the fox, sitting with its tail about its feet as if it has been waiting some while and does not mind. It smells faintly of fishing net. It trots a few paces uphill, stops, looks over its shoulder and waits again, entirely without hurry.",
+   "picture": "art_fox_companion",
+   "pictureAlt": "A small red fox sitting upright with its tail curled round its paws, looking back over its shoulder",
+   "requires": {
+    "memory": "FOX"
+   },
+   "otherwise": "s5_heron",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Follow it at its own pace",
+     "result": {
+      "text": "It never goes fast and it never goes back. You stop to pick burrs off your socks and it simply sits. By evening you are higher than you have ever been, and unwinded."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Share your supper with it",
+     "roll": {
+      "virtue": "heart",
+      "target": 7
+     },
+     "triumph": {
+      "text": "It takes the cheese rind with great delicacy and leans, for a moment, against your boot. From then on it sleeps where you sleep, one ear up for both of you."
+     },
+     "cost": {
+      "text": "It takes your supper. All of it. Then it guides you to a bank of wild strawberries, which it evidently regards as settling the matter fairly."
+     },
+     "setback": {
+      "text": "It sniffs your supper and looks sorry for you. It returns with something you prefer not to identify and waits politely until you have admired it."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Learn how it waits",
+     "roll": {
+      "virtue": "grit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "You sit beside it and do nothing, on purpose, until the hare moves and the light changes. This is a different animal from putting things off. You can feel the edge between."
+     },
+     "cost": {
+      "text": "You manage it for a quarter hour before fidgeting. The fox gives you a sidelong look and starts again from the beginning, which is, you see, the lesson."
+     },
+     "setback": {
+      "text": "You doze off. When you wake it is still there, and has not minded in the least. Nothing was lost but the afternoon, and you set off together in the cool."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Name the fox",
+     "result": {
+      "text": "You try several. It ignores Pepper, Admiral and Small Red Person. At the fourth it yawns, stands and sets off uphill, so you take it that the fourth will do."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s5_heron",
+   "title": "The Patient Heron",
+   "text": "In a shallow pool a grey heron stands on one leg, as it has apparently been doing since breakfast. It does not look at you. The haze drifts up, settles round its knees, grows bored and drifts off again. Still the bird waits, one eye on the water, for something in particular.",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Stand in the pool beside it",
+     "result": {
+      "text": "Your feet go numb and then pleasantly stupid. When the heron strikes, you see it: all that stillness was aimed. You walk on, thinking about what yours is aimed at."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Ask it the way, politely",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "It considers the question at length, then points with its entire head. There, between two rocks you had written off as one rock, is the pass."
+     },
+     "cost": {
+      "text": "It points with its head, or possibly it was swallowing. You try the indicated direction and find a good camp, and the real way from there in the morning."
+     },
+     "setback": {
+      "text": "The heron leaves. Whether it is offended or merely late you cannot tell. From where it stood, though, the reflection shows a gap in the hills behind you."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Catch a fish of your own",
+     "roll": {
+      "virtue": "might",
+      "target": 9
+     },
+     "triumph": {
+      "text": "You come up with a fat one on the first grab. The heron looks at it, then at you, for a very long time. You have made an enemy and a supper."
+     },
+     "cost": {
+      "text": "You catch a small one on the ninth try, soaked to the neck. The heron offers no comment on the other eight, which you consider decent of it."
+     },
+     "setback": {
+      "text": "You fall in flat. Every fish leaves the county. The heron simply resettles and begins its wait again from nothing, and you watch it do so while you dry."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Leave it to its morning",
+     "result": {
+      "text": "You tiptoe round the far edge. Without turning, it shifts its weight to the other leg, which may be the heron way of wishing a walker well."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s5_map",
+   "title": "Off the Map",
+   "text": "From the top of the ridge there is country in every direction and not one line of it drawn. You unfold the blank sheet the Keeper tucked in your pack. Your lantern burns clear. Far behind, windows you know are still gold; far ahead, one you do not know has just been lit.",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Draw the way you came",
+     "result": {
+      "text": "The lamp, the baker, the warm chair, the rope. On paper it looks a proper journey, wobbles and all. You leave the rest white and are not troubled by it."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Unlock the old post box on the ridge",
+     "requires": {
+      "item": "ferry_key"
+     },
+     "lockedHint": "Needs something you do not carry",
+     "result": {
+      "text": "Your spare key turns as if oiled. Inside lies a note: \"Whoever you are, you got further than you meant to.\" You add a line of your own and lock it again."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Say the true thing to the open sky",
+     "requires": {
+      "memory": "TRUTH"
+     },
+     "lockedHint": "Needs a memory you do not have",
+     "result": {
+      "text": "What you told the Keeper, you say again, louder, with nobody waiting to hear. It sounds different up here. Less like a fault and more like the weather: something to dress for."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Light a beacon for whoever comes next",
+     "roll": {
+      "virtue": "heart",
+      "target": 7
+     },
+     "triumph": {
+      "text": "It catches at once. Across the valley a small light answers, then another. You had not known there were so many walkers out, each thinking they were alone."
+     },
+     "cost": {
+      "text": "It smokes mightily before it burns, and you come down the hill smelling like a kipper. But it burns, and somebody far off will see it tonight."
+     },
+     "setback": {
+      "text": "The wind takes the first three tries. For the fourth you shelter it with your coat and sit up all night feeding it. Nobody could say it was not lit."
+     }
+    },
+    {
+     "id": "e",
+     "text": "Start toward the unknown window at once",
+     "roll": {
+      "virtue": "might",
+      "target": 9
+     },
+     "triumph": {
+      "text": "Downhill, in good order, with daylight to spare. The window turns out to belong to someone who has been waiting for company to finish {want} beside."
+     },
+     "cost": {
+      "text": "You set off at a gallop and arrive on your seat, having slid most of it. Whoever keeps the window hears you coming and has the door open."
+     },
+     "setback": {
+      "text": "Night catches you in a gorse patch. You spend it there, prickled and cheerful, watching the window, and knock at breakfast, which is the better time anyway."
+     }
+    }
+   ]
+  }
+ ]
+}

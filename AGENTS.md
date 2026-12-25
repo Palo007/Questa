@@ -15,11 +15,12 @@ Ships from this directory via GitHub Pages — so **paths must stay relative**
 
 | File | Role |
 |---|---|
-| `index.html` | Markup + **all** CSS. Ends with exactly these script tags: `app.js`, `sync.js`, `lantern.js`, `lantern-store.js`. No inline app JS. |
+| `index.html` | Markup + **all** CSS. Ends with exactly these script tags: `app.js`, `sync.js`, `lantern.js`, `lantern-store.js`, `lantern-story.js`. No inline app JS. |
 | `app.js` | All application logic (~6.4k lines). `APP_VERSION` is at the top. |
 | `sync.js` | Dropbox sync engine. Loads **after** app.js and uses its globals (`S`, `save`, `uid`, `idbOpen`, `toast`, `render`, `esc`, `STORE_KEY`). |
 | `lantern.js` | Rules of the story game The Lantern Road: pure functions, same results as the Android app (`tests/fixtures/lantern/` is the same in both repositories). |
-| `lantern-store.js` | Where the game is kept (IndexedDB `questa-lantern`) and the counting call. App knowledge comes in through `LanternStore.use(host)`. |
+| `lantern-store.js` | Where the game is kept (IndexedDB `questa-lantern`) and the counting call. App knowledge comes in through `LanternStore.use(host)`. Also its sync step (`/lantern/game.json`, after the events). |
+| `lantern-story.js`, `story/` | The story steps without any screen, and the copied texts and pictures (`python3 tools/copy_story.py ANDROID_FOLDER`; never edit `story/` here). |
 | `sw.js` | Service worker / offline cache. `CACHE` + `ASSETS` at the top. |
 | `manifest.json`, `icon*` | PWA install assets. |
 | `tests/`, `archive/tests/` | Node test suite (§4). |
@@ -90,7 +91,7 @@ that backup to confirm every changed line was intentional.
 1. **Bump the version stamp in ALL files that carry it, to the same value** — `app.js` line 3
    `const APP_VERSION = "vYYYY.MM.DD-HHMM";`, `sw.js`
    `const VERSION = "vYYYY.MM.DD-HHMM";`, and the `build: vYYYY.MM.DD-HHMM` comment
-   at the top of `sync.js`, `index.html`, `lantern.js` and `lantern-store.js` (sw.js refuses a download whose stamps differ). Generate with `date +v%Y.%m.%d-%H%M`.
+   at the top of `sync.js`, `index.html`, `lantern.js`, `lantern-store.js` and `lantern-story.js` (sw.js refuses a download whose stamps differ). Generate with `date +v%Y.%m.%d-%H%M`.
    APP_VERSION renders at the bottom of Settings (`.appVersion`) so the user can see
    which build they are on; GitHub Pages strips file dates, so this stamp is the
    only version signal. It must change on **every** edit. The SW cache is derived

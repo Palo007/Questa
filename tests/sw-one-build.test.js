@@ -121,6 +121,9 @@ async function installed(){ online(); server.build = 1; const b = browser(); awa
   const s = await b.script(p, 'sync.js');
   ok(/b1$/.test(app1) && /^location\.reload\(\);?$/.test(s), 'S6a takeover in the middle of a load: the page reloads instead of getting the other sync.js (got ' + s + ')');
   ok(/^location\.reload/.test(await b.script(p, 'lantern-store.js')), 'S6a2 the same for the game scripts');
+  const p2 = { id: 'other tab' }, back = [];
+  for(const q of [p, p2]) for(const f of ['sync.js', 'lantern.js', 'lantern-store.js']) back.push(/^location\.reload/.test(await b.script(q, f)));
+  ok(back.every(Boolean), 'S6a3 two half-loaded pages: every script of both is a reload');
   ok(await b.open() === '2,2,2', 'S6b the reload shows the new build, whole');
   let n = 0; for(let i = 0; i < 10; i++) if(/reload/.test(await b.script({ id: 'x' + i }, 'app.js'))) n++;
   ok(n < 4, 'S6c no endless reload when the browser reports unknown pages');

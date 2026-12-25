@@ -1,6 +1,6 @@
 // ============================================================================
 // sync.js — Dropbox-backed cross-device sync for Questa
-// build: v2026.12.25-1037   (the version stamp; sw.js refuses another one)
+// build: v2026.12.25-1136   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // Loads AFTER app.js (see index.html). References app.js globals directly:
 // S, save, uid, idbOpen, toast, render, esc, STORE_KEY. Every entry point that
@@ -251,6 +251,7 @@ async function syncHandleRedirect(){
     // remote with THIS device's data. Read it, clear it, then branch on it.
     const pendingForcePush = localStorage.getItem("questa.sync.pendingForcePush") === "true";
     localStorage.removeItem("questa.sync.pendingForcePush");
+    const _sameAccount = !!data.account_id && data.account_id === syncCfg().accountId;
     const _wrote = _syncCfgWrite({
       refreshToken: data.refresh_token,
       accessToken: data.access_token,
@@ -276,6 +277,7 @@ async function syncHandleRedirect(){
     if(!_tokensLanded){
       throw new Error("could not save the Dropbox tokens (storage full?) — free some space and connect again");
     }
+    if(!_sameAccount) _lanternUnlink();
     if(typeof toast === "function") toast("Dropbox connected");
     if(pendingForcePush){
       if(typeof toast === "function") toast("Performing initial force push\u2026");
@@ -450,7 +452,7 @@ async function dbxUpload(path, wrapperObj, rev, _retriedAuth, _freshTok){
         mute: true
       })
     },
-    body: JSON.stringify(wrapperObj)
+    body: typeof wrapperObj === "string" ? wrapperObj : JSON.stringify(wrapperObj)   // the game sends its own text
   });
   if(res.status === 401 && !_retriedAuth){
     return dbxUpload(path, wrapperObj, rev, true, await syncToken(true));
@@ -571,6 +573,7 @@ function syncDisconnect(){
     evtFileCounts: cfg.evtFileCounts || {},
     evtPushBlocked: cfg.evtPushBlocked || {}
   }));
+  _lanternUnlink();
   // 2026-09-18: also drop the one-shot OAuth leftovers. The PKCE verifier is a
   // secret for a single in-flight authorize/exchange pair; disconnecting used to
   // leave it (and a stale pendingForcePush flag) in localStorage indefinitely.
@@ -2085,9 +2088,40 @@ function syncNow(){
     // by an unrelated "auto backup failed" if the same underlying
     // connectivity problem hit both.
     if(syncCfg().lastError) return;
-    if(typeof syncMaybeAutoExport==="function") syncMaybeAutoExport();
-    if(!syncCfg().lastError && typeof syncEventsSync==="function") syncEventsSync();
+    _syncAfterRound();
   });
+}
+// One after the other: the game counts what the events brought, the backup takes the counted game.
+// Never awaited by the round; a failure of one does not stop the next.
+async function _syncAfterRound(){
+  for(const step of [() => syncEventsSync(), () => _lanternRun("gameStep"), () => syncMaybeAutoExport()]){
+    try{ await step(); }catch(e){ console.warn("after the sync round", e); }
+  }
+}
+// ---- 3.52 The story game (lantern-store.js) ---------------------------------
+// Its errors stay in its own notes and never touch lastError here.
+const _lanternDbx = {
+  download: path => dbxDownloadRaw(path),
+  upload: (path, text, rev) => dbxUpload(path, text, rev),
+  uploadText: (path, text) => dbxUploadText(path, text),
+  isConflict: e => e instanceof ConflictError,
+  errorText: e => _syncErrText(e)
+};
+// name: gameStep, gameForcePush or gameForcePull. One tab at a time.
+async function _lanternRun(name){
+  if(typeof LanternStore === "undefined") return;
+  const run = async () => {
+    const cfg = syncCfg();
+    if(cfg.enabled && cfg.refreshToken) await LanternStore[name](_lanternDbx);
+  };
+  if(typeof navigator !== "undefined" && navigator.locks && typeof navigator.locks.request === "function"){
+    return navigator.locks.request("questa-lantern", {mode:"exclusive"}, run);
+  }
+  return run();
+}
+// A game step that still runs then writes nothing more.
+function _lanternUnlink(){
+  if(typeof LanternStore !== "undefined") LanternStore.unlink().catch(e => console.warn("lantern unlink", e));
 }
 // The one way to start a round in this tab: normal sync, force push and force pull.
 // F7 (2026-12-23): _syncInFlight is set BEFORE the wait for the lock of all tabs. It used to be set
@@ -2139,6 +2173,13 @@ async function _syncForce(what, run){
   const cfg = syncCfg();
   if(!cfg.enabled || !cfg.refreshToken){ syncCfgSave({ lastError: what + " failed: not connected to Dropbox" }); return; }
   return _syncRun(run, what + " failed: ");
+}
+
+// The game follows only when the task part is done; run() then resolves true.
+async function _syncForceWithGame(what, run, gameAction){
+  let done = false;
+  await _syncForce(what, async () => { done = await run() === true; });
+  if(done) await _lanternRun(gameAction).catch(e => console.warn("lantern " + what, e));
 }
 
 // HLC receive ratchet: compute the max ordering timestamp across a state
@@ -2303,7 +2344,7 @@ async function _pushWithConflictRetry(mergedJson, knownRev, attempt, seq){
 // the Settings UI gates this behind a confirmation dialog and this function
 // does NOT re-confirm, so any caller must have already confirmed with the
 // user (see confirmForcePush() below, which is the only intended caller).
-function syncForcePush(){ return _syncForce("force push", () => _syncForcePushAttempt(0)); }
+function syncForcePush(){ return _syncForceWithGame("force push", () => _syncForcePushAttempt(0), "gameForcePush"); }
 
 async function _syncForcePushAttempt(attempt){
   let remote = null, damaged = false;
@@ -2331,6 +2372,7 @@ async function _syncForcePushAttempt(attempt){
   const baseOk = await syncBasePut(local, up.rev || null, seq);
   syncCfgSave({ lastRev: up.rev || null, lastSyncAt: Date.now(),
                 lastError: baseOk ? null : "base snapshot write failed — sync degraded" });
+  return true;
 }
 // F73: a forced state has to hold. Other devices have newer stamps for what was pushed away, and their next
 // ordinary sync brought it back. So what differs from Dropbox (`was`) counts as edited now, and what only
@@ -2387,7 +2429,7 @@ function _syncKeepForced(sent, forced){
 // already sits in Dropbox (e.g. pushed there by force push from another
 // device). Same rule as force push: this function does NOT confirm with the
 // user itself — see confirmForcePull() below, the only intended caller.
-function syncForcePull(){ return _syncForce("force pull", () => _syncForcePullAttempt()); }
+function syncForcePull(){ return _syncForceWithGame("force pull", () => _syncForcePullAttempt(), "gameForcePull"); }
 
 async function _syncForcePullAttempt(){
   const remote = await dbxDownload(STATE_PATH);
@@ -2432,6 +2474,7 @@ async function _syncForcePullAttempt(){
       if(typeof _qDiagPush === "function") _qDiagPush('forcePullEventsFailed', { error: (e && e.message) || String(e) });
     }
   }
+  return true;
 }
 
 // ---- 3.8 Automatic Dropbox export backup -----------------------------------
@@ -3610,18 +3653,17 @@ async function _evtConsumePurge(){
   localStorage.removeItem("questa.events.pendingPurgeDev");
 }
 
-// Fire-and-forget wrapper, called from syncNow()'s success path. Own in-flight
-// guard; any failure lands in lastError and never breaks ordinary state sync.
+// Called after each good round. One at a time: _evtSyncInFlight is the running one, else false.
+// The promise never rejects; any failure lands in lastError and never breaks ordinary state sync.
 let _evtSyncInFlight = false;
 function syncEventsSync(){
-  if(_evtSyncInFlight) return;
+  if(_evtSyncInFlight) return _evtSyncInFlight;
   const cfg = syncCfg();
   if(!cfg.enabled || !cfg.refreshToken) return;
   if(typeof navigator !== "undefined" && navigator.onLine === false) return;
-  _evtSyncInFlight = true;
   let err = null;
   const login = cfg.refreshToken;
-  _evtConsumePurge()
+  _evtSyncInFlight = _evtConsumePurge()
     // The one alarm for a lost event log: it stays in the sync status, a toast alone is easily missed.
     .then(() => syncEventsPush()).then(blocked => { if(blocked) syncCfgSave({ lastError: blocked }); })
     .catch(e => { err = e; })
@@ -3630,6 +3672,7 @@ function syncEventsSync(){
     .then(() => { if(err && syncCfg().refreshToken === login) syncCfgSave({ lastError: "event sync failed: " + _syncErrText(err) }); })
     .catch(() => {})
     .then(() => { _evtSyncInFlight = false; });
+  return _evtSyncInFlight;
 }
 
 // ---- 3.6 scheduleSync() — 5s trailing debounce -----------------------------

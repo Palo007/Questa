@@ -143,7 +143,7 @@ if (Object.keys(P).some(k => P[k] === null)) {
     /body\.bootSyncing\s+\.task\s*\{[^}]*pointer-events\s*:\s*none/.test(htmlSrc));
   const scripts = htmlSrc.match(/<script\s+src="[^"]*"><\/script>/g) || [];
   assert('H2a index.html has exactly the shipped scripts, in order',
-    scripts.join('') === ['app.js', 'sync.js', 'lantern.js', 'lantern-store.js']
+    scripts.join('') === ['app.js', 'sync.js', 'lantern.js', 'lantern-store.js', 'lantern-story.js']
       .map(f => '<script src="' + f + '"></script>').join(''));
   assert('H2b app.js script precedes sync.js script (boot order: app runs first)',
     htmlSrc.indexOf('<script src="app.js"></script>') !== -1 &&

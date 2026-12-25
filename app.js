@@ -1,6 +1,6 @@
 // Questa app logic — extracted from index.html on 2026-06-24 18:48
 // APP_VERSION is stamped on every edit; it is shown at the bottom of Settings. It must equal sw.js VERSION.
-const APP_VERSION = "v2026.12.25-2033";
+const APP_VERSION = "v2026.12.25-2134";
 // Global diagnostic error ring buffer (2026-07-12): mobile has no console, so
 // capture uncaught errors + promise rejections into a bounded buffer that the
 // full diagnostic export (questaFullDiagnostic) includes. Last 50 only.
@@ -9105,16 +9105,19 @@ async function lanternReplaced(){
 
 // The button of the settings row: back to the game that was replaced last.
 async function lanternGoBack(){
+  let loaded = false;
   try{
     const at = LanternStore.safetySaved(await LanternStore.read());
     if(!at) return lanternBadge();
     if(!(await confirmDialog('Go back', 'Replace the game on this device with the safety copy from '+new Date(at).toLocaleString()+'? A copy of the present game is kept first.'))) return;
     if(!(await LanternStore.restoreSafety(at))){ lanternTell('The safety copy could not be loaded. It may have changed in another tab.'); await lanternBadge(); return; }
+    loaded = true;
     await lanternReplaced();
     toast('Game loaded');
     await lanternBadge();
   }catch(e){
-    lanternTell('The safety copy could not be loaded: ' + ((e && e.message) || String(e)));
+    // Not "could not be loaded" once it is stored: a second try would swap the games again.
+    lanternTell((loaded ? 'The game was loaded, but the count after it failed: ' : 'The safety copy could not be loaded: ') + ((e && e.message) || String(e)));
   }
 }
 

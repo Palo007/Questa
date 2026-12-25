@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.25-2033   (the version stamp; sw.js refuses another one)
+// build: v2026.12.25-2134   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');

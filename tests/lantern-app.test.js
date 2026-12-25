@@ -159,6 +159,9 @@ run([
     A.sb.__answer = () => true;
     await A.ev('lanternGoBack()');
     check('C5 yes: the old story is back', (await A.ev('LanternStore.read()')).game.story.walked === GAME.story.walked, A.D);
+    A.ev('LanternStore.countNow = () => Promise.reject(new Error("full")); LanternStore.restoreSafety = () => Promise.resolve(true)');
+    await A.ev('lanternGoBack()');
+    check('C6 a failed count after it: told as loaded', A.said(/The game was loaded, but/) && !A.said(/could not be loaded/), A.D);
   }],
   ['the quick count, a tap meanwhile, a new day', async () => {
     const timers = [];

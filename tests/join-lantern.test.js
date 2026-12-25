@@ -1,0 +1,146 @@
+// tools/join_exports.py joins the shared story game. The oracle is lantern.js and its vectors.
+const fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process');
+
+const ROOT = path.join(__dirname, '..');
+const TOOL = path.join(ROOT, 'tools', 'join_exports.py');
+let PY = null;
+for(const cand of ['python', 'python3', 'py']){
+  try{ cp.execFileSync(cand, ['-c', 'import sys'], {stdio:'ignore'}); PY = cand; break; }catch(e){}
+}
+if(!PY){ console.log('[SKIP] no python interpreter on PATH - joiner tests not run'); process.exit(0); }
+
+const Lantern = new Function(fs.readFileSync(path.join(ROOT, 'lantern.js'), 'utf8') + ';return Lantern;')();
+const fixture = name => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'lantern', name), 'utf8'));
+const copy = v => JSON.parse(JSON.stringify(v));
+
+let pass = 0, fail = 0;
+function ok(cond, msg){ if(cond){ console.log('[PASS] ' + msg); pass++; } else { console.log('[FAIL] ' + msg); fail++; } }
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'questa-join-lantern-'));
+function write(name, obj){ const p = path.join(dir, name); fs.writeFileSync(p, JSON.stringify(obj)); return p; }
+
+let runs = 0;
+function join(ins, tool){
+  const out = path.join(dir, 'out' + (runs++) + '.json');
+  const res = cp.spawnSync(PY, [tool || TOOL, out, ...ins], {encoding:'utf8'});
+  if(res.status !== 0) return { log: res.stdout + res.stderr, text: '', data: {} };
+  const text = fs.readFileSync(out, 'utf8');
+  return { log: res.stdout + res.stderr, text: text, data: JSON.parse(text) };
+}
+
+// Calls functions of the tool for every case, in one Python process.
+function py(code, input){
+  const script = ['import json, sys', 'sys.path.insert(0, sys.argv[1])', 'import join_exports as j',
+    'cases = json.load(sys.stdin)', code].join(String.fromCharCode(10));
+  const res = cp.spawnSync(PY, ['-I', '-B', '-c', script, path.dirname(TOOL)],
+    {input: JSON.stringify(input), encoding:'utf8', maxBuffer: 1 << 26});
+  if(res.status !== 0){ console.log(res.stderr.split(String.fromCharCode(10)).slice(-4).join(' ')); return []; }
+  return JSON.parse(res.stdout);
+}
+
+// -- canon.json: parse, then canonical text
+{
+  const cases = fixture('canon.json').cases;
+  const got = py(`
+def one(c):
+    r, g = j.lantern_parse(c["text"] if "text" in c else c["game"])
+    return {"result": r, "canon": None if g is None else j.lantern_canon(g)}
+print(json.dumps([one(c) for c in cases]))`, cases.map(c => c.in));
+  cases.forEach((c, i) => ok(got[i] && got[i].result === c.out.result && got[i].canon === c.out.canon, 'canon: ' + c.name));
+}
+
+// -- merge.json: every mode, and swapped where the vector says so
+{
+  const cases = [];
+  for(const c of fixture('merge.json').cases){
+    cases.push({name: c.name, a: c.in.a, b: c.in.b, mode: c.in.mode, out: c.out});
+    if(c.both) cases.push({name: c.name + ' (swapped)', a: c.in.b, b: c.in.a, mode: c.in.mode, out: c.out});
+  }
+  const got = py('print(json.dumps([j.lantern_canon(j.lantern_merge(c["a"], c["b"], c["mode"])) for c in cases]))', cases);
+  cases.forEach((c, i) => ok(got[i] === Lantern.canon(c.out), 'merge ' + c.mode + ': ' + c.name));
+}
+
+// -- joining files
+function shell(savedAt, game){
+  const out = { version:1, __savedAt:savedAt, char:{updatedAt:savedAt}, tasks:[], rewards:[], tags:[],
+    devices:[], charHistory:[], deletions:[], prefs:{} };
+  if(game !== undefined) out.lantern = game;
+  out.events = [{id:savedAt, ts:savedAt, kind:'complete'}];
+  return out;
+}
+function game(gameId, walked, extra){
+  const g = Lantern.newGame(Date.UTC(2026, 0, 1, 12), 'Europe/Bratislava', 'dev' + gameId, gameId);
+  g.story.walked = walked;
+  return Object.assign(g, extra || {});
+}
+const folded = games => games.map(g => Lantern.parse(g).game).reduce((a, b) => Lantern.merge(a, b, 'IMPORT'));
+const beforeEvents = d => { const k = Object.keys(d); return k[k.indexOf('events') - 1] === 'lantern'; };
+const walkedOf = r => r.data.lantern && r.data.lantern.story.walked;
+
+{
+  // Code point order and UTF-16 order differ for these two characters.
+  const high = String.fromCodePoint(0xFF21), pair = String.fromCodePoint(0x1F600);
+  const a = game('A', 2, {saved: 5, extra: {[high]: 1, [pair]: 2}, odd: high,
+    days: [[20260101, 0, [[high, 'might'], [pair, 'wit']]]], finds: [[20260101, high]]});
+  const b = game('B', 7, {saved: 9, odd: pair, strikes: [[20260102, 't1', 1, 3, 1]], finds: [[20260101, pair]]});
+  const c = game('C', 4, {saved: 7, strikes: [[20260102, 't1', 1, 1, 4]], links: [['g1', 'grit', 3]], ratio: 1.5e-7});
+  const files = [write('b.json', shell(2000, b)), write('c.json', shell(3000, c)), write('a.json', shell(1000, a))];
+  const r = join(files);
+  const want = folded([a, b, c]);
+  ok(r.data.lantern && Lantern.canon(r.data.lantern) === Lantern.canon(want), 'three files: as lantern.js folds them by __savedAt');
+  ok(r.data.lantern && r.data.lantern.gameId === 'A' && beforeEvents(r.data), 'three files: the oldest gameId, game directly before events');
+  ok(r.data.lantern && JSON.stringify(r.data.lantern) === Lantern.canon(want), 'three files: written in canonical key order');
+}
+{
+  const text = JSON.stringify(shell(1000, game('A', 3))).replace('"walked":3', '"walked":3.0').replace('"epoch":0', '"epoch":-0.0');
+  const p = path.join(dir, 'float.json'); fs.writeFileSync(p, text);
+  const r = join([p]);
+  ok(r.text.includes('"walked": 3,') && r.text.includes('"epoch": 0,'), 'numbers stay whole');
+}
+{
+  const only = { version:1, __savedAt:2000, lantern: game('P', 8), events:[],
+    _backup:{ partial:true, sections:['lantern'] } };
+  const r = join([write('full.json', shell(1000, game('A', 1))), write('only.json', only)]);
+  ok(walkedOf(r) === 8 && r.data.lantern.gameId === 'A', 'partial file with only the game joins');
+  ok((r.data.events || []).length === 1 && (r.data.char || {}).updatedAt === 1000, '...and leaves the other sections alone');
+}
+{
+  // The tokenized envelope: the game may lie in S or beside it.
+  const g = game('T', 6);
+  const inS = { _backup:{schema:2}, FM:{walked:'wk'},
+    S:{version:1, lantern:JSON.parse(JSON.stringify(g).replace('"walked"', '"wk"'))}, E:[] };
+  const beside = { _backup:{schema:2}, FM:{}, S:{version:1}, lantern:g, E:[] };
+  for(const [name, env] of [['inside S', inS], ['beside S', beside]]){
+    ok(walkedOf(join([write('t.json', env)])) === 6, 'tokenized export, game ' + name);
+  }
+}
+{
+  const bad = copy(game('X', 9)); delete bad.story.dev;
+  const newer = game('N', 9, {content: 2});
+  const good = write('good.json', shell(1000, game('A', 1)));
+  const files = [write('bad.json', shell(2000, bad)), write('newer.json', shell(3000, newer))];
+  const r = join([good, ...files]);
+  ok(walkedOf(r) === 1, 'damaged and newer games are left out, the rest is joined');
+  ok(r.log.includes('bad.json: The Lantern Road in this file is damaged and was skipped.'), 'damaged: message names the file');
+  ok(r.log.includes('newer.json: The Lantern Road in this file needs a newer Questa and was skipped.'), 'newer: message names the file');
+  ok((r.data.events || []).length === 3, '...their other data is joined');
+  const none = join(files);
+  ok(none.text !== '' && !('lantern' in none.data), 'all games unreadable: no lantern key');
+}
+{
+  let old = null;
+  try{ old = cp.execFileSync('git', ['show', '2e87b3f:tools/join_exports.py'], {cwd: ROOT, stdio:['ignore','pipe','ignore']}); }catch(e){}
+  if(!old) console.log('[SKIP] no git: old script not compared');
+  else {
+    const oldTool = path.join(dir, 'join_exports_old.py'); fs.writeFileSync(oldTool, old);
+    const files = [write('n1.json', shell(1000)), write('n2.json', shell(2000))];
+    const stamp = r => r.text.replace(/"_joinedAt": [0-9]+/, '"_joinedAt": 0');
+    const summary = r => r.log.replace(/out[0-9]+[.]json/, '');
+    const before = join(files, oldTool), after = join(files);
+    ok(after.text !== '' && stamp(after) === stamp(before), 'no game: the output file is byte for byte as before');
+    ok(summary(after) === summary(before), 'no game: the printed summary is as before');
+  }
+}
+
+console.log(pass + ' passed, ' + fail + ' failed');
+process.exit(fail ? 1 : 0);

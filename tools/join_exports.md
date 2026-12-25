@@ -25,6 +25,7 @@ deterministic — no guessing required:
 | `prefs.an.*` (other) | sub-key | `__savedAt` | newest export wins per sub-key |
 | `habiticaHistory` | — | — | kept if present in any input |
 | `monthlyBackups` | — | — | union of strings |
+| `lantern` (the story game) | — | `__savedAt` | the apps' IMPORT merge, oldest file first |
 | `__seq` / `__savedAt` / `__hlcLast` / `version` | — | — | max |
 
 ### Task fields this script reads directly (2026-09-18)
@@ -59,6 +60,15 @@ python tools/join_exports.py OUT.json A.json B.json [C.json ...]
   the tool aborts with `NOT A QUESTA EXPORT`.
 - A single input is allowed (clean passthrough / re-serialization).
 - Output is written with `ensure_ascii=False` and 1-space indent.
+
+## The story game (`lantern`)
+
+The games of all inputs are merged as the apps merge an imported file
+(`lantern_merge` in the script, a port of `lantern.js`), from the oldest to the
+newest `__savedAt`. So `gameId` and `epoch` are those of the oldest file with a
+game. The result stands directly before `events`. A damaged game, or one from a
+newer Questa, is left out with a message that names the file; the rest of that
+file is joined. With no readable game the output has no `lantern` key.
 
 ## Reading the result
 

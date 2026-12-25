@@ -67,7 +67,10 @@ import json
 import sys
 import os
 import time
-from datetime import datetime, timezone
+import math
+import re
+from datetime import date, datetime, timezone
+from decimal import Decimal
 
 
 # --- local-day semantics (mirror app.js dayStamp / sync.js dayStampOf) --------
@@ -189,6 +192,9 @@ def _detokenize_export(data):
     fm = data.get("FM", {}) or {}
     rmap = {v: k for k, v in fm.items()}
     snap = _detok_deep(data.get("S", {}), rmap)
+    # The game may lie in S or beside it.
+    if "lantern" in data:
+        snap["lantern"] = data["lantern"]
     snap["events"] = _detok_events(data)
     # carry schema + appVersion so downstream consumers can tell, but the
     # merged output is emitted as legacy schema-1 (long keys) for compatibility.
@@ -235,6 +241,7 @@ SECTION_KEYS = {
     "history": ("history", "charHistory", "monthlyBackups"),
     "devices": ("devices", "deletions"),
     "events": ("events",),
+    "lantern": ("lantern",),
 }
 
 
@@ -367,6 +374,334 @@ def merge_an_subarray(inputs, subkey, conflicts):
             out.append(by_id.pop(i)["value"])
     for i in by_id:
         out.append(by_id[i]["value"])
+    return out
+
+
+# --- the shared story game ("lantern"), a port of lantern.js -----------------
+# Parse, canonical text and merge must give the same text as the apps do
+# (tests/fixtures/lantern). Text is ordered by UTF-16 units, as in JavaScript.
+LANTERN_VERSION = 1
+LANTERN_CONTENT = 1
+_SAFE_INT = 2 ** 53 - 1
+
+
+def _shape(keys=(), child=None, each=None):
+    return {"keys": keys, "child": child or {}, "each": each}
+
+
+_STORY_SHAPE = _shape(
+    ("at", "dev", "classId", "prologueWalked", "walked", "spent", "skillUsedStage",
+     "allyUsedStage", "welcome", "open", "choices", "shades", "memories", "items", "words"),
+    {"open": _shape(("scene", "kind", "seed", "answered")),
+     "choices": _shape(each=_shape(("scene", "choice", "tier", "dice", "bonus", "target",
+                                    "skill", "ally", "at"))),
+     "shades": _shape(each=_shape(("stage", "health", "carried", "vow", "fellBy")))})
+_GAME_KEYS = ("v", "content", "gameId", "epoch", "saved", "zone", "startDay", "comeback",
+              "story", "days", "strikeFrom", "strikes", "finds", "links", "taskLinks")
+_GAME_SHAPE = _shape(_GAME_KEYS, {"story": _STORY_SHAPE})
+
+
+def _u16(s):
+    return s.encode("utf-16-be", "surrogatepass")
+
+
+def _order(values):
+    """A sort key for a list of numbers and texts."""
+    return [_u16(v) if isinstance(v, str) else v for v in values]
+
+
+def _js_number(n):
+    """The text JSON.stringify gives for a number."""
+    if isinstance(n, int) and abs(n) <= _SAFE_INT:
+        return str(n)
+    n = float(n)
+    if not math.isfinite(n):
+        return "null"
+    if n == 0:
+        return "0"
+    sign, digit_list, exponent = Decimal(repr(n)).as_tuple()
+    digits = "".join(map(str, digit_list)).rstrip("0")
+    point = len(digit_list) + exponent  # digits before the decimal point
+    if -6 < point <= 21:
+        if point <= 0:
+            text = "0." + "0" * -point + digits
+        elif point >= len(digits):
+            text = digits + "0" * (point - len(digits))
+        else:
+            text = digits[:point] + "." + digits[point:]
+    else:
+        mantissa = digits[0] + ("." + digits[1:] if len(digits) > 1 else "")
+        text = "%se%+d" % (mantissa, point - 1)
+    return "-" + text if sign else text
+
+
+def _js_string(s):
+    text = json.dumps(s, ensure_ascii=False)
+    # JSON.stringify escapes a lone surrogate.
+    return re.sub("[%s-%s]" % (chr(0xD800), chr(0xDFFF)),
+                  lambda m: "%su%04x" % (chr(92), ord(m.group())), text)
+
+
+def _write(v, shape=None):
+    if v is None:
+        return "null"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, str):
+        return _js_string(v)
+    if isinstance(v, list):
+        each = shape and shape["each"]
+        return "[" + ",".join(_write(x, each) for x in v) + "]"
+    if not isinstance(v, dict):
+        return _js_number(v)
+    known = [k for k in (shape["keys"] if shape else ()) if k in v]
+    keys = known + sorted((k for k in v if k not in known), key=_u16)
+    child = shape["child"] if shape else {}
+    return "{" + ",".join(_js_string(k) + ":" + _write(v[k], child.get(k)) for k in keys) + "}"
+
+
+def lantern_canon(game):
+    return _write(game, _GAME_SHAPE)
+
+
+class _Damaged(Exception):
+    pass
+
+
+def _need(ok):
+    if not ok:
+        raise _Damaged()
+
+
+def _whole(v):
+    """A copy in which whole numbers are integers, as JavaScript sees them."""
+    if isinstance(v, float) and v.is_integer() and abs(v) <= _SAFE_INT:
+        return int(v)
+    if isinstance(v, list):
+        return [_whole(x) for x in v]
+    if isinstance(v, dict):
+        return {k: _whole(x) for k, x in v.items()}
+    return v
+
+
+def _int(v):
+    return type(v) is int and 0 <= v <= _SAFE_INT
+
+
+def _text(v):
+    return isinstance(v, str)
+
+
+def _text_or_null(v):
+    return v is None or _text(v)
+
+
+def _bool(v):
+    return isinstance(v, bool)
+
+
+def _day(v):
+    if type(v) is not int or not 10000101 <= v <= 99991231:
+        return False
+    try:
+        date(v // 10000, v // 100 % 100, v % 100)
+    except ValueError:
+        return False
+    return True
+
+
+def _seed_text(v):
+    if not _text(v) or not re.fullmatch("0|-?[1-9][0-9]{0,18}", v):
+        return False
+    return -2 ** 63 <= int(v) < 2 ** 63
+
+
+def _record(obj, **checks):
+    _need(isinstance(obj, dict))
+    for key, check in checks.items():
+        _need(key in obj and check(obj[key]))
+    return True
+
+
+def _list_of(each):
+    return lambda v: isinstance(v, list) and all(each(x) for x in v)
+
+
+def _tuple(*checks):
+    return lambda v: (isinstance(v, list) and len(v) == len(checks)
+                      and all(c(x) for c, x in zip(checks, v)))
+
+
+def _sort_unique(rows, key_of):
+    """Sorts in place; the same key twice is damage."""
+    rows.sort(key=lambda r: _order(key_of(r)))
+    for a, b in zip(rows, rows[1:]):
+        _need(key_of(a) != key_of(b))
+
+
+def _open_ok(v):
+    return v is None or _record(v, scene=_text, kind=_text, seed=_seed_text, answered=_bool)
+
+
+def _choice_ok(v):
+    return _record(v, scene=_text, choice=_text, tier=_text_or_null,
+                   dice=lambda d: d is None or _tuple(_int, _int)(d), bonus=_int, target=_int,
+                   skill=_bool, ally=_text_or_null, at=_int)
+
+
+def _shade_ok(v):
+    return _record(v, stage=_int, health=_int, carried=_int,
+                   vow=lambda w: w is None or _tuple(_text, _text)(w), fellBy=_text_or_null)
+
+
+def _check_story(s):
+    _record(s, at=_int, dev=_text, classId=_text_or_null, prologueWalked=_int, walked=_int,
+            spent=_int, skillUsedStage=_int, allyUsedStage=_int, welcome=_bool, open=_open_ok,
+            choices=_list_of(_choice_ok), shades=_list_of(_shade_ok), memories=_list_of(_text),
+            items=_list_of(_text), words=_list_of(_tuple(_text, _text)))
+    _sort_unique(s["shades"], lambda x: [x["stage"]])
+    _sort_unique(s["words"], lambda x: [x[0]])
+    s["memories"] = list(dict.fromkeys(s["memories"]))
+    s["items"] = list(dict.fromkeys(s["items"]))
+    return True
+
+
+def _check_game(g):
+    day_row = _tuple(_day, lambda v: type(v) is int and v in (0, 1), _list_of(_tuple(_text, _text)))
+    link_row = _tuple(_text, _text, _int)
+    _record(g, v=lambda x: type(x) is int and x == LANTERN_VERSION, content=_int, gameId=_text,
+            epoch=_int, saved=_int, zone=_text, startDay=_day, comeback=_tuple(_int, _int),
+            story=_check_story, days=_list_of(day_row), strikeFrom=_int,
+            strikes=_list_of(_tuple(_day, _text, _int, _int, _int)),
+            finds=_list_of(_tuple(_day, _text)), links=_list_of(link_row),
+            taskLinks=_list_of(link_row))
+    _sort_unique(g["days"], lambda x: [x[0]])
+    for row in g["days"]:
+        _sort_unique(row[2], lambda x: [x[0]])
+    _sort_unique(g["strikes"], lambda x: x[:3])
+    for name in ("finds", "links", "taskLinks"):
+        _sort_unique(g[name], lambda x: [x[0]])
+
+
+def _no_constant(name):
+    raise ValueError(name)
+
+
+def lantern_parse(value):
+    """Takes the text or an object. Returns (ok | newer | damaged, game or None)."""
+    try:
+        if isinstance(value, str):
+            value = json.loads(value, parse_constant=_no_constant)
+        game = _whole(value)
+        if not isinstance(game, dict):
+            return "damaged", None
+        for key, known in (("v", LANTERN_VERSION), ("content", LANTERN_CONTENT)):
+            above = game.get(key)
+            if type(above) in (int, float) and above > known:
+                return "newer", None
+        _check_game(game)
+    except (_Damaged, ValueError, RecursionError):
+        return "damaged", None
+    return "ok", game
+
+
+def _reached(story):
+    """How far a story is, up to the scene rank."""
+    open_scene = story["open"]
+    rank = 1 if open_scene is None else 0 if open_scene["answered"] else 2
+    fallen = sum(1 for x in story["shades"] if x["fellBy"] is not None)
+    return [story["walked"], fallen, story["prologueWalked"],
+            0 if story["classId"] is None else 1, len(story["choices"]), rank]
+
+
+def _greater_story(a, b):
+    def key(s):
+        return _order(_reached(s) + [s["at"], s["dev"], _write(s, _STORY_SHAPE)])
+    return a if key(a) >= key(b) else b
+
+
+def _union(a, b, key_of, both):
+    """Two row lists, sorted by key; two rows with one key are combined."""
+    rows = {}
+    for row in a + b:
+        key = tuple(key_of(row))
+        rows[key] = both(rows[key], row) if key in rows else row
+    return sorted(rows.values(), key=lambda r: _order(key_of(r)))
+
+
+def _later(x, y):
+    return x if _order([x[2], x[1]]) >= _order([y[2], y[1]]) else y
+
+
+def _merge_day(x, y):
+    tasks = _union(x[2], y[2], lambda t: t[:1], lambda p, q: p if _u16(p[1]) >= _u16(q[1]) else q)
+    return [x[0], max(x[1], y[1]), tasks]
+
+
+def _merge_strike(x, y):
+    return x[:3] + [max(x[3], y[3]), max(x[4], y[4])]
+
+
+def lantern_merge(own, other, mode):
+    """CONTRACT section 3. mode: SYNC, FIRST or IMPORT. Both games must be parsed."""
+    higher = None
+    if mode == "SYNC" and own["epoch"] != other["epoch"]:
+        higher = own if own["epoch"] > other["epoch"] else other
+    early = own if (_order([own["startDay"], own["zone"]])
+                    <= _order([other["startDay"], other["zone"]])) else other
+    start = higher or early
+    epoch = {"SYNC": max(own["epoch"], other["epoch"]), "FIRST": other["epoch"]}
+    out = {
+        "v": LANTERN_VERSION,
+        "content": max(own["content"], other["content"]),
+        "gameId": (own if mode == "IMPORT" else other)["gameId"],
+        "epoch": epoch.get(mode, own["epoch"]),
+        "saved": max(own["saved"], other["saved"]),
+        "zone": start["zone"],
+        "startDay": start["startDay"],
+        "comeback": [max(a, b) for a, b in zip(own["comeback"], other["comeback"])],
+        "story": higher["story"] if higher else _greater_story(own["story"], other["story"]),
+        "days": _union(own["days"], other["days"], lambda d: d[:1], _merge_day),
+        "strikeFrom": higher["strikeFrom"] if higher else min(own["strikeFrom"], other["strikeFrom"]),
+        "strikes": higher["strikes"] if higher else _union(
+            own["strikes"], other["strikes"], lambda r: r[:3], _merge_strike),
+        "finds": _union(own["finds"], other["finds"], lambda f: f[:1],
+                        lambda x, y: x if _u16(x[1]) <= _u16(y[1]) else y),
+        "links": _union(own["links"], other["links"], lambda r: r[:1], _later),
+        "taskLinks": _union(own["taskLinks"], other["taskLinks"], lambda r: r[:1], _later),
+    }
+    for game in (own, other):
+        for k, v in game.items():
+            if k not in _GAME_KEYS and (k not in out or _u16(_write(v)) > _u16(_write(out[k]))):
+                out[k] = v
+    return out
+
+
+def join_lantern(inputs):
+    """The games of all inputs as one, or None. inputs: oldest __savedAt first.
+
+    A game that cannot be read is left out and named; the files are detected by
+    the key, whatever their manifest says."""
+    joined = None
+    for (fn, d) in inputs:
+        if "lantern" not in d:
+            continue
+        result, game = lantern_parse(d["lantern"])
+        if result != "ok":
+            reason = "is damaged" if result == "damaged" else "needs a newer Questa"
+            print("%s: The Lantern Road in this file %s and was skipped." % (fn, reason))
+            continue
+        joined = game if joined is None else lantern_merge(joined, game, "IMPORT")
+    # Through the canonical text, so the keys stand in its order.
+    return None if joined is None else json.loads(lantern_canon(joined))
+
+
+def _put_before(d, before, key, value):
+    out = {}
+    for k, v in d.items():
+        if k == before:
+            out[key] = value
+        out[k] = v
     return out
 
 
@@ -797,6 +1132,11 @@ def merge_exports(inputs):
                 mb[s] = True
     out["monthlyBackups"] = list(mb.keys())
 
+    # ---- the shared story game, directly before the events -----------------
+    game = join_lantern(inputs)
+    if game is not None:
+        out = _put_before(out, "events", "lantern", game)
+
     # ---- traceability -------------------------------------------------------
     now = int(datetime.now(timezone.utc).timestamp() * 1000)
     out["_joinedFrom"] = [fn for (fn, _) in inputs]
@@ -828,7 +1168,8 @@ def main(argv):
 
     merged, conflicts = merge_exports(inputs)
 
-    with open(out_path, "w", encoding="utf-8") as f:
+    # backslashreplace: half of an emoji pair is written as its JSON escape.
+    with open(out_path, "w", encoding="utf-8", errors="backslashreplace") as f:
         json.dump(merged, f, ensure_ascii=False, indent=1)
 
     # ---- summary -----------------------------------------------------------
@@ -844,6 +1185,8 @@ def main(argv):
     print("  charHistory  : %d" % len(merged.get("charHistory", [])))
     print("  prefs keys   : %d" % len(merged.get("prefs", {})))
     print("  habiticaHist : %s" % ("yes" if "habiticaHistory" in merged else "no"))
+    if "lantern" in merged:
+        print("  lantern      : yes")
     print("  conflicts    : %d" % len(conflicts))
     for c in conflicts[:20]:
         print("    CONFLICT %s/%s resolved: %s" % (c["collection"], c["id"], c["resolution"]))

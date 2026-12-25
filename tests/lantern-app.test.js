@@ -69,6 +69,14 @@ run([
     await A.ev('setLantern(true)');
     check('H6 switched on, everything is counted', counts.join() === 'true', counts);
   }],
+  ['a fall while the clock is behind the last played one', async () => {
+    const A = await start({ lantern: 'on' });
+    const g = L.parse(fixture.lantern).game, ahead = Date.now() + 36e5;
+    g.comeback = [ahead, ahead];
+    await seed(A, g);
+    A.ev('lanternFall()'); await wait(40);
+    check('F1 the comeback still waits', (await A.ev('LanternStore.read()')).game.comeback.join() === [ahead + 1, ahead].join());
+  }],
   ['open over a window', async () => {
     const A = await start({ lantern: 'on' });
     let back = 0;

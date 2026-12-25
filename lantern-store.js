@@ -1,6 +1,6 @@
 // ============================================================================
 // lantern-store.js - where the shared story game is kept, and the counting call
-// build: v2026.12.25-1710   (the version stamp; sw.js refuses another one)
+// build: v2026.12.25-1735   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // The app gives everything it knows through use(host); no app globals here.
 //   events({from}) -> promise of log records, null when the read failed
@@ -582,7 +582,8 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
   // The hero of this device fell: the next scene can be the comeback.
   const noteFall = () => change(held => {
     if (held.status !== 'ok' || held.game.story.classId === null) return null;
-    held.game.comeback = [host.now(), held.game.comeback[1]];
+    // Past the last played fall, so that a slow clock does not swallow it (LanternStory.noteDeath).
+    held.game.comeback = [Math.max(host.now(), held.game.comeback[1] + 1), held.game.comeback[1]];
     held.game.saved = Math.max(held.game.saved, host.now());
     return held;
   });

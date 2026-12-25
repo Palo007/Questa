@@ -127,6 +127,39 @@ run([
     A.ev('_lanternState = { error: "", newer: true, continued: false }');
     check('S6 a newer game asks for an update', A.ev('lanternMore()').includes('Update Questa to continue the game here'));
   }],
+  ['a second fall while the comeback is open and the clock went back', async () => {
+    const A = await start({ lantern: 'on' });
+    const g = L.parse(fixture.lantern).game, ahead = Date.now() + 36e5;
+    g.comeback = [ahead, ahead - 10];          // the scene is open and noted `ahead`
+    await seed(A, g);
+    A.ev('lanternFall()'); await wait(40);
+    const c = (await A.ev('LanternStore.read()')).game.comeback;
+    // Finishing the open scene marks the noted fall as played (lantern-story.js, "Continue").
+    check('F2 the second fall still waits after the first scene', c[0] > Math.max(c[1], ahead), [c, ahead]);
+  }],
+  ['safety copy in settings', async () => {
+    const A = await start({ lantern: 'on' });
+    await seed(A, GAME);
+    A.ev('lanternRow()');
+    await A.ev('lanternBadge()');
+    check('C1 no copy: no button', !/safety copy/i.test(A.ev('lanternMore()')));
+    const other = Object.assign(JSON.parse(JSON.stringify(GAME)), { saved: GAME.saved - 1000 });
+    other.story.walked = 1;
+    A.sb.__o = JSON.stringify(other);
+    await A.ev('LanternStore.importGame(JSON.parse(__o), false)');
+    await A.ev('lanternBadge()');
+    const from = A.ev('new Date(' + GAME.saved + ').toLocaleString()');
+    const html = A.ev('lanternMore()');
+    check('C2 the line and a named button of 44 px', html.includes('Safety copy of the game from ' + from + ', kept before another game replaced it.') &&
+      /<button[^>]*min-height:44px[^>]*aria-label="Go back to the safety copy[^"]*"[^>]*>Go back to the safety copy</.test(html), html);
+    A.sb.__answer = () => false;
+    await A.ev('lanternGoBack()');
+    check('C3 asks first', A.said(new RegExp('confirm: .*Replace the game on this device with the safety copy from .*A copy of the present game is kept first\\.')), A.D);
+    check('C4 no: nothing changes', (await A.ev('LanternStore.read()')).game.story.walked === 1);
+    A.sb.__answer = () => true;
+    await A.ev('lanternGoBack()');
+    check('C5 yes: the old story is back', (await A.ev('LanternStore.read()')).game.story.walked === GAME.story.walked, A.D);
+  }],
   ['the quick count, a tap meanwhile, a new day', async () => {
     const timers = [];
     const A = await start({ lantern: 'on', setTimeout: (f, ms) => { if(ms === 400) timers.push(f); return 0; } });

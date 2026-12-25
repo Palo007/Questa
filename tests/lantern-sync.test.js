@@ -487,11 +487,74 @@ const cases = {
     await a.tap('t'); await a.sync();
     w.now += 1000;
     await a.store.gameForcePush(a.dbx);
-    check('strikes start again at the push', w.file().game.strikeFrom === w.now && taps(w.file().game, 20261220, 't') === 0);
+    // Changed rule (CONTRACT, final review): the own game is pushed unchanged; only the epoch makes it win.
+    check('the push keeps strikeFrom and the taps', w.file().game.strikeFrom < w.now && w.file().game.saved === w.now &&
+      taps(w.file().game, 20261220, 't') === 1, [w.file().game.strikeFrom, w.file().game.saved, w.now]);
     a.offline = true; await a.store.gameForcePush(a.dbx); a.offline = false;
     check('it waits', (await local(a)).pending !== null);
     await a.store.gameForcePull(a.dbx);
     check('a force pull drops pending', (await local(a)).pending === null);
+  },
+  async 'a tap counted elsewhere survives a force push'(){
+    const { a, b } = await pair();
+    await b.tap('t'); await b.sync();
+    await a.disconnect();
+    await b.store.gameForcePush(b.dbx);
+    a.connected = true; await a.sync(); await b.sync();
+    for (const d of [a, b]){
+      const rows = (await d.read()).game.strikes.filter(r => r[1] === 't');
+      check('one row on ' + d.name, JSON.stringify(rows) === JSON.stringify([[20261220, 't', 1, 1, 1]]), rows);
+    }
+  },
+  async 'a force push does not lift the strike cap'(){
+    const { a } = await pair();
+    for (let i = 0; i < 3; i++) await a.tap('t');
+    await a.sync();
+    await a.store.gameForcePush(a.dbx);
+    for (let i = 0; i < 2; i++) await a.tap('t');
+    await a.sync();
+    const g = (await a.read()).game;
+    check('3 strikes in total', strikes(g, 20261220, 't') === 3, g.strikes);
+  },
+  async 'the safety copy comes back'(){
+    const { w, a, b } = await pair();
+    await a.walk(); await a.walk(); await a.sync(); await b.sync();
+    const S = a.store;
+    check('no copy at first', S.safetySaved(await a.read()) === 0 && !(await S.restoreSafety()));
+    const own = (await a.read()).game;
+    w.now += 1000; await S.importGame(Object.assign(L.newGame(START, 'UTC', 'x', 'other'), {}), false); await a.sync(); await b.sync();
+    check('replaced everywhere', (await story(a)).walked === 0 && (await story(b)).walked === 0);
+    check('the copy is dated by the game', S.safetySaved(await a.read()) === own.saved, [S.safetySaved(await a.read()), own.saved]);
+    w.now += 1000;
+    check('restored', await S.restoreSafety());
+    check('the old story is back', (await story(a)).walked === 2);
+    check('pending is set', (await local(a)).pending !== null);
+    await a.sync(); await b.sync();
+    check('the other device follows', (await story(b)).walked === 2, (await story(b)).walked);
+    w.now += 1000; await S.restoreSafety();
+    check('twice: back to where you were', (await story(a)).walked === 0);
+    w.now += 1000; await S.restoreSafety();
+    check('and again', (await story(a)).walked === 2);
+  },
+  async 'a safety copy that changed after the question is not loaded'(){
+    const { w, a } = await pair();
+    await a.walk();
+    w.now += 1000; await a.store.importGame(Object.assign(L.newGame(START, 'UTC', 'x', 'other'), {}), false);
+    const asked = a.store.safetySaved(await a.read());
+    w.now += 1000; await a.store.restoreSafety();   // another tab goes back first
+    const before = a.disk.data.get('game');
+    check('not loaded', !(await a.store.restoreSafety(asked)) && a.disk.data.get('game') === before);
+    check('the present copy loads', await a.store.restoreSafety(a.store.safetySaved(await a.read())));
+  },
+  async 'an unreadable safety copy'(){
+    const { a } = await pair();
+    for (const bad of ['{broken', '{"v":99}']){
+      a.disk.data.set('safety', bad);
+      const before = a.disk.data.get('game');
+      check(bad + ': no copy offered', a.store.safetySaved(await a.read()) === 0);
+      check(bad + ': not restored, nothing touched', !(await a.store.restoreSafety()) &&
+        a.disk.data.get('safety') === bad && a.disk.data.get('game') === before && (await local(a)).pending === null);
+    }
   },
   async 'a title that is not text'(){
     const w = world(), a = w.device('a');

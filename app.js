@@ -1,6 +1,6 @@
 // Questa app logic — extracted from index.html on 2026-06-24 18:48
 // APP_VERSION is stamped on every edit; it is shown at the bottom of Settings. It must equal sw.js VERSION.
-const APP_VERSION = "v2026.12.25-1735";
+const APP_VERSION = "v2026.12.25-2033";
 // Global diagnostic error ring buffer (2026-07-12): mobile has no console, so
 // capture uncaught errors + promise rejections into a bounded buffer that the
 // full diagnostic export (questaFullDiagnostic) includes. Last 50 only.
@@ -8874,7 +8874,7 @@ function lanternReset(){
 
 // ---- The Lantern Road in the app: header entry, chip and settings row ----
 var _lanternEmbers = 0, _lanternChipTimer = null, _lanternSaid = false, _lanternFromSheet = false;
-var _lanternState = { error: '', newer: false, continued: false };
+var _lanternState = { error: '', newer: false, continued: false, copy: 0 };
 const LANTERN_TIP = 'Finished tasks light embers, and embers open new scenes. The game never changes your tasks, gold or HP. A Questa backup contains the game too.';
 
 // Reads the game for the badge and the settings row.
@@ -8884,7 +8884,7 @@ function lanternBadge(){
   return LanternStore.read().then(function(got){
     const local = got.local || {};
     _lanternEmbers = got.status==='ok' ? Lantern.balance(got.game) : 0;
-    _lanternState = { error: local.lastError || '', newer: got.status==='newer' || !!local.newer, continued: !!local.continued };
+    _lanternState = { error: local.lastError || '', newer: got.status==='newer' || !!local.newer, continued: !!local.continued, copy: LanternStore.safetySaved(got) };
     lanternDraw();
   }).catch(function(e){ console.warn('lantern', e); });
 }
@@ -8989,6 +8989,11 @@ function lanternMore(){
   if(s.newer) h += '<div class="catSettingDesc" role="status" style="color:#f7a24e">Update Questa to continue the game here</div>';
   else if(s.error) h += '<div class="catSettingDesc" role="status" style="color:#f74e52">'+esc(s.error)+'</div>';
   if(_lanternSaid) h += '<div class="catSettingDesc" role="status">The story continued on another device</div>';
+  if(s.copy){
+    const from = esc(new Date(s.copy).toLocaleString());
+    h += '<div class="catSettingDesc">Safety copy of the game from '+from+', kept before another game replaced it.</div>'+
+      '<button class="btn ghost" type="button" style="min-height:44px" aria-label="Go back to the safety copy of the game from '+from+'" onclick="lanternGoBack()">Go back to the safety copy</button>';
+  }
   return h + '<div class="catSettingDesc">Art: the fox, the moth, the other Shades and the small lantern drawn as SVG by Claude; the river, the road, the ferrywoman and the large lantern generated with Google Gemini.</div>';
 }
 function lanternRowDraw(){
@@ -9086,6 +9091,33 @@ function lanternOfferSave(text, version){
   lanternShowPicker({ _backup: { partial: true } }, ['lantern'], { status: 'ok', game: game });
 }
 
+// After another game was taken: count, give the class to the character, ask for a sync.
+async function lanternReplaced(){
+  if(lanternOn()){
+    await lanternBook();
+    await LanternStore.countNow({ full: true });
+  }
+  const held = await LanternStore.read();
+  if(held.game && held.game.story.classId!==null) lanternSetClass(held.game.story.classId);
+  if(typeof scheduleSync==="function") scheduleSync();
+  await lanternSeen();
+}
+
+// The button of the settings row: back to the game that was replaced last.
+async function lanternGoBack(){
+  try{
+    const at = LanternStore.safetySaved(await LanternStore.read());
+    if(!at) return lanternBadge();
+    if(!(await confirmDialog('Go back', 'Replace the game on this device with the safety copy from '+new Date(at).toLocaleString()+'? A copy of the present game is kept first.'))) return;
+    if(!(await LanternStore.restoreSafety(at))){ lanternTell('The safety copy could not be loaded. It may have changed in another tab.'); await lanternBadge(); return; }
+    await lanternReplaced();
+    toast('Game loaded');
+    await lanternBadge();
+  }catch(e){
+    lanternTell('The safety copy could not be loaded: ' + ((e && e.message) || String(e)));
+  }
+}
+
 // Merge or Replace with a parsed game, then count and give the class to the character.
 async function lanternImport(game, mode, said){
   if(typeof LanternStore==="undefined"){
@@ -9097,14 +9129,7 @@ async function lanternImport(game, mode, said){
       lanternTell('The Lantern Road could not be saved on this device.', said);
       return false;
     }
-    if(lanternOn()){
-      await lanternBook();
-      await LanternStore.countNow({ full: true });
-    }
-    const held = await LanternStore.read();
-    if(held.game && held.game.story.classId!==null) lanternSetClass(held.game.story.classId);
-    if(typeof scheduleSync==="function") scheduleSync();
-    await lanternSeen();
+    await lanternReplaced();
     return true;
   }catch(e){
     lanternTell('The import of the game did not finish: ' + ((e && e.message) || String(e)), said);

@@ -62,7 +62,8 @@ const { extractFunction, extractBraceBody } = require('./_extract');
 // shift those ranges (last repatch 2026-07-29). Each function below is
 // located by a regex on its declaration, then extracted via brace-balance to
 // its true end -- immune to line shifts anywhere else in app.js.
-const escFn = extractFunction(appSrc, /^function esc\(s\)\{/, 'esc');
+const escFn = extractFunction(appSrc, /^function esc\(s\)\{/, 'esc') + '\n' +
+  extractFunction(appSrc, /^function btnA\(/, 'btnA');
 const settingRowFn = extractFunction(appSrc, /^function settingRow\(/, 'settingRow');
 const closeOptFn = extractFunction(appSrc, /^function closeOpt\(\)\{/, 'closeOpt');
 const setAutoBackupTiersFn = extractFunction(appSrc, /^function setAutoBackupTiers\(patch\)\{/, 'setAutoBackupTiers');
@@ -105,6 +106,7 @@ const sandbox = {
   save: noop,
   closeOpt: noop,
   openSettings: noop,
+  openOpt: noop,
 };
 sandbox.globalThis = sandbox;
 

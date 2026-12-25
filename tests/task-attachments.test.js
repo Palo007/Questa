@@ -244,6 +244,7 @@ const stateWith = function(shas){ return { tasks: [{ id: 't1', attachments: shas
   vm.createContext(asb);
   vm.runInContext(extractFunction(appSrc, /^function esc\(s\)\{/, 'esc'), asb);
   vm.runInContext(extractFunction(appSrc, /^function jsq\(s\)\{/, 'jsq'), asb);
+  vm.runInContext(extractFunction(appSrc, /^function btnA\(/, 'btnA'), asb);
   vm.runInContext(appSrc.slice(bi, ei), asb);
   const fit = asb.attFitSize;
   assert('D1: attFitSize 4000x3000 @1600 -> 1600x1200', J(fit(4000, 3000, 1600)) === J({ w: 1600, h: 1200 }));

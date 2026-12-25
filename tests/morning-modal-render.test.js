@@ -81,6 +81,7 @@ const code = [
   gainXpFn,
   escFnSrc,
   jsqFnSrc,
+  extractFunction(appSrc, /^function btnA\(/, 'btnA'),
   isDailyDueOnFn,
   dayStampFn,
   localDayFn,

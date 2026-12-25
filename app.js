@@ -75,6 +75,7 @@ function alertDialog(title, text, html) {
     noBtn.style.display = 'none'; // Hide cancel button
     yesBtn.textContent = 'OK';
     overlay.classList.add('show');
+    try{ yesBtn.focus(); }catch(e){}   // keys must not reach the field behind the notice
 
     const cleanUp = () => {
       overlay.classList.remove('show');
@@ -94,9 +95,6 @@ function longPressMs(){
   var d = (S && S.prefs && S.prefs.dragDelay != null) ? Number(S.prefs.dragDelay) : NaN;
   return isFinite(d) ? Math.min(300, Math.max(100, d)) : DRAG_DELAY_DEFAULT;
 }
-let _buzzLastResult = null;
-let _buzzCount = 0;
-function getBuzzDiag(){ return { type: typeof navigator.vibrate, lastResult: _buzzLastResult, count: _buzzCount }; }
 // repeat index 0=Sun..6=Sat (matches JS getDay() AND the [Su,M,T,W,Th,F,Sa] array)
 function isDailyDueOn(t, dow){ return !t.repeat || !!t.repeat[dow]; }
 function isDailyDueToday(t){ return isDailyDueOn(t, new Date().getDay()); }
@@ -898,14 +896,12 @@ function showSyncDebugOverlay(){
     copyBtn.style.cssText = "flex:1;padding:12px;font-size:16px;";
     copyBtn.onclick = function(){
       ta.focus(); ta.select();
-      try{
-        if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text); }
-        else { document.execCommand("copy"); }
-        copyBtn.textContent = "Copied!";
-      }catch(e){
-        try{ document.execCommand("copy"); copyBtn.textContent = "Copied!"; }
-        catch(e2){ copyBtn.textContent = "Copy failed - select manually"; }
-      }
+      var ok = function(){ copyBtn.textContent = "Copied!"; };
+      var old = function(){
+        var done = false; try{ done = document.execCommand("copy"); }catch(e){}
+        if(done) ok(); else copyBtn.textContent = "Copy failed - select manually";
+      };
+      try{ navigator.clipboard.writeText(text).then(ok, old); }catch(e){ old(); }
     };
     var dlBtn = document.createElement("button");
     dlBtn.textContent = "Download All";
@@ -929,6 +925,7 @@ function showSyncDebugOverlay(){
     var r = indexedDB.open("questa");
     r.onerror = function(){ finish(null); };
     r.onsuccess = function(){
+      var finish0 = finish; finish = function(b){ try{ r.result.close(); }catch(e){} finish0(b); };
       try{
         var g = r.result.transaction("syncmeta","readonly").objectStore("syncmeta").get("base");
         g.onsuccess = function(){ finish(g.result ? JSON.parse(g.result) : null); };
@@ -3074,7 +3071,7 @@ function drawYesterCheck(){
   h+='<div class="yList">';
   _yesterMissed.forEach(t=>{
     const on=!!_yesterTick[t.id];
-    h+='<div class="yItem'+(on?' on':'')+'" onclick="toggleYesterTick(\''+jsq(t.id)+'\')">'+
+    h+='<div class="yItem'+(on?' on':'')+'" onclick="toggleYesterTick(\''+jsq(t.id)+'\')"'+btnA('','checked',on)+'>'+
          '<span class="yBox">'+(on?'✓':'')+'</span>'+
          '<span class="yBody"><span class="yTitle">'+esc(t.title)+'</span>'+
            '<span class="yNote">'+(on?'Will restore streak · +XP':'Leave unticked → counts as missed')+'</span>'+
@@ -3433,7 +3430,7 @@ function levelFlash(lvl){
   const f=document.getElementById('lvlFlash'); const t=document.getElementById('lvlFlashTxt');
   t.textContent='⭐ Level '+lvl+'!'; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
 }
-function buzz(p){ _buzzCount++; try{ if(navigator.vibrate && !(S.prefs&&S.prefs.haptics===false)){ _buzzLastResult=navigator.vibrate(p); return _buzzLastResult; } }catch(_){} _buzzLastResult=false; return false; }
+function buzz(p){ try{ if(navigator.vibrate && !(S.prefs&&S.prefs.haptics===false)) return navigator.vibrate(p); }catch(_){} return false; }
 // Habitica-style floating gain/loss anchored to the tapped control.
 // kind: 'pos' (green) or 'neg' (red). ev: the click event (for x/y).
 function floatFx(parts, kind, ev){
@@ -3505,8 +3502,40 @@ let SORT=S.prefs.sort;
 let TAGFILTER=S.prefs.tagFilter;
 let FILTEROPEN=S.prefs.filterOpen; let SORTOPEN=S.prefs.sortOpen;
 let SEARCH_TERM = {};
-let FOCUS_ID = null, FOCUS_SEL_START = 0, FOCUS_SEL_END = 0;
+// Attributes for a div/span used as a button, so that keyboard and screen reader can use it too.
+// kind: 'checked' = a check box, 'pressed' = a button that stays in (both with `on`); label only
+// where the text on screen does not say it. One key listener below presses them all.
+function btnA(label, kind, on) {
+  return ' role="' + (kind==='checked' ? 'checkbox' : 'button') + '" tabindex="0"' +
+    (kind ? ' aria-' + kind + '="' + !!on + '"' : '') + (label ? ' aria-label="' + esc(String(label)) + '"' : '');
+}
+// What finds the same button again after a repaint, or null.
+const FOCUS_ATTRS = ['onclick', 'data-mid', 'data-snap'];
+function focusKey(el) {
+  if (!el || !el.closest || !el.matches || !el.matches('[role][tabindex]')) return null;
+  const own = el.closest('[onclick],[data-mid],[data-snap]'), attr = own && FOCUS_ATTRS.find(a => own.hasAttribute(a));
+  return attr ? { attr, val: own.getAttribute(attr) } : null;
+}
+function focusByKey(key) {
+  if (!key) return;
+  const own = [...document.querySelectorAll('[' + key.attr + ']')].find(x => x.getAttribute(key.attr) === key.val);
+  const el = own && (own.matches('[role][tabindex]') ? own : own.querySelector('[role][tabindex]'));
+  if (el) el.focus({ preventScroll: true });
+}
+document.addEventListener('keydown', e => {
+  if ((e.key !== 'Enter' && e.key !== ' ') || e.defaultPrevented) return;
+  const el = e.target;
+  if (!el || !el.matches || !el.matches('[role][tabindex]:not(button):not(input)')) return;
+  e.preventDefault();             // no page scroll on Space
+  if (e.repeat) return;
+  const key = focusKey(el);
+  const r = el.getBoundingClientRect();
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: r.left + r.width/2, clientY: r.top + r.height/2 }));
+  if (!el.isConnected) focusByKey(key);   // it was drawn again
+});
+let FOCUS_ID = null, FOCUS_KEY = null, FOCUS_SEL_START = 0, FOCUS_SEL_END = 0;
 function saveFocus() {
+  FOCUS_KEY = focusKey(document.activeElement);
   if (document.activeElement && document.activeElement.tagName === 'INPUT') {
     FOCUS_ID = document.activeElement.id;
     FOCUS_SEL_START = document.activeElement.selectionStart;
@@ -3517,10 +3546,10 @@ function restoreFocus() {
   if (FOCUS_ID) {
     const el = document.getElementById(FOCUS_ID);
     if (el) {
-      el.focus();
+      el.focus({preventScroll:true});
       try { el.setSelectionRange(FOCUS_SEL_START, FOCUS_SEL_END); } catch(e){}
     }
-  }
+  } else focusByKey(FOCUS_KEY);
 }
 function applySearch(list, tabKey) {
   const q = (SEARCH_TERM[tabKey] || '').toLowerCase();
@@ -3561,7 +3590,7 @@ function checklistBlock(t){
   if(!EXPANDED[t.id]) return '';
   let h='<div class="sublist">';
   cl.forEach((c,i)=>{
-    h+='<div class="subitem" draggable="true" data-task-id="'+esc(String(t.id))+'" data-idx="'+i+'" onclick="event.stopPropagation();toggleSub(\''+jsq(t.id)+'\',\''+jsq(c.id||'')+'\','+i+')">'+
+    h+='<div class="subitem" draggable="true" data-task-id="'+esc(String(t.id))+'" data-idx="'+i+'" onclick="event.stopPropagation();toggleSub(\''+jsq(t.id)+'\',\''+jsq(c.id||'')+'\','+i+')"'+btnA(c.text||'Subtask','checked',c.done)+'>'+
        '<span class="subbox '+(c.done?'on':'')+'">'+(c.done?'✔':'')+'</span>'+
        '<span class="subtxt '+(c.done?'sdone':'')+'">'+esc(c.text)+'</span></div>';
   });
@@ -3644,7 +3673,7 @@ function rail(t){
   const cl=(t.checklist||[]);
   if(cl.length){
     const doneCl=cl.filter(c=>c.done).length;
-    items.push('<span class="subFrac'+(doneCl===cl.length?' full':'')+'" onclick="event.stopPropagation();toggleExpand(\''+jsq(t.id)+'\')">'+
+    items.push('<span class="subFrac'+(doneCl===cl.length?' full':'')+'" onclick="event.stopPropagation();toggleExpand(\''+jsq(t.id)+'\')"'+btnA('Subtasks, '+doneCl+' of '+cl.length+' done')+' aria-expanded="'+!!EXPANDED[t.id]+'">'+
         '<b>'+doneCl+'</b><i></i><b>'+cl.length+'</b></span>');
   }
   return '<div class="rail">'+items.join('')+'</div>';
@@ -3660,16 +3689,16 @@ function taskCard(t){
   const notDue = t.type==='daily' && !t.done && !isDailyDueToday(t);
   return '<div class="task '+esc(String(t.type))+' '+(t.done?'done':'')+(notDue?' notdue':'')+'" draggable="'+(dragOK(t.type)?'true':'false')+'" data-id="'+esc(String(t.id))+'" data-list="tasks">'+
     '<div class="valdot" style="background:'+ccol+'"></div>'+
-    '<div class="check" onclick="toggle(\''+jsq(t.id)+'\',event)">'+inner+'</div>'+
-    '<div class="body" onclick="openEdit(\''+jsq(t.id)+'\')"><div class="ttl">'+esc(t.title||'Untitled')+'</div>'+metaRow(t)+'</div>'+rail(t)+'</div>';
+    '<div class="check" onclick="toggle(\''+jsq(t.id)+'\',event)"'+btnA(t.title||'Untitled','checked',t.done)+'>'+inner+'</div>'+
+    '<div class="body" onclick="openEdit(\''+jsq(t.id)+'\')"><div class="ttl"'+btnA()+'>'+esc(t.title||'Untitled')+'</div>'+metaRow(t)+'</div>'+rail(t)+'</div>';
 }
 function habitCard(t){
   const ccol=valColor(t.value)[1];
   const up = t.up!==false, down = t.down!==false;
   return '<div class="task habit" draggable="'+(dragOK('habit')?'true':'false')+'" data-id="'+esc(String(t.id))+'" data-list="tasks"><div class="valdot" style="background:'+ccol+'"></div>'+
-    (up?'<div class="check hbtn up" onclick="scoreHabit(\''+jsq(t.id)+'\',1,event)">+</div>':'<div class="check hbtn off">+</div>')+
-    '<div class="body" onclick="openEdit(\''+jsq(t.id)+'\')"><div class="ttl">'+esc(t.title||'Untitled')+'</div>'+metaRow(t)+'</div>'+rail(t)+
-    (down?'<div class="check hbtn down" onclick="scoreHabit(\''+jsq(t.id)+'\',-1,event)">−</div>':'<div class="check hbtn off">−</div>')+'</div>';
+    (up?'<div class="check hbtn up" onclick="scoreHabit(\''+jsq(t.id)+'\',1,event)"'+btnA('Plus: '+(t.title||'Untitled'))+'>+</div>':'<div class="check hbtn off">+</div>')+
+    '<div class="body" onclick="openEdit(\''+jsq(t.id)+'\')"><div class="ttl"'+btnA()+'>'+esc(t.title||'Untitled')+'</div>'+metaRow(t)+'</div>'+rail(t)+
+    (down?'<div class="check hbtn down" onclick="scoreHabit(\''+jsq(t.id)+'\',-1,event)"'+btnA('Minus: '+(t.title||'Untitled'))+'>−</div>':'<div class="check hbtn off">−</div>')+'</div>';
 }
 function sortActiveFunc(tab){ return (SORT&&SORT[tab]&&SORT[tab]!=="manual"); }
 function colTitle(title, addType, customTabKey){
@@ -3689,7 +3718,7 @@ function colTitle(title, addType, customTabKey){
     h += '<div class="searchBox"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" onclick="this.nextElementSibling.focus()"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>'+
       '<input type="text" id="searchInput_'+tabKey+'" placeholder="Search..." value="'+esc(q)+'" oninput="SEARCH_TERM[\''+tabKey+'\']=this.value; render();">';
     if (q) {
-      h += '<svg class="clearSearch" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" onclick="SEARCH_TERM[\''+tabKey+'\']=\'\'; render();"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
+      h += '<svg class="clearSearch" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" onclick="SEARCH_TERM[\''+tabKey+'\']=\'\'; render();"'+btnA('Clear search')+'><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
     }
     h += '</div>';
   }
@@ -3784,11 +3813,11 @@ function tagEditorBlock(t){
   ensureTags(); const own=taskTags(t), all=S.tags.concat(t._newTags||[]);
   let h='<label>Tags</label><div class="tagEdit">';
   h+= own.length? own.map(id=>{ const g=all.find(x=>x.id===id); if(!g) return '';
-      return '<span class="tagChip on" style="--tc:'+esc(cssColor(g.color))+'" onclick="toggleEditTag(\''+jsq(id)+'\')">'+esc(g.name)+' \u00d7</span>'; }).join('')
+      return '<span class="tagChip on" style="--tc:'+esc(cssColor(g.color))+'" onclick="toggleEditTag(\''+jsq(id)+'\')"'+btnA('Remove tag '+g.name)+'>'+esc(g.name)+' \u00d7</span>'; }).join('')
     : '<span class="tagNone">No tags yet.</span>';
   h+='</div>';
   const others=all.filter(g=>own.indexOf(g.id)<0);
-  if(others.length){ h+='<div class="tagEdit tagPick">'+others.map(g=>'<span class="tagChip" style="--tc:'+esc(cssColor(g.color))+'" onclick="toggleEditTag(\''+jsq(g.id)+'\')">+ '+esc(g.name)+'</span>').join('')+'</div>'; }
+  if(others.length){ h+='<div class="tagEdit tagPick">'+others.map(g=>'<span class="tagChip" style="--tc:'+esc(cssColor(g.color))+'" onclick="toggleEditTag(\''+jsq(g.id)+'\')"'+btnA('Add tag '+g.name)+'>+ '+esc(g.name)+'</span>').join('')+'</div>'; }
   h+='<div class="tagAddRow"><input type="text" id="eTagInput" value="'+esc(t._tagText)+'" oninput="EDIT._tagText=this.value" placeholder="New tag\u2026" autocomplete="off" onkeydown="if(event.key===\'Enter\'){event.preventDefault();addTagToEdit();}"><button type="button" class="btn ghost" onclick="addTagToEdit()">+ Add</button></div>';
   return h;
 }
@@ -3811,7 +3840,6 @@ function sortList(list,tab){
   else if(key==='updated-asc') arr.sort((a,b)=>updatedMs(a)-updatedMs(b));
   return arr;
 }
-function sortActive(tab){ return ((SORT&&SORT[tab])||'manual')!=='manual'; }
 function dragOK(type){ const tab=type==='habit'?'habits':type==='daily'?'dailies':type==='todo'?'todos':'rewards'; return ((SORT&&SORT[tab])||'manual')==='manual'; }
 function setSort(tab,val){ SORT[tab]=val; S.prefs.sort=SORT; save(); render(); }
 function cycleSort(tab,base){
@@ -3883,7 +3911,7 @@ function viewRewards(){
   let h='<div class="colTitle"><h2>Shop</h2></div>'+
     '<div class="small" style="margin:0 4px 10px">Built-in items. Drink a potion to recover HP before a death wipes your gold and level.</div>';
   h+=SHOP_ITEMS.map(i=>'<div class="task shopitem"><div class="valdot" style="background:var(--hp)"></div>'+
-    '<div class="check" onclick="buyShopItem(\''+i.id+'\')" title="Buy">'+i.icon+'</div>'+
+    '<div class="check" onclick="buyShopItem(\''+i.id+'\')" title="Buy"'+btnA('Buy '+i.title)+'>'+i.icon+'</div>'+
     '<div class="body" onclick="buyShopItem(\''+i.id+'\')"><div class="ttl">'+i.title+'</div>'+
     '<div class="meta"><span class="pill">'+i.cost+' gold</span><span>'+i.desc+'</span></div></div></div>').join('');
   h+= colTitle('Your Rewards', null, 'rewards') +
@@ -3891,8 +3919,8 @@ function viewRewards(){
   const _rw=sortList(S.rewards,'rewards');
   const searchRw = applySearch(_rw, 'rewards');
   h+= searchRw.length ? searchRw.map(r=>'<div class="task" draggable="'+(dragOK('reward')?'true':'false')+'" data-id="'+esc(String(r.id))+'" data-list="rewards"><div class="valdot" style="background:var(--gold)"></div>'+
-    '<div class="check coin" onclick="buyReward(\''+jsq(r.id)+'\')" title="Buy">'+COIN_SVG+'</div>'+
-    '<div class="body" onclick="openReward(\''+jsq(r.id)+'\')"><div class="ttl">'+esc(r.title)+'</div>'+
+    '<div class="check coin" onclick="buyReward(\''+jsq(r.id)+'\')" title="Buy"'+btnA('Buy '+(r.title||''))+'>'+COIN_SVG+'</div>'+
+    '<div class="body" onclick="openReward(\''+jsq(r.id)+'\')"><div class="ttl"'+btnA()+'>'+esc(r.title)+'</div>'+
     '<div class="meta"><span class="pill">'+esc(String(r.cost))+' gold</span>'+(r.notes?'<span>📝</span>':'')+'</div></div></div>').join('')
     : S.rewards.length ? '<div class="empty">No reward matches the search</div>' : '<div class="empty">No rewards yet. Create one to spend your gold on.</div>';
   return h;
@@ -4056,7 +4084,6 @@ function anWindow(noFloor){
 // to counts the user never asked for, applied retroactively to their history.
 // If this is ever revisited it needs a migration, not a parser swap.
 function repsPerTap(title){ const m=(title||'').match(/\d+/); return m?parseInt(m[0],10):1; }
-function repsPerTapTitle(t){ return t; }
 function anCumulativeReps(metric,from,to){
   const M=anMatcher(metric);
   const ev=anAllEvents().filter(e=>M.match(e) && e.date>=from && e.date<=to);
@@ -4081,19 +4108,6 @@ function anRepsSeries(metric,from,to){
     buckets[day]=(buckets[day]||0)+M.reps(e);
   });
   return Object.keys(buckets).sort((a,b)=>a-b).map(d=>({d:+d,v:buckets[d]}));
-}
-// value/score trend per metric: avg habit value per day (real, continuous since 2025)
-function anValueSeries(metric,from,to){
-  const M=anMatcher(metric);
-  const day={};
-  anAllEvents().forEach(e=>{
-    if(!M.match(e))return;
-    if(e.date<from||e.date>to||e.value==null)return;
-    const d=localDayKey(e.date);
-    day[d]=day[d]||{sum:0,n:0};
-    day[d].sum+=e.value; day[d].n++;
-  });
-  return Object.keys(day).sort((a,b)=>a-b).map(d=>({d:+d,v:day[d].sum/day[d].n}));
 }
 // activity-day series (1 if any matching habit was scored or got reps from the rep sheet that day) for the metric
 function anActivitySeries(metric,from,to){
@@ -4161,22 +4175,36 @@ function anMilestones(kw){
 // sparse anRepsSeries stays as is for totals, repDays and firstDate. Steps with
 // nextLocalDay, never +DAY (DST). No events -> [] (nothing to draw). Capped so
 // an all-time window cannot build a huge array.
+// whole=true: from the start of the window on, as Android draws its charts (DIV-KT-006).
 const AN_FILL_MAX_DAYS = 3700;
-function anFillDays(series,from,to){
+function anFillDays(series,from,to,whole){
   if(!series.length) return [];
   const have={}; series.forEach(s=>{ have[s.d]=s.v; });
   const out=[]; const end=localDayKey(to);
-  let d=Math.max(localDayKey(from),series[0].d);
+  let d=whole&&from>0 ? localDayKey(from) : Math.max(localDayKey(from),series[0].d);
   if(end-d>AN_FILL_MAX_DAYS*DAY) d=localDayKey(end-AN_FILL_MAX_DAYS*DAY);
   for(; d<=end; d=nextLocalDay(d)) out.push({d:d,v:have[d]||0});
   return out;
 }
+// The same for week and month bars: rows from anBucket / anSnapshotHistoryBucket, each period of the window once.
+function anFillPeriods(rows,group,from,to){
+  if(!rows.length || !(from>0) || (group!=='week'&&group!=='month')) return rows;
+  const have={}, out=[]; rows.forEach(r=>{ have[r.label]=r.v; });
+  const d=new Date(localDayKey(from));
+  if(group==='month') d.setDate(1); else d.setDate(d.getDate()-((d.getDay()+6)%7));
+  while(d.getTime()<=to){
+    const day=fmtDate(d.getTime()), label=group==='month'?day.slice(0,7):day;
+    out.push({label:label,v:have[label]||0});
+    if(group==='month') d.setMonth(d.getMonth()+1); else d.setDate(d.getDate()+7);
+  }
+  return out;
+}
 // group reps into weekly or monthly buckets within window -> [{label,v}]
-// Empty weeks/months between the first event and `to` are listed with v=0.
+// Empty weeks/months of the window are listed with v=0.
 function anBreakdown(kw,from,to,mode){
   const series=anRepsSeries(kw,from,to);
   const buckets={};
-  anFillDays(series,from,to).forEach(s=>{
+  anFillDays(series,from,to,true).forEach(s=>{
     const d=new Date(s.d); let key;
     if(mode==='month'){ key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
     else { // ISO-ish week: year + week number (Mon start)
@@ -4332,7 +4360,7 @@ function viewAnalytics(){
   h+='<div class="anHeaderRow">';
   h+='<h2>&#128202; Analytics</h2>';
   const chips=[['7d','7d'],['30d','30d'],['90d','90d'],['180d','180d'],['1y','365d'],['All','all']];
-  h+='<div class="anChips" id="anSnapChips">'+chips.map(c=>'<span class="anChip'+(p.snap===c[1]?' on':'')+'" data-snap="'+c[1]+'">'+c[0]+'</span>').join('')+'</div>';
+  h+='<div class="anChips" id="anSnapChips">'+chips.map(c=>'<span class="anChip'+(p.snap===c[1]?' on':'')+'" data-snap="'+c[1]+'"'+btnA(c[1]==='all'?'All days':'Last '+parseInt(c[1])+' days','pressed',p.snap===c[1])+'>'+c[0]+'</span>').join('')+'</div>';
   h+='</div>';
   h+='<div class="anSubRow">';
   h+='<span class="anRangeLbl" id="anRangeLbl"></span>';
@@ -4364,7 +4392,6 @@ function anNormRange(p,totalDays){
   p.toOff=clamp(Math.round(p.toOff==null?0:p.toOff),0,totalDays);
   if(p.fromOff<p.toOff){ const t=p.fromOff; p.fromOff=p.toOff; p.toOff=t; }
 }
-let _anBound=false;
 function initAnalytics(){
   const p=anPrefs();
   const [mn,mx]=anSpan();
@@ -4405,7 +4432,7 @@ function initAnalytics(){
       if(which===0) p.fromOff=Math.min(Math.max(off, (p.toOff==null?0:p.toOff)), totalDays);
       else p.toOff=Math.max(Math.min(off, (p.fromOff==null?totalDays:p.fromOff)), 0);
       p.snap=null;
-      document.querySelectorAll('#anSnapChips .anChip').forEach(c=>c.classList.remove('on'));
+      document.querySelectorAll('#anSnapChips .anChip').forEach(c=>{ c.classList.remove('on'); c.setAttribute('aria-pressed','false'); });
       layout();   // cheap: reposition handles + live date label only
     };
     const mm=e=>{ if(slider.isConnected===false) return; // redrawn meanwhile
@@ -4427,7 +4454,7 @@ function initAnalytics(){
     c.onclick=()=>{ const s=c.dataset.snap; p.snap=s;
       if(s==='all'){ p.fromOff=totalDays; p.toOff=0; }
       else { p.fromOff=parseInt(s); p.toOff=0; }
-      document.querySelectorAll('#anSnapChips .anChip').forEach(x=>x.classList.toggle('on',x===c));
+      document.querySelectorAll('#anSnapChips .anChip').forEach(x=>{ x.classList.toggle('on',x===c); x.setAttribute('aria-pressed',x===c); });
       layout(); refreshAnalytics(); save();
     };
   });
@@ -4440,14 +4467,13 @@ function initAnalytics(){
   requestAnimationFrame(() => {
     if (TAB === 'analytics') layout();
   });
-  if(!_anBound){ window.addEventListener('resize',()=>{ if(TAB==='analytics') { layout(); } }); _anBound=true; }
 }
 // bind metric selector chips + add/edit form
 function bindMetricChips(){
   const p=anPrefs();
   document.querySelectorAll('#anMetricChips .anChip[data-mid]').forEach(c=>{
     c.onclick=()=>{ p.activeMetric=c.dataset.mid;
-      document.querySelectorAll('#anMetricChips .anChip').forEach(x=>x.classList.toggle('on',x===c));
+      document.querySelectorAll('#anMetricChips .anChip').forEach(x=>{ x.classList.toggle('on',x===c); if(x.dataset.mid) x.setAttribute('aria-pressed',x===c); });
       document.getElementById('anMetricEdit').innerHTML='';
       // 2026-09-18 (round 2): clearing the markup alone was a guard that did not
       // guard. MEDIT stayed populated with the OLD metric's _mid, and the
@@ -4587,18 +4613,9 @@ function bEditMetric(id){ const src=(anPrefs().metrics||[]).find(x=>x.id===id); 
   MBUILD=true; MEDIT_OPENED=JSON.stringify(MEDIT); drawMetricEditor(); }
 function bCancelMetric(){ MEDIT=null; MBUILD=false; drawViewBuilder(); }
 function bSaveMetric(){
-  const p=anPrefs(); const m=MEDIT;
-  const name=(document.getElementById('mName').value||'').trim();
-  if(!name){ toast('Name required'); return; }
-  if(m.exact){ if(!m.habits.length){ toast('Pick at least one habit'); return; } }
-  else { m.keyword=(document.getElementById('mKw').value||'').trim(); if(!m.keyword){ toast('Keyword required'); return; } }
-  const habits=m.habits.map(h=>({id:h.id, reps:(h.reps===''||h.reps==null)?null:Number(h.reps)}));
-  let id;
-  const tgt=m._mid && p.metrics.find(x=>x.id===m._mid); // gone when another device deleted it: saved as a new one
-  if(tgt){ tgt.name=name; tgt.keyword=m.keyword; tgt.exact=m.exact; tgt.habits=habits; tgt.updatedAt=now(); id=m._mid; }
-  else { const nm={id:uid(), name, keyword:m.keyword, exact:m.exact, habits, createdAt:Date.now(), updatedAt:now()}; p.metrics.push(nm); id=nm.id; }
+  const res=metricFromEditor(); if(!res) return;
   MEDIT=null; MBUILD=false;
-  if(VDRAFT){ VDRAFT.source='metric'; VDRAFT.metricId=id; }
+  if(VDRAFT){ VDRAFT.source='metric'; VDRAFT.metricId=res.id; }
   save(); drawViewBuilder();
 }
 // clone the view currently open in the builder, inserting it just below
@@ -4610,25 +4627,29 @@ function cloneView(){ if(!VDRAFT) return; const a=anPrefs(); a.views=a.views||[]
   VDRAFT=null; MEDIT=null; MBUILD=false; document.getElementById('scrim').classList.remove('show'); save(); refreshAnalytics();
   toast('Cloned view');
 }
-function saveMetricEditor(){
+// Stores what the metric editor shows: {id,isNew}, or null when something is missing.
+function metricFromEditor(){
   const p=anPrefs(); const m=MEDIT;
   const name=(document.getElementById('mName').value||'').trim();
-  if(!name){ toast('Name required'); return; }
+  if(!name){ toast('Name required'); return null; }
   if(m.exact){
-    if(!m.habits.length){ toast('Pick at least one habit'); return; }
+    if(!m.habits.length){ toast('Pick at least one habit'); return null; }
   } else {
     m.keyword=(document.getElementById('mKw').value||'').trim();
-    if(!m.keyword){ toast('Keyword required'); return; }
+    if(!m.keyword){ toast('Keyword required'); return null; }
   }
   // normalize habit reps: '' -> null (read from title)
   const habits=m.habits.map(h=>({id:h.id, reps:(h.reps===''||h.reps==null)?null:Number(h.reps)}));
   const tgt=m._mid && p.metrics.find(x=>x.id===m._mid); // gone when another device deleted it: saved as a new one
   if(tgt){
-    tgt.name=name; tgt.keyword=m.keyword; tgt.exact=m.exact; tgt.habits=habits; tgt.updatedAt=now();
-  } else {
-    const nm={id:uid(), name, keyword:m.keyword, exact:m.exact, habits, createdAt:Date.now(), updatedAt:now()};
-    p.metrics.push(nm); p.activeMetric=nm.id;
+    tgt.name=name; tgt.keyword=m.keyword; tgt.exact=m.exact; tgt.habits=habits; tgt.updatedAt=now(); return {id:tgt.id,isNew:false};
   }
+  const nm={id:uid(), name, keyword:m.keyword, exact:m.exact, habits, createdAt:Date.now(), updatedAt:now()};
+  p.metrics.push(nm); return {id:nm.id,isNew:true};
+}
+function saveMetricEditor(){
+  const res=metricFromEditor(); if(!res) return;
+  if(res.isNew) anPrefs().activeMetric=res.id;
   MEDIT=null; save(); render();
 }
 // ================= Unified analytics: builder + templates =================
@@ -4831,15 +4852,14 @@ function renderView(v,from,to){
   }
   if(bucket.kind==='cat'){
     if(chart==='line'||chart==='heatmap') chart='bar';
-    return chart==='list'? anListHTML(bucket.rows) : barsCard(bucket.rows,unit);
+    return chart==='list'? anListHTML(bucket.rows) : barsCard(anFillPeriods(bucket.rows,v.group,from,to),unit);
   }
   // day series
   const series=bucket.series;
   if(chart==='heatmap'){ const max=Math.max(1,...Object.values(bucket.dayMap||{0:0})); return anHeatmapHTML(from,to,bucket.dayMap,max)+heatLegend(); }
   if(chart==='list'){ return anListHTML(series.map(sn=>({label:fmtDate(sn.d),v:sn.v})).reverse()); }
   // drawn over time: a day with nothing in it is a 0, from the start of the window on (Android DIV-KT-006)
-  const d0=localDayKey(from);
-  const full=series.length? anFillDays(series[0].d>d0? [{d:d0,v:0}].concat(series) : series,from,to) : series;
+  const full=anFillDays(series,from,to,true);
   if(chart==='bar'){ return '<div class="anCard full">'+svgBars(full.map(sn=>({label:fmtDate(sn.d),v:sn.v})),'var(--accent)',unit)+'</div>'; }
   const tips=full.map(sn=>'📅 '+fmtDate(sn.d)+'\n'+sn.v.toLocaleString());
   return '<div class="anCard full">'+svgSpark(full,false,'var(--accent)',80,tips)+'</div>';
@@ -4879,7 +4899,6 @@ function anTagSummaryBody(from,to){
 }
 // ---- views UI + builder ------------------------------------------------
 let VDRAFT=null;
-function selectView(id){ const a=anPrefs(); a.activeView=id; VDRAFT=null; save(); refreshAnalytics(); }
 function moveView(id,dir){ const a=anPrefs(); const arr=a.views||[]; const i=arr.findIndex(x=>x.id===id);
   if(i<0) return; const j=i+dir; if(j<0||j>=arr.length) return; const t=arr[i]; arr[i]=arr[j]; arr[j]=t; save(); refreshAnalytics(); }
 function newView(){ const a=anPrefs(); if((a.views||[]).length>=20){ toast('Max 20 view sections'); return; } VDRAFT={id:null,name:'',source:'completed',group:'day',chart:'line',tags:[],types:[]}; VDRAFT_OPENED=JSON.stringify(VDRAFT); drawViewBuilder(); }
@@ -4924,7 +4943,7 @@ function drawViewBuilder(){
     h+='<label>Chart</label>'+seg('chart',V_CHARTS);
     if(VDRAFT.source!=='metric'){
       h+='<label>Only these types (optional)</label><div class="seg vSeg">'+V_TYPES.map(o=>'<button class="'+((VDRAFT.types||[]).indexOf(o[1])>=0?'on':'')+'" onclick="vToggleType(\''+o[1]+'\')">'+o[0]+'</button>').join('')+'</div>';
-      if(S.tags.length){ h+='<label>Only these tags (optional)</label><div class="tagEdit">'+S.tags.map(g=>'<span class="tagChip'+((VDRAFT.tags||[]).indexOf(g.id)>=0?' on':'')+'" style="--tc:'+cssColor(g.color)+'" onclick="vToggleTag(\''+jsq(g.id)+'\')">'+esc(g.name)+'</span>').join('')+'</div>'; }
+      if(S.tags.length){ h+='<label>Only these tags (optional)</label><div class="tagEdit">'+S.tags.map(g=>'<span class="tagChip'+((VDRAFT.tags||[]).indexOf(g.id)>=0?' on':'')+'" style="--tc:'+cssColor(g.color)+'" onclick="vToggleTag(\''+jsq(g.id)+'\')"'+btnA('','pressed',(VDRAFT.tags||[]).indexOf(g.id)>=0)+'>'+esc(g.name)+'</span>').join('')+'</div>'; }
     }
   } else {
     h+='<div class="mHint">This view shows a fixed summary layout and ignores grouping, chart and filters.</div>';
@@ -5006,10 +5025,10 @@ function refreshAnalytics(){
   h+=anViewsUI(from,to);
   h+='<details class="anDetails" ontoggle="anDetailsToggle(this)"'+(wasOpen?' open':'')+'><summary>🔎 Full activity detail (reps, adherence, streaks, event log)</summary><div class="anDetailWrap">'+(wasOpen?anDetailDashboard(from,to):'')+'</div></details>';
   // The event feed moved to the Activity tab (CR-KT-012); link to it for this period.
-  h+='<div class="anNote"><span class="evLink" onclick="evOpenActivityRange('+Math.round(wf[0])+','+Math.round(wf[1])+')">See activity for this period &rarr;</span></div>';
+  h+='<div class="anNote"><span class="evLink" onclick="evOpenActivityRange('+Math.round(wf[0])+','+Math.round(wf[1])+')"'+btnA()+'>See activity for this period &rarr;</span></div>';
   body.innerHTML=h;
   bindHeatTooltips();
-  bindTips('.spkPt'); bindTips('.spkHit'); bindTips('.barHit');
+  bindTips('.spkHit'); bindTips('.barHit');
   if(VDRAFT){ if(MBUILD) drawMetricEditor(); else drawViewBuilder(); }
   bindMetricChips();
   if(MEDIT && !MBUILD) drawMetricEditor();
@@ -5030,14 +5049,15 @@ function anDetailDashboard(from,to){
   let h='';
   h+='<div class="anSection">Reps metric</div>';
   h+='<div class="anChips" id="anMetricChips">'+
-     p.metrics.map(m=>'<span class="anChip'+(m.id===p.activeMetric?' on':'')+'" data-mid="'+esc(String(m.id))+'">'+esc(m.name)+'</span>').join('')+
-     '<span class="anChip" id="anMetricAdd" style="border-style:dashed">+ add</span></div>';
+     p.metrics.map(m=>'<span class="anChip'+(m.id===p.activeMetric?' on':'')+'" data-mid="'+esc(String(m.id))+'"'+btnA('','pressed',m.id===p.activeMetric)+'>'+esc(m.name)+'</span>').join('')+
+     '<span class="anChip" id="anMetricAdd" style="border-style:dashed"'+btnA('Add metric')+'>+ add</span></div>';
   h+='<div id="anMetricEdit"></div>';
   const M=anActiveMetric();
   const kw = M ? (M.exact ? (M.name) : (M.keyword||'')) : '';  // for display text only
   const mname = M ? M.name : '(no metric)';
   const reps=anCumulativeReps(M,from,to);
-  const series=anRepsSeries(M,from,to);
+  const sparse=anRepsSeries(M,from,to), series=anFillDays(sparse,from,to,true);   // every day of the window has its place
+  if(series.length) sparse.forEach(s=>{ if(s.d<series[0].d) series[0].v+=s.v; });   // cut off by AN_FILL_MAX_DAYS: stays in the sum
   const mile=anMilestones(M);
   // --- active metric: totals over time ---
   h+='<div class="anSection">'+esc(mname)+' &mdash; totals over time</div>';
@@ -5070,7 +5090,7 @@ function anDetailDashboard(from,to){
     h+='<div class="anNote">'+(mile.activityDays-mile.repDays)+' active day(s) have no exact tap count in the Habitica export (exact-only policy: they count as activity but contribute 0 reps, so totals are a verified floor, never estimated).</div>';
   }
   // --- reps per day (non-cumulative): repetitions done on each day ---
-  const daily=anFillDays(anRepsSeries(M,from,to),from,to);   // {d, v=reps that day}, 0-filled
+  const daily=anFillDays(sparse,from,to,true);   // {d, v=reps that day}, 0-filled
   const dailyTips=daily.map(s=>'📅 '+fmtDate(s.d)+'\n🔁 '+s.v.toLocaleString()+' reps');
   h+='<div class="anSection">'+esc(mname)+' &mdash; reps per day</div>';
   h+='<div class="anCard full"><div class="k">Repetitions done each day</div>'+svgSpark(daily,false,'var(--mp)',60,dailyTips)+'</div>';
@@ -5090,7 +5110,7 @@ function anDetailDashboard(from,to){
   const totals=anAllMetricTotals(from,to);
   const cmp=anCompareSeries(from,to);
   // placed by date: every day of the window gets its place, also the ones without reps
-  if(cmp.days.length) cmp.days=anFillDays([{d:Math.min(localDayKey(from),cmp.days[0]),v:0}],from,to).map(x=>x.d);
+  if(cmp.days.length) cmp.days=anFillDays([{d:cmp.days[0],v:0}],from,to,true).map(x=>x.d);
   h+='<div class="anSection">All metrics &mdash; comparison</div>';
   h+='<div class="anCard full"><div class="k">Cumulative (all metrics, this window)</div>'+svgCompare(cmp)+'</div>';
   h+='<div class="anCards">';
@@ -5124,17 +5144,6 @@ function anDetailDashboard(from,to){
   h+=anLifecycleHTML(from,to);
   return h;
 }
-// Async, event-driven dashboard section. Proves the IDB read API end to end on
-// the data of interest: the "Kliky - aspoň 50" daily. Shows per-day completion
-// and, where subtask events exist, which subtasks were checked and at what time
-// of day. Falls back gracefully when there are no events yet (fresh install) or
-// IDB is unavailable. Existing history-based charts above are untouched.
-function findKlikyTask(){
-  return (S.tasks||[]).find(t=>/kliky/i.test(t.title||''))
-      || (S.tasks||[]).find(t=>/klik/i.test(t.title||'')) || null;
-}
-function timeOfDay(ts){ const d=new Date(ts); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
-function taskTitleById(id){ const t=(S.tasks||[]).find(x=>x.id===id); return t?t.title:'(deleted task)'; }
 // Event-detail view state (survives the async re-render).
 let _evFilterType='all'; // 'all', 'habit', 'daily', 'todo', 'system'
 let _evSearchQuery='';   // search string
@@ -5203,11 +5212,11 @@ function evOpenTaskHistory(id){
 function viewActivity(){
   let h='<div class="anWrap"><div class="anHeaderRow"><h2>&#128203; Activity</h2></div>';
   h+='<div class="evFilterRow" id="evRangeRow">'+EV_RANGES.map(r=>
-    '<span class="evFilterChip'+(!_evCustom&&_evRange===r[0]?' active':'')+'" onclick="evSetRange(\''+r[0]+'\')">'+r[1]+'</span>').join('')+'</div>';
+    '<span class="evFilterChip'+(!_evCustom&&_evRange===r[0]?' active':'')+'" onclick="evSetRange(\''+r[0]+'\')"'+btnA('','pressed',!_evCustom&&_evRange===r[0])+'>'+r[1]+'</span>').join('')+'</div>';
   if(_evCustom||_evTaskId){
     h+='<div class="evScopeRow">';
-    if(_evCustom) h+='<span class="evScopeChip">Analytics period <b onclick="evClearCustom()" title="Remove">&times;</b></span>';
-    if(_evTaskId) h+='<span class="evScopeChip">Task: '+esc(_evTaskTitle||'(untitled)')+' <b onclick="evClearTask()" title="Remove">&times;</b></span>';
+    if(_evCustom) h+='<span class="evScopeChip">Analytics period <b onclick="evClearCustom()" title="Remove"'+btnA('Remove: Analytics period')+'>&times;</b></span>';
+    if(_evTaskId) h+='<span class="evScopeChip">Task: '+esc(_evTaskTitle||'(untitled)')+' <b onclick="evClearTask()" title="Remove"'+btnA('Remove: this task only')+'>&times;</b></span>';
     h+='</div>';
   }
   h+='<div id="anEventDetail" class="anCard full"><div class="k">From IndexedDB event log</div><div class="anNote">Loading events&hellip;</div></div></div>';
@@ -5216,13 +5225,13 @@ function viewActivity(){
 // Called by render() after viewActivity() is in the DOM.
 function evRenderActivity(){
   const w=evRangeBounds();
-  renderEventDetail(w[0],w[1]);
+  return renderEventDetail(w[0],w[1]);
 }
 // Footer under the list: how many diagnostic rows the hideSyncDiag pref hid,
 // or a reminder that they are shown. Empty when there is nothing to say.
 function evDiagFooterHtml(hidden,shown,hideOn){
-  if(hideOn&&hidden>0) return '<div class="anNote evDiagFoot">'+hidden+' hidden (diagnostics) &middot; <span class="evLink" onclick="evToggleDiag(false)">Show</span></div>';
-  if(!hideOn&&shown>0) return '<div class="anNote evDiagFoot">Diagnostics shown &middot; <span class="evLink" onclick="evToggleDiag(true)">Hide</span></div>';
+  if(hideOn&&hidden>0) return '<div class="anNote evDiagFoot">'+hidden+' hidden (diagnostics) &middot; <span class="evLink" onclick="evToggleDiag(false)"'+btnA('Show diagnostics')+'>Show</span></div>';
+  if(!hideOn&&shown>0) return '<div class="anNote evDiagFoot">Diagnostics shown &middot; <span class="evLink" onclick="evToggleDiag(true)"'+btnA('Hide diagnostics')+'>Hide</span></div>';
   return '';
 }
 // Same pref as the Settings toggle (setHideSyncDiag) -- single source of truth.
@@ -5273,9 +5282,13 @@ function evSetFilter(type){
   _evPage=0;
   if(_evWin) renderEventDetail(_evWin[0],_evWin[1]);
 }
-function evSetSearch(query){
+let _evSearchT=null;
+// typing=true: from the search box; the whole log is read once typing rests, not for every key
+function evSetSearch(query,typing){
   _evSearchQuery=query||'';
   _evPage=0;
+  clearTimeout(_evSearchT); _evSearchT=null;
+  if(typing){ _evSearchT=setTimeout(()=>{ _evSearchT=null; if(TAB==='activity' && _evWin) renderEventDetail(_evWin[0],_evWin[1]); },200); return; }
   const input = document.querySelector('.evSearchInput');
   if(input) input.value = _evSearchQuery;
   if(_evWin) renderEventDetail(_evWin[0],_evWin[1]);
@@ -5445,13 +5458,13 @@ function renderEventDetail(from,to){
       ];
       h+='<div class="evFilterRow">';
       categories.forEach(c=>{
-        h+='<span class="evFilterChip'+(_evFilterType===c[0]?' active':'')+'" data-filter="'+c[0]+'" onclick="evSetFilter(\''+c[0]+'\')">'+c[1]+'</span>';
+        h+='<span class="evFilterChip'+(_evFilterType===c[0]?' active':'')+'" data-filter="'+c[0]+'" onclick="evSetFilter(\''+c[0]+'\')"'+btnA('','pressed',_evFilterType===c[0])+'>'+c[1]+'</span>';
       });
       h+='</div>';
 
       // Search bar
       h+='<div class="evSearchRow">'+
-         '<input type="text" id="evSearch" class="evSearchInput" placeholder="Search events or tasks..." value="'+esc(_evSearchQuery)+'" oninput="evSetSearch(this.value)">'+
+         '<input type="text" id="evSearch" class="evSearchInput" placeholder="Search events or tasks..." value="'+esc(_evSearchQuery)+'" oninput="evSetSearch(this.value,true)">'+
          '<button class="evSearchReset" style="display:'+(_evSearchQuery?'block':'none')+'" onclick="evSetSearch(\'\')">&times;</button>'+
          '</div>';
 
@@ -5467,6 +5480,7 @@ function renderEventDetail(from,to){
         } else {
           chip.classList.remove('active');
         }
+        chip.setAttribute('aria-pressed', chip.getAttribute('data-filter') === _evFilterType);
       });
       
       // Sync search input safely without shifting focus or selection
@@ -5515,7 +5529,7 @@ function renderEventDetail(from,to){
       let rightSide = '';
 
       const cat = getEventCategory(e);
-      const titleHtml = e.taskTitle ? '<strong class="evTaskClick" onclick="event.stopPropagation();evSetSearch(\'' + jsq(e.taskTitle) + '\')">' + esc(e.taskTitle) + '</strong>' : '';
+      const titleHtml = e.taskTitle ? '<strong class="evTaskClick" onclick="event.stopPropagation();evSetSearch(\'' + jsq(e.taskTitle) + '\')"' + btnA('Search for ' + e.taskTitle) + '>' + esc(e.taskTitle) + '</strong>' : '';
 
       const _NEWK={create:1,edit:1,delete:1,uncomplete:1,rewardCreate:1,rewardEdit:1,rewardDelete:1,purchase:1,restore:1};
       if (e.kind === 'subtask') {
@@ -5704,7 +5718,7 @@ function renderEventDetail(from,to){
          '    <div class="evDesc">'+desc+'</div>'+
          '    <div class="evMetaRow">'+
          '      <span class="evBadge '+badgeClass+'">'+badgeName+'</span>'+
-         '      <span class="evTime">'+fullTime+'</span>'+
+         '      <span class="evTime"'+btnA('Details, '+fullTime)+'>'+fullTime+'</span>'+
          '      '+mark+devLabel+
          '    </div>'+
          '  </div>'+
@@ -5773,13 +5787,25 @@ function anHeatmapHTML(from,to,inten,maxI){
 }
 
 function savePlace(){ _view.tab = TAB; try{ localStorage.setItem(VIEW_KEY, JSON.stringify(_view)); }catch(e){} }
-function saveScroll(){ _view.scroll[TAB]=window.scrollY||window.pageYOffset||0; savePlace(); }
-function restoreScroll(){
-  const y=_view.scroll[TAB]||0;
+// _scrollWait: the place of this render is still to be restored; list=true: the Activity list is
+// not there yet, so the page is short and its position is not the user's.
+let _scrollWait=null, _drawnTab=null;
+function saveScroll(){ if(!(_scrollWait && _scrollWait.list)) _view.scroll[TAB]=window.scrollY||window.pageYOffset||0; savePlace(); }
+// `ready`: promise of content that is still being read (the Activity list).
+function restoreScroll(ready){
+  const y=_view.scroll[TAB]||0, mine=_scrollWait={list:!!ready};
   // wait a frame so the freshly-rendered content has height
-  requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo(0,y)));
+  const go=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    if(_scrollWait!==mine) return;   // a newer render does it
+    _scrollWait=null; window.scrollTo(0,y);
+  }));
+  if(ready && ready.then) ready.then(go,go); else go();
 }
 function render(){
+  // same screen again: stay where the user is now, the stored place can be 400 ms old
+  if(_drawnTab===TAB && !_scrollWait) _view.scroll[TAB]=window.scrollY||window.pageYOffset||0;
+  _drawnTab=TAB;
+  let ready=null;
   saveFocus();
   // tearing down #view orphans any in-flight drag node; clear all drag state
   // first so a lingering ghost/listeners can't freeze the next screen.
@@ -5794,13 +5820,14 @@ function render(){
   if(TAB==='activity'){
     const evNew = evOld && document.getElementById('anEventDetail');
     if(evNew && evNew!==evOld) evNew.replaceWith(evOld);
-    evRenderActivity();
+    const drawn=evRenderActivity();
+    if(!evOld || _scrollWait) ready=drawn;   // the shown list keeps its height, else wait for it
   }
   document.body.classList.toggle('tab-analytics', TAB==='analytics');
   document.body.classList.toggle('bootSyncing', _bootRolloverPending); // D3 todo 11 layer 2
-  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===TAB));
+  document.querySelectorAll('nav button').forEach(b=>{ b.classList.toggle('on',b.dataset.tab===TAB); if(b.dataset.tab===TAB) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
   if(TAB!=='analytics' && TAB!=='activity') enableDragReorder();
-  restoreScroll();
+  restoreScroll(ready);
   restoreFocus();
 }
 // persist scroll continuously (lightweight, debounced)
@@ -6209,6 +6236,7 @@ function commitSubOrder(taskId) {
   // The rows on screen are not this checklist (a sync changed it): no order to store,
   // and writing only the rows found would delete the others.
   if (newChecklist.length !== task.checklist.length) { render(); return; }
+  if (newChecklist.every((c, i) => c === task.checklist[i])) return; // dropped where it was: nothing to store
   
   task.checklist = newChecklist;
   task.updatedAt = now();
@@ -6782,7 +6810,7 @@ function attThumbImg(sha, cls){
 function attRailItem(t){
   const a = attList(t);
   if(!a.length) return '';
-  return '<span class="attRow" title="Images" onclick="event.stopPropagation();attOpenViewer(\'' + jsq(String(t.id)) + '\',0)">' +
+  return '<span class="attRow" title="Images" onclick="event.stopPropagation();attOpenViewer(\'' + jsq(String(t.id)) + '\',0)"' + btnA('Show images') + '>' +
     attThumbImg(a[0].sha, 'attThumb') + (a.length > 1 ? '<b class="attMore">+' + (a.length - 1) + '</b>' : '') + '</span>';
 }
 // Editor sheet section (reads EDIT).
@@ -6791,7 +6819,7 @@ function attEditorBlock(t){
   const adding = ATT_ADDING !== null && ATT_ADDING === t;
   let h = '<div id="eAttBlock"><label>Images</label><div class="attGrid" id="eAtt">';
   a.forEach(function(x, i){
-    h += '<div class="attItem" onclick="attOpenViewerEdit(' + i + ')">' + attThumbImg(x.sha, 'attThumb') +
+    h += '<div class="attItem" onclick="attOpenViewerEdit(' + i + ')"><span class="attOpen"' + btnA('Show image ' + (i + 1)) + '>' + attThumbImg(x.sha, 'attThumb') + '</span>' +
       '<button type="button" class="attDel" title="Remove image" onclick="event.stopPropagation();attRemove(' + i + ')">✕</button></div>';
   });
   h += '</div>';
@@ -7060,9 +7088,9 @@ function drawSheet(){
   }
   if(t.type!=='habit'){
     h+='<label>Checklist (subtasks)</label><div class="checklist" id="eCheck">'+
-      (t.checklist||[]).map((c,i)=>'<div class="ci" draggable="true" data-idx="'+i+'">'+
+      (t.checklist||[]).map((c,i)=>'<div class="ci" draggable="false" data-idx="'+i+'">'+
         '<div class="ci-drag-handle">☰</div>'+
-        '<div class="box '+(c.done?'on':'')+'" onclick="EDIT.checklist['+i+'].done=!EDIT.checklist['+i+'].done;drawSheet()">'+(c.done?'✔':'')+'</div>'+
+        '<div class="box '+(c.done?'on':'')+'" onclick="EDIT.checklist['+i+'].done=!EDIT.checklist['+i+'].done;drawSheet()"'+btnA('Done: '+(c.text||'subtask'),'checked',c.done)+'>'+(c.done?'✔':'')+'</div>'+
         '<input type="text" value="'+esc(c.text)+'" oninput="EDIT.checklist['+i+'].text=this.value">'+
         '<button class="del" onclick="EDIT.checklist.splice('+i+',1);drawSheet()">✕</button></div>').join('')+
       '<button class="btn ghost" style="padding:8px" onclick="addSubtask()">+ Add subtask</button></div>';
@@ -7527,7 +7555,7 @@ function buyShopItem(id){
 // data-tip; call bindTips('.infoTip') after injecting the markup). First line of
 // the tip is the bold title, the rest is the body.
 function infoIcon(tip){
-  return '<span class="infoTip" tabindex="0" role="img" aria-label="More info" data-tip="'+esc(tip)+'">&#9432;</span>';
+  return '<span class="infoTip" '+btnA('More info')+' data-tip="'+esc(tip)+'">&#9432;</span>';
 }
 function openSettings(){
   const sheet=document.getElementById('sheet');
@@ -7553,7 +7581,7 @@ function openSettings(){
            '</div>'+
          '</div>'+
          '<div class="caAvatarCtl">'+
-           '<input type="text" id="setFace" class="caFace" value="'+esc(S.char.face)+'" maxlength="2" placeholder="emoji" onchange="setCharFace(this.value)">'+
+           '<input type="text" id="setFace" class="caFace" value="'+esc(S.char.face)+'" placeholder="emoji" onchange="setCharFace(this.value)">'+
            '<div class="browseGroup">'+
              '<button class="btn ghost" type="button" onclick="document.getElementById(\'faceFile\').click()">Browse image</button>'+
            '</div>'+
@@ -7629,7 +7657,7 @@ function openSettings(){
   } else {
     h+='<div class="small">Sync module not loaded.</div>';
   }
-  h+='<div class="colTitle"><h2 style="font-size:13px;flex:none">Backup &amp; transfer</h2>'+infoIcon('Backup & transfer\nYour progress lives only on this device. Export a file to back up or move to another phone, then import it there to continue. Export now includes your full event log (subtask/tap/completion history), so one file is a complete backup.')+'</div>';
+  h+='<div class="colTitle"><h2 style="font-size:13px;flex:none">Backup &amp; transfer</h2>'+infoIcon('Backup & transfer\n'+(typeof syncCfg==="function" && syncCfg().enabled ? 'Your progress is kept on this device and synced with your Dropbox.' : 'Your progress lives only on this device.')+' Export a file to back up or move to another phone, then import it there to continue. Export now includes your full event log (subtask/tap/completion history), so one file is a complete backup.')+'</div>';
   h+='<div class="settingsRow"><button class="btn ghost" onclick="exportData()">Export</button>'+
     '<button class="btn ghost" onclick="document.getElementById(\'importFile\').click()">Import</button>'+
     '<button class="btn ghost" onclick="openRestorePicker()">Restore Snapshot</button></div>';
@@ -7929,7 +7957,7 @@ function resetEverything() {
     if(typeof syncBasePut==='function') syncBasePut(null);
     if(typeof _idbWriteState==='function') _idbWriteState(null).catch(function(){});
     localStorage.removeItem(STORE_KEY);
-    try{ localStorage.removeItem(VIEW_KEY); _view.scroll = {}; }catch(e){}
+    try{ localStorage.removeItem(VIEW_KEY); _view.scroll = {}; _drawnTab = null; }catch(e){}
     const seq = _topSeq();
     S = freshState();
     S.__seq = seq;
@@ -7962,10 +7990,8 @@ function setHaptics(n){ S.prefs.haptics=!!n; save(); closeOpt(); openSettings();
 function setHideSyncDiag(n){ S.prefs.hideSyncDiag=!!n; save(); closeOpt(); openSettings(); render(); }
 function setHideConflictDecisions(n){ S.prefs.hideConflictDecisions=!!n; save(); closeOpt(); openSettings(); render(); }
 function setShowStreaks(n){ S.prefs.showStreaks=!!n; save(); closeOpt(); openSettings(); render(); }
-function setCardThick(px){ let n=parseInt(px,10); if(!isFinite(n)) n=0; n=Math.min(60,Math.max(0,n)); S.prefs.cardThick=n; applyCardThick(); save(); closeOpt(); openSettings(); }
 function setSaveBtnTop(n){ S.prefs.saveBtnTop=!!n; save(); closeOpt(); if(EDIT) drawSheet(); else if(REDIT) openReward(REDIT.id); openSettings(); }
-function setExportIntervalDays(){ /* retained as defensive no-op; no live callers after autoBackup migration */ }
-function setAutoBackupTiers(patch){ S.prefs.autoBackupEnabled = Object.assign({}, S.prefs.autoBackupEnabled||{fourHour:false,daily:false,weekly:false,monthly:false}, patch); save(); closeOpt(); openSettings(); }
+function setAutoBackupTiers(patch){ S.prefs.autoBackupEnabled = Object.assign({}, S.prefs.autoBackupEnabled||{fourHour:false,daily:false,weekly:false,monthly:false}, patch); save(); openSettings(); openOpt('autoBackup'); }   // several can be ticked: the menu stays
 function setPause(n){ S.prefs.paused=!!n; S.prefs.pausedAt=now(); if(n && !Array.isArray(S.prefs.pausedDays)) S.prefs.pausedDays=[]; save(); closeOpt(); openSettings(); renderStats(); }
 function setCharName(v){ S.char.name=(v||'').trim()||'Adventurer'; save(); renderStats(); }
 function setDeviceName(v){
@@ -7994,7 +8020,17 @@ function setDeviceName(v){
     deviceId:devId, deviceName:name, prevDeviceName:prevName});
   openSettings();
 }
-function setCharFace(v){ S.char.face=(v||'🧙'); save(); renderStats(); }
+// One emoji as the eye sees it (many are longer than 2 characters), or up to two letters.
+function faceText(v){
+  v=(v||'').trim();
+  let ch=Array.from(v);
+  try{ ch=[...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(v)].map(x=>x.segment); }catch(e){}
+  return ch.slice(0, ch[0] && ch[0].length>1 ? 1 : 2).join('');
+}
+function setCharFace(v){
+  S.char.face=faceText(v)||'🧙'; save(); renderStats();
+  const el=document.getElementById('setFace'); if(el) el.value=S.char.face;
+}
 // --- Settings rows + foreground options menu -------------------------------
 // Build one tappable row: a label + short description on the left, current
 // value + chevron on the right. Tapping opens the matching options menu.
@@ -8088,7 +8124,7 @@ function openCat(catKey){
       h += '<div class="catSetting">'+
         '<div class="catSettingMain">'+
           '<div class="catSettingLabel">'+esc(s.label)+'</div>'+
-          '<label class="toggle"><input type="checkbox" '+(val?'checked':'')+' onchange="setCatToggle(\''+s.key+'\',this.checked);openCat(\''+catKey+'\')"><span class="slider"></span></label>'+
+          '<label class="toggle"><input type="checkbox" aria-label="'+esc(s.label)+'" '+(val?'checked':'')+' onchange="setCatToggle(\''+s.key+'\',this.checked);openCat(\''+catKey+'\')"><span class="slider"></span></label>'+
         '</div>'+
         '<div class="catSettingDesc">'+esc(s.desc)+'</div>'+
       '</div>';
@@ -8104,7 +8140,7 @@ function openCat(catKey){
       } else if(s.key === 'notifications'){
         curVal = S.prefs.notificationsEnabled?'On':'Off';
       }
-      h += '<div class="catSetting" onclick="openOpt(\''+s.key+'\')">'+
+      h += '<div class="catSetting" onclick="openOpt(\''+s.key+'\')"'+btnA()+'>'+
         '<div class="catSettingMain">'+
           '<div class="catSettingLabel">'+esc(s.label)+'</div>'+
           '<div class="catSettingVal">'+esc(curVal)+' ›</div>'+
@@ -8186,27 +8222,6 @@ function openOpt(key){
         'onchange="setDragDelay(this.value)">'+
       '<div class="sEnds"><span>100</span><span>300</span></div>'+
       '</div>';
-  } else if(key==='cardThick'){
-    const cp=(S.prefs.cardThick==null?0:Math.min(60,Math.max(0,S.prefs.cardThick)));
-    h+='<h4>Card thickness</h4>';
-    h+='<p class="optHint">Minimum height of each card. Short cards grow first; taller cards (with streaks, counters) are only affected at higher values.</p>';
-    h+='<div class="optSlide">'+
-      '<div class="sVal"><span id="cpVal">'+(cp===0?'Default':('+'+cp+' px'))+'</span></div>'+
-      '<input type="range" id="cpRange" min="0" max="60" step="1" value="'+cp+'" '+
-        'oninput="S.prefs.cardThick=+this.value;applyCardThick();document.getElementById(\'cpVal\').textContent=(this.value===\'0\'?\'Default\':(\'+\'+this.value+\' px\'))" '+
-        'onchange="setCardThick(+this.value)">'+
-      '<div class="sEnds"><span>Default</span><span>+60 px</span></div>'+
-      '</div>';
-    h+='<button type="button" class="btn ghost" style="margin-top:10px" onclick="setCardThick(0)">Reset to default</button>';
-  }
-  if(key==='saveBtnTop'){
-    const sv=S.prefs.saveBtnTop;
-    h+='<h4>Save button position</h4>';
-    h+='<p class="optHint">Where the Save button sits in the edit sheet. "Top" centers it next to the title ("Edit To-Do" / "Edit Daily" / "Edit Habit"); "Bottom" keeps it at the foot of the sheet next to Cancel.</p>';
-    h+='<div class="optChoices">';
-    h+='<button type="button" class="'+(sv?'on':'')+'" onclick="setSaveBtnTop(true)">Top</button>';
-    h+='<button type="button" class="'+(sv?'':'on')+'" onclick="setSaveBtnTop(false)">Bottom</button>';
-    h+='</div>';
   } else if(key==='autoBackup'){
     const _ab=S.prefs.autoBackupEnabled||{fourHour:false,daily:false,weekly:false,monthly:false};
     h+='<h4>Auto-backup to Dropbox</h4>';
@@ -8216,8 +8231,8 @@ function openOpt(key){
      ['daily','Daily','Runs on first sync after local midnight','keeps last 7'],
      ['weekly','Weekly','Runs on first sync after Monday midnight','keeps last 4'],
      ['monthly','Monthly','Runs on first sync after 1st-of-month','keeps last 4']].forEach(function(t){
-      h+='<div class="optTier" onclick="setAutoBackupTiers({'+t[0]+':!S.prefs.autoBackupEnabled.'+t[0]+'})">'+
-        '<span class="optTierCheck">'+(_ab[t[0]]?'\u2611':'\u2610')+'</span>'+
+      h+='<div class="optTier" onclick="setAutoBackupTiers({'+t[0]+':!S.prefs.autoBackupEnabled.'+t[0]+'})"'+btnA('','checked',_ab[t[0]])+'>'+
+        '<span class="optTierCheck" aria-hidden="true">'+(_ab[t[0]]?'\u2611':'\u2610')+'</span>'+
         '<span class="optTierLabel">'+t[1]+'</span>'+
         '<span class="optTierMeta">('+t[3]+')</span>'+
         '<div class="optTierDesc">'+t[2]+'</div>'+
@@ -8225,36 +8240,6 @@ function openOpt(key){
     });
     h+='</div>';
     h+='<p class="optHint" style="margin-top:12px">Local IndexedDB snapshots (automatic) are separate from these Dropbox export backups.</p>';
-  }
-  if(key==='haptics'){
-    const hv=S.prefs.haptics!==false;
-    h+='<h4>Haptics</h4>';
-    h+='<p class="optHint">Vibration feedback when you tap buttons, check tasks, and complete dailies. Requires device support.</p>';
-    h+='<div class="optChoices">';
-    h+='<button type="button" class="'+(hv?'on':'')+'" onclick="setHaptics(1)">On</button>';
-    h+='<button type="button" class="'+(hv?'':'on')+'" onclick="setHaptics(0)">Off</button>';
-    h+='</div>';
-    h+='<p class="optHint" style="margin-top:8px">If buzz() returns "accepted" but no vibration is felt: Android DND / Silent mode suppresses vibration silently. The API has no way to detect this.</p>';
-    var _bd=getBuzzDiag();
-    h+='<div class="small" style="margin-top:6px">API: <b>'+_bd.type+'</b> &middot; Last: <b>'+( _bd.lastResult===null?'(none)':''+_bd.lastResult)+'</b> &middot; Count: <b>'+_bd.count+'</b></div>';
-    h+='<button type="button" class="btn ghost" style="margin-top:10px" onclick="var r=buzz(50);toast(\'Vibrate returned: \'+r);openOpt(\'haptics\')">Test vibration</button>';
-  }
-  if(key==='hideSyncDiag'){
-    const hd=!!S.prefs.hideSyncDiag;
-    h+='<h4>Hide sync & diagnostic events</h4>';
-    h+='<p class="optHint">When On, background sync (conflict resolved) and diagnostic events are hidden from the Activity Feed. Your task activity and exports stay visible. Turn Off to see everything for debugging.</p>';
-    h+='<div class="optChoices">';
-    h+='<button type="button" class="'+(hd?'on':'')+'" onclick="setHideSyncDiag(1)">On</button>';
-    h+='<button type="button" class="'+(hd?'':'on')+'" onclick="setHideSyncDiag(0)">Off</button>';
-    h+='</div>';
-  } else if(key==='hideConflictDecisions'){
-    const hc=!!S.prefs.hideConflictDecisions;
-    h+='<h4>Hide conflict decisions</h4>';
-    h+='<p class="optHint">When On, sync conflict resolution events are hidden from the Activity Feed. This is independent of "Hide sync & diagnostic events". Turn Off to see conflict history for debugging.</p>';
-    h+='<div class="optChoices">';
-    h+='<button type="button" class="'+(hc?'on':'')+'" onclick="setHideConflictDecisions(1)">On</button>';
-    h+='<button type="button" class="'+(hc?'':'on')+'" onclick="setHideConflictDecisions(0)">Off</button>';
-    h+='</div>';
   }
   else if(key==='pause'){
     const pv=!!S.prefs.paused;
@@ -9047,7 +9032,7 @@ function showExportChooser(blob, filename, eventCount, opts) {
   h += '<button class="btn ghost" id="exportCancelBtn">Cancel</button>';
   h += '</div>';
   if (!canShareFiles) {
-    h += '<div class="small" style="margin-top:8px">Sharing isn\'t available in this browser (needs Android Chrome over HTTPS). Use \'Save to device\'.</div>';
+    h += '<div class="small" style="margin-top:8px">Sharing isn\'t available in this browser (needs Android Chrome over HTTPS). Use \'Save to this device\'.</div>';
   }
   
   sheet.innerHTML = h;
@@ -9962,6 +9947,8 @@ const LAYERS=['scrim','optScrim','confirmOverlay','deathOverlay'];
 const layerShown=id=>{ const el=document.getElementById(id); return !!(el && el.classList.contains('show')); };
 let _layerPushed=false, _layerBacking=false;   // our entry is in the history / our own history.back() is on its way
 try{ _layerPushed=!!(history.state && history.state.layer); }catch(e){}
+// Closing a window goes one step back: the browser must not scroll to an older place then.
+try{ history.scrollRestoration='manual'; }catch(e){}
 function layerSync(){
   if(_layerBacking) return;                     // popstate calls this again
   const open=LAYERS.some(layerShown);

@@ -30,7 +30,7 @@ const api = new Function(
   'function metaRow(){ return ""; }\n' +
   'function rail(){ return ""; }\n' +
   'function repsPerTap(){ return 1; }\n' +
-  ex('esc') + '\n' + ex('jsq') + '\n' + ex('taskCard') + '\n' + ex('habitCard') + '\n' + ex('renderSelectedHabits') + '\n' +
+  ex('esc') + '\n' + ex('btnA') + '\n' + ex('jsq') + '\n' + ex('taskCard') + '\n' + ex('habitCard') + '\n' + ex('renderSelectedHabits') + '\n' +
   'return { esc, taskCard, habitCard, renderSelectedHabits };'
 )();
 
@@ -105,9 +105,11 @@ assert('ID5 esc("a\'b") === "a&#39;b"', api.esc("a'b") === 'a&#39;b');
 const UID = 'lz3k9abc12';
 const HEAD_TASK = "<div class=\"task todo \" draggable=\"true\" data-id=\"lz3k9abc12\" data-list=\"tasks\"><div class=\"valdot\" style=\"background:#fff\"></div><div class=\"check\" onclick=\"toggle('lz3k9abc12',event)\"><span class=\"ckbox\"></span></div><div class=\"body\" onclick=\"openEdit('lz3k9abc12')\"><div class=\"ttl\">Buy milk</div></div></div>";
 const HEAD_HABIT = "<div class=\"task habit\" draggable=\"true\" data-id=\"lz3k9abc12\" data-list=\"tasks\"><div class=\"valdot\" style=\"background:#fff\"></div><div class=\"check hbtn up\" onclick=\"scoreHabit('lz3k9abc12',1,event)\">+</div><div class=\"body\" onclick=\"openEdit('lz3k9abc12')\"><div class=\"ttl\">Pushups</div></div><div class=\"check hbtn down\" onclick=\"scoreHabit('lz3k9abc12',-1,event)\">−</div></div>";
+// The keyboard/screen reader attributes of btnA() came later and carry no id: left out of the comparison.
+const noA11y = h => h.replace(/ role="(?:button|checkbox)" tabindex="0"(?: aria-(?:checked|pressed)="(?:true|false)")?(?: aria-label="[^"]*")?/g, '');
 assert('ID6 uid()-shaped id renders byte-identical to HEAD (taskCard, habitCard)',
-  api.taskCard({ id: UID, type: 'todo', title: 'Buy milk' }) === HEAD_TASK &&
-  api.habitCard({ id: UID, type: 'habit', title: 'Pushups' }) === HEAD_HABIT);
+  noA11y(api.taskCard({ id: UID, type: 'todo', title: 'Buy milk' })) === HEAD_TASK &&
+  noA11y(api.habitCard({ id: UID, type: 'habit', title: 'Pushups' })) === HEAD_HABIT);
 
 // ---- ID7 line breaks in an id (review I1) --------------------------------
 // A synced id with \n or \r would end the JS string literal inside onclick and

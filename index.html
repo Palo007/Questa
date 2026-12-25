@@ -41,9 +41,6 @@
   .avatar.paused::after{content:' Zzz';font-size:10px;color:var(--muted);margin-left:2px;animation:zzz 1.5s ease-in-out infinite}
   @keyframes zzz{0%,100%{opacity:.4;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}
   .pauseBadge{font-size:10px;color:var(--muted);margin-left:8px;white-space:nowrap;opacity:.8}
-  .avatarSetRow{display:flex;gap:8px;align-items:stretch}
-  .avatarSetRow #setFace{flex:1 1 50%;min-width:0}
-  .avatarSetRow .btn{flex:1 1 50%;white-space:nowrap}
   .charAvatarRow{display:flex;gap:6px;align-items:flex-start;margin-top:4px;flex-wrap:nowrap}
   .charAvatarRow .caCol{display:flex;flex-direction:column;min-width:0}
   .charAvatarRow .caName{flex:1 1 auto;min-width:0}
@@ -135,8 +132,6 @@
   .task{background:var(--panel);border:1px solid var(--line);border-radius:10px;
     margin-bottom:6px;overflow:hidden;display:flex;align-items:stretch;min-height:var(--card-min-h,0);
     transition:transform .12s, opacity .2s}
-  .task.flash{animation:flash .5s}
-  @keyframes flash{0%{transform:scale(1)}40%{transform:scale(.98)}100%{transform:scale(1)}}
   .task .check{width:44px;flex:none;display:flex;align-items:center;justify-content:center;
     cursor:pointer;font-size:20px;border-right:1px solid var(--line);user-select:none}
   .task.daily .check{background:rgba(255,255,255,.03)}
@@ -260,8 +255,6 @@
   .anViewBody{margin:4px 0}
   .anMini{background:var(--panel);border:1px solid var(--line);color:var(--muted);border-radius:8px;
     padding:5px 11px;font-size:12px;cursor:pointer}
-  .anMiniFile{display:inline-flex;align-items:center;gap:2px}
-  .anViewTools{display:flex;gap:8px;margin:12px 4px;justify-content:flex-end;flex-wrap:wrap}
   .anSectionHeader {
     display: flex;
     justify-content: space-between;
@@ -303,7 +296,6 @@
     color: var(--ink);
     border-color: var(--muted);
   }
-  .vBuilder .mLabel{margin-top:12px}
   .vSeg{margin-top:4px}
   .anDetails{margin-top:16px;border-top:1px solid var(--line);padding-top:6px}
   .anDetails>summary{cursor:pointer;color:var(--muted);font-size:13px;padding:8px 4px;list-style:none}
@@ -317,7 +309,6 @@
   .anViewHead .anMini[disabled]{opacity:.3;cursor:default}
   .anAddView{margin:12px 4px}
   .anMini.anAddBtn{border-style:dashed;width:100%;padding:10px;color:var(--accent)}
-  .anHint2{font-weight:400;color:var(--muted);font-size:11px}
   .vPreview{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:4px;background:var(--panel)}
   .mMetricEditRow{margin:8px 0 2px}
   .adjRow{display:flex;gap:8px}
@@ -338,9 +329,6 @@
     border-radius:8px;padding:12px 0;font-size:16px;font-weight:700;cursor:pointer}
   .repQuick:active{background:var(--panel2)}
   .repQuick.on{background:var(--accent);border-color:var(--accent);color:#1a0f2e;font-weight:700}
-  .repActions{display:flex;gap:8px}
-  .repActions .btn{flex:1}
-  .repActions .btn[disabled]{opacity:.4;cursor:default}
   .valdot{width:10px;flex:none;align-self:stretch}
   .pill{font-size:10px;padding:1px 6px;border-radius:6px;background:#2a1947;border:1px solid var(--line)}
   .scrim{position:fixed;inset:0;background:rgba(10,5,20,.66);display:none;z-index:50;
@@ -403,7 +391,6 @@
   .setItem .setVal{display:block;width:100%;font-size:14px;font-weight:700;color:var(--accent);
     line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .setItem .setVal .chev{color:var(--muted);font-weight:400;font-size:11px;margin-left:1px}
-  .setItem .setDesc{display:none}
   /* Category buttons (Level 1) */
   .catBtnRow{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 10px}
   .catBtn{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;color:var(--ink);text-align:left;font-size:15px;cursor:pointer;flex:1 1 30%;min-width:140px;box-sizing:border-box}
@@ -425,6 +412,8 @@
   .toggle .slider::before{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;background:white;border-radius:50%;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,0.3)}
   .toggle input:checked+.slider{background:var(--accent)}
   .toggle input:checked+.slider::before{transform:translateX(18px)}
+  [role][tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  .infoTip:focus-visible{outline-offset:2px}
   .toggle input:focus-visible+.slider{outline:2px solid var(--accent);outline-offset:2px}
   /* Slider in category */
   .catSettingSlider{display:flex;align-items:center;gap:10px;flex:0 0 180px}
@@ -498,7 +487,8 @@
   nav button .ic{font-size:20px;display:block}
   /* active tab: soft accent tint */
   nav button.on{color:var(--accent);background:rgba(189,168,255,0.15)}
-  #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:60;
+  /* above every window: a message about the open menu must be readable */
+  #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:210;
     display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
   .toastMsg{background:#1d0f38;border:1px solid var(--accent);color:var(--ink);padding:7px 14px;
     border-radius:20px;font-size:13px;font-weight:700;animation:pop 2.4s forwards}
@@ -506,9 +496,10 @@
     padding:4px 12px;border-radius:12px;pointer-events:auto;cursor:pointer}
   .toastMsg.toastLong{animation:none;pointer-events:auto;cursor:pointer;max-width:min(92vw,420px);text-align:center}
   /* PWA-01: in-app list of reminders missed on earlier days (never a system notification) */
-  #missedReminders{position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:61;
+  #missedReminders{position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:49;
     width:min(420px,calc(100vw - 24px));max-height:45vh;overflow:auto;background:#1d0f38;border:1px solid var(--accent);
     color:var(--ink);border-radius:14px;padding:10px 12px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+  body.tab-analytics #missedReminders{z-index:61}   /* its sticky header is 60, its scrim 65 */
   #missedReminders[hidden]{display:none}
   #missedReminders .mrHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
   #missedReminders ul{list-style:none;margin:0;padding:0}
@@ -592,7 +583,11 @@
   .deathOverlay{position:fixed;inset:0;background:rgba(40,5,20,.92);z-index:70;display:none;
     align-items:center;justify-content:center;text-align:center;padding:30px}
   .deathOverlay.show{display:flex}
-  .deathOverlay .card{max-width:340px}
+  .deathOverlay .card{max-width:340px;max-height:90vh;overflow:auto}
+  /* a long text scrolls, the buttons stay in view */
+  #confirmOverlay.show .card{display:flex;flex-direction:column}
+  #confirmText{overflow:auto;min-height:0}
+  #confirmOverlay .settingsRow{flex:none}
   .deathOverlay h2{color:var(--red)}
 
   /* ---------- Analytics ---------- */
@@ -1128,16 +1123,16 @@
 <div class="scrim" id="scrim"><div class="sheet" id="sheet"></div></div>
 <div class="yScrim" id="yScrim"></div>
 <div class="optScrim" id="optScrim"><div class="optMenu" id="optMenu"></div></div>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <div id="missedReminders" role="region" aria-label="Missed reminders" hidden></div>
 <div id="lvlFlash"><b id="lvlFlashTxt"></b></div>
-<div class="deathOverlay" id="deathOverlay"><div class="card">
+<div class="deathOverlay" id="deathOverlay" role="alertdialog" aria-modal="true" aria-label="You died"><div class="card">
   <h2>You died!</h2>
   <p class="small">You ran out of Health. You lost a level and some gold, and your HP was restored. Be careful out there.</p>
   <button class="btn primary" onclick="document.getElementById('deathOverlay').classList.remove('show')">Continue</button>
 </div></div>
 
-<div class="deathOverlay" id="confirmOverlay" style="background:rgba(10,5,20,.88);z-index:100">
+<div class="deathOverlay" id="confirmOverlay" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText" style="background:rgba(10,5,20,.88);z-index:100">
   <div class="card" style="background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:24px;width:100%;max-width:340px;text-align:center;box-shadow:0 12px 36px rgba(0,0,0,.6)">
     <h2 id="confirmTitle" style="margin-top:0;font-size:18px;color:var(--ink)">Confirm Action</h2>
     <p class="small" id="confirmText" style="margin:14px 0 20px;font-size:13px;color:var(--muted);line-height:1.4"></p>

@@ -22,7 +22,7 @@ function assert(desc, cond) {
 function render(EDIT) {
   const sheet = { innerHTML: '' };
   const factory = new Function(
-    'EDIT', 'document', 'S', 'esc', 'uid', 'drawReminderEditor', 'tagEditorBlock',
+    'EDIT', 'document', 'S', 'esc', 'uid', 'drawReminderEditor', 'tagEditorBlock', 'btnA',
     drawSheetSrc + '\nreturn drawSheet;'
   );
   const drawSheet = factory(
@@ -32,6 +32,7 @@ function render(EDIT) {
     s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     () => 'uid1',
+    () => '',
     () => '',
     () => ''
   );

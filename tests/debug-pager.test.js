@@ -47,7 +47,8 @@ const escFn = extractFunction(appSrc, /^function esc\(s\)\{/, 'esc');
 // 2026-09-19: jsq was the missing dependency. The row builder calls it for
 // every row, so without it the whole render threw. If a future edit adds
 // another helper call inside renderEventDetail, P0 is what will catch it.
-const jsqFn = extractFunction(appSrc, /^function jsq\(s\)\{/, 'jsq');
+const jsqFn = extractFunction(appSrc, /^function jsq\(s\)\{/, 'jsq') + '\n' +
+  extractFunction(appSrc, /^function btnA\(/, 'btnA');
 
 const evStubs = 'var _evFilterType="all", _evPage=0, _evSearchQuery="";\n';
 const code =

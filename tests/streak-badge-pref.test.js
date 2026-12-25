@@ -40,7 +40,8 @@ function assert(desc, cond) {
 const railFn = extractFunction(appSrc, /^function rail\(t\)\{/, 'rail');
 const escFn  = extractFunction(appSrc, /^function esc\(s\)\{/, 'esc');
 // 2026-09-25 (PWA-22): rail wraps the id in jsq() inside onclick.
-const jsqFn  = extractFunction(appSrc, /^function jsq\(s\)\{/, 'jsq');
+const jsqFn  = extractFunction(appSrc, /^function jsq\(s\)\{/, 'jsq') + '\n' +
+  extractFunction(appSrc, /^function btnA\(/, 'btnA');
 
 // rail() calls these two only on the not-done/not-due-today branch. Returning
 // "due today" keeps the notdue badge out of the way unless a test asks for it.
@@ -48,7 +49,8 @@ const stubs = [
   'var __notDue = false;',
   'function isDailyDueToday(t){ return !__notDue; }',
   'function nextDueWeekday(t){ return "Mon"; }',
-  'var S = { prefs: {} };'
+  'var S = { prefs: {} };',
+  'var EXPANDED = {};'
 ].join('\n');
 
 const sandbox = { console };

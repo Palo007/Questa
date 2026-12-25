@@ -26,7 +26,8 @@ const renderBlock = extractSpan(
   'feed render helper block (_evWin..renderEventDetail end)'
 );
 const escFn = extractFunction(appSrc, /^function esc\(s\)\{/, 'esc');
-const jsqFn = extractFunction(appSrc, /^function jsq\(s\)\{/, 'jsq');
+const jsqFn = extractFunction(appSrc, /^function jsq\(s\)\{/, 'jsq') + '\n' +
+  extractFunction(appSrc, /^function btnA\(/, 'btnA');
 const tabsLine = extractLine(appSrc, /^const TABS=/, 'TABS declaration');
 const refreshAnalyticsSrc = extractFunction(appSrc, /^function refreshAnalytics\(\)\{/, 'refreshAnalytics');
 const renderFnSrc = extractFunction(appSrc, /^function render\(\)\{/, 'render');

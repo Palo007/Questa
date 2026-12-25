@@ -36,7 +36,7 @@ const api = new Function(
   'function createdMs(t){ return 0; }\n' +
   'function svgBars(){ return ""; }\n' +
   'var FILTEROPEN = true, TAGFILTER = {};\n' +
-  escSrc + '\n' + cssSrc + '\n' + listSrc + '\n' + legSrc + '\n' + sumSrc + '\n' + chipSrc + '\n' +
+  escSrc + '\n' + extractFunction(src, /^function btnA\(/, 'btnA') + '\n' + cssSrc + '\n' + listSrc + '\n' + legSrc + '\n' + sumSrc + '\n' + chipSrc + '\n' +
   jsqSrc + '\n' + barSrc + '\n' + edSrc + '\n' +
   tagColorsLine + '\n' +
   'return { cssColor, anListHTML, anRowLegend, anTagSummaryBody, tagChips, tagFilterBar, tagEditorBlock, TAG_COLORS };'

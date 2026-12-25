@@ -55,7 +55,7 @@ for (const file of ['count', 'count-shades']){
 }
 each('legacy', (i, o) => {
   const out = L.legacyToGame(i.save, i.zone, i.now, i.dev, i.gameId);
-  return out ? differ(unsaved(out), unsaved(game(o))) : 'no game';
+  return out ? differ(L.canon(out), L.canon(game(o))) : 'no game';
 });
 each('embers', (i, o) => {
   const g = game(i.game), v = L.virtues(g);

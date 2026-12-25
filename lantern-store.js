@@ -1,6 +1,6 @@
 // ============================================================================
 // lantern-store.js - where the shared story game is kept, and the counting call
-// build: v2026.12.25-1136   (the version stamp; sw.js refuses another one)
+// build: v2026.12.25-1332   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // The app gives everything it knows through use(host); no app globals here.
 //   events({from}) -> promise of log records, null when the read failed
@@ -80,6 +80,7 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
       wrote = true;
     };
     if (next.keepSafety && got.game !== undefined) set('safety', got.game);
+    if (next.dropSafety) set('safety', null);
     if (!broken || next.replaceBroken){
       const text = next.game ? L.canon(next.game) : null;
       const before = broken ? got.game : old.game && L.canon(old.game);
@@ -525,6 +526,55 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
     return held;
   });
 
-  return { use, read, change, onChange, countNow, started, noteAction, askSync, gameStep, gameForcePush, gameForcePull, unlink };
+  // ---------------------------------------------------------------- backups, snapshots, reset
+
+  // The own game for a backup or a snapshot: null unless it is started and readable.
+  async function exportGame(){
+    const held = await read();
+    return held.status === 'ok' && started(held.game) ? JSON.parse(L.canon(held.game)) : null;
+  }
+
+  async function snapshotText(){
+    const game = await exportGame();
+    return game && L.canon(game);
+  }
+
+  // Merge or Replace with a parsed game from a file. False when nothing was stored.
+  async function importGame(file, merge){
+    let done = false;
+    const after = await change(held => {
+      done = false;
+      if (held.status === 'newer') return null;
+      const own = held.status === 'ok' ? held.game : null;
+      if (own && merge) held.game = L.merge(own, file, 'IMPORT');
+      else {
+        held.game = L.replaceWith(own, file, host.now());
+        if (!merge && host.connected && host.connected()) held.local.pending = newId();
+        held.keepSafety = !!own || held.status === 'damaged';
+      }
+      held.replaceBroken = true;
+      done = true;
+      return held;
+    });
+    return done && after.status === 'ok';
+  }
+
+  // The hero of this device fell: the next scene can be the comeback.
+  const noteFall = () => change(held => {
+    if (held.status !== 'ok' || held.game.story.classId === null) return null;
+    held.game.comeback = [host.now(), held.game.comeback[1]];
+    held.game.saved = Math.max(held.game.saved, host.now());
+    return held;
+  });
+
+  // Removes the game, the local notes and the safety copy. linkNo still counts up.
+  const reset = () => change(held => {
+    const linkNo = held.local.linkNo + 1;
+    return { game: null, local: Object.assign(emptyLocal(), { linkNo: linkNo }), notes: [],
+      replaceBroken: true, dropSafety: true };
+  });
+
+  return { use, read, change, onChange, countNow, started, noteAction, askSync, gameStep, gameForcePush, gameForcePull, unlink,
+    exportGame, snapshotText, importGame, noteFall, reset, newId };
 })();
 if(typeof module!=="undefined") module.exports=LanternStore;

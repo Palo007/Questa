@@ -10,7 +10,7 @@ Same bytes in both repos. Each file: {"about", "cases":[{"name","in","out"}]}; g
 - legacy.json: in {save: the save file as TEXT, zone, now, dev, gameId}; out game.
 - backup-with-game.json: one plain (not tokenized, no _backup) backup; "lantern" stands directly before "events".
 
-Compare games by canonical text with saved set to 0 in count and legacy (merge, replace and canon compare saved too).
+Compare games by canonical text with saved set to 0 in count (merge, replace, legacy and canon compare saved too).
 ctx = {events:[E], history:[E], now: ms, zone: device zone, pausedDays:[day], pausedNow, virtueOf:{taskId: virtue} (missing = ""),
   stages:[{number, scenes:[id], shade}] (road = all scenes in order), finds:[id] in book order, random:[decimal TEXT of a signed 64-bit number, used in order],
   fullLantern: ms|null, fitShade}.

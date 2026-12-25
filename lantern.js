@@ -1,6 +1,6 @@
 // ============================================================================
 // lantern.js - the rules of the shared story game (no DOM, no storage, no clock)
-// build: v2026.12.25-1136   (the version stamp; sw.js refuses another one)
+// build: v2026.12.25-1332   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // The Android app has the same rules in Kotlin; tests/fixtures/lantern keeps both equal.
 var Lantern = (function(){   // var: after a failed load typeof Lantern is still safe
@@ -86,9 +86,20 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     return formatters.get(key);
   }
 
-  // The zone itself, else the device's zone, else the system's.
+  const ZONE_NAME = /^[A-Z][A-Za-z_]+(\/[A-Z][A-Za-z0-9_+-]*)+$/;
+
+  // "UTC" or an Area/Place name the system knows, not only in other letter case.
+  function knownZone(name){
+    if (name === 'UTC') return true;
+    const f = ZONE_NAME.test(name) && formatter(name);
+    if (!f) return false;
+    const real = f.resolvedOptions().timeZone;
+    return real === name || real.toLowerCase() !== name.toLowerCase();
+  }
+
+  // The game's zone if it is known, else the device's zone, else the system's.
   function usableZone(zone, device){
-    if (zone && formatter(zone)) return zone;
+    if (zone && knownZone(zone)) return zone;
     if (device && formatter(device)) return device;
     return '';
   }
@@ -182,6 +193,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
   function need(ok){ if (!ok) throw new Damaged(); }
 
   const int = v => Number.isSafeInteger(v) && v >= 0;
+  const time = v => int(v) && v <= 8640000000000000;
   const text = v => typeof v === 'string';
   const textOrNull = v => v === null || text(v);
   const bool = v => typeof v === 'boolean';
@@ -215,12 +227,12 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
 
   const openOk = v => v === null || record(v, { scene: text, kind: text, seed: seedText, answered: bool });
   const choiceOk = v => record(v, { scene: text, choice: text, tier: textOrNull,
-    dice: d => d === null || tuple(int, int)(d), bonus: int, target: int, skill: bool, ally: textOrNull, at: int });
+    dice: d => d === null || tuple(int, int)(d), bonus: int, target: int, skill: bool, ally: textOrNull, at: time });
   const shadeOk = v => record(v, { stage: int, health: int, carried: int,
     vow: w => w === null || tuple(text, text)(w), fellBy: textOrNull });
 
   function checkStory(s){
-    record(s, { at: int, dev: text, classId: textOrNull, prologueWalked: int, walked: int, spent: int,
+    record(s, { at: time, dev: text, classId: textOrNull, prologueWalked: int, walked: int, spent: int,
       skillUsedStage: int, allyUsedStage: int, welcome: bool, open: openOk, choices: listOf(choiceOk),
       shades: listOf(shadeOk), memories: listOf(text), items: listOf(text), words: listOf(tuple(text, text)) });
     sortUnique(s.shades, x => [x.stage]);
@@ -231,11 +243,11 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
   }
 
   const dayRow = tuple(day, v => v === 0 || v === 1, listOf(tuple(text, text)));
-  const linkRow = tuple(text, text, int);
+  const linkRow = tuple(text, text, time);
 
   function checkGame(g){
-    record(g, { v: x => x === VERSION, content: int, gameId: text, epoch: int, saved: int, zone: text,
-      startDay: day, comeback: tuple(int, int), story: checkStory, days: listOf(dayRow), strikeFrom: int,
+    record(g, { v: x => x === VERSION, content: int, gameId: text, epoch: int, saved: time, zone: text,
+      startDay: day, comeback: tuple(time, time), story: checkStory, days: listOf(dayRow), strikeFrom: time,
       strikes: listOf(tuple(day, text, int, int, int)), finds: listOf(tuple(day, text)),
       links: listOf(linkRow), taskLinks: listOf(linkRow) });
     sortUnique(g.days, x => [x[0]]);
@@ -268,12 +280,12 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
   // ---------------------------------------------------------------- new game, old saves
 
   function newGame(now, zone, dev, gameId){
-    const startDay = dayOf(now, zone);
+    const startDay = dayOf(now, zone, zone);
     return { v: VERSION, content: CONTENT, gameId: gameId, epoch: 0, saved: 0, zone: zone, startDay: startDay,
       comeback: [0, 0],
       story: { at: 0, dev: dev, classId: null, prologueWalked: 0, walked: 0, spent: 0, skillUsedStage: 0,
         allyUsedStage: 0, welcome: false, open: null, choices: [], shades: [], memories: [], items: [], words: [] },
-      days: [], strikeFrom: startOfDay(startDay, zone), strikes: [], finds: [], links: [], taskLinks: [] };
+      days: [], strikeFrom: startOfDay(startDay, zone, zone), strikes: [], finds: [], links: [], taskLinks: [] };
   }
 
   // The text of an old "lantern-road-save" file to a game; null when it is not one or is damaged.
@@ -293,16 +305,22 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     const s = save.state;
     const bySeq = rows => rows.slice().sort((a, b) => a.seq - b.seq);
     const byKey = rows => rows.sort((a, b) => cmp(a[0], b[0]));
-    const pairs = json => byKey(Object.entries(JSON.parse(json || '{}')));
+    // Anything but an object of texts counts as none.
+    const pairs = json => {
+      let map = null;
+      try { map = JSON.parse(json || '{}'); } catch (e) { /* unreadable */ }
+      return isObject(map) && Object.values(map).every(text) ? byKey(Object.entries(map)) : [];
+    };
     const choices = bySeq(save.choices).map(c => ({ scene: c.sceneId, choice: c.choiceId, tier: c.tier,
       dice: c.die1 > 0 ? [c.die1, c.die2] : null, bonus: c.bonus, target: c.target, skill: c.skillUsed,
       ally: c.allyTitle || null, at: c.at }));
     const game = newGame(now, zone, dev, gameId);
+    game.saved = now;
     game.startDay = s.startDay;
-    game.strikeFrom = startOfDay(s.strikeDay || dayOf(now, zone), zone);
+    game.strikeFrom = startOfDay(s.strikeDay || dayOf(now, zone, zone), zone, zone);
     game.comeback = [s.comebackPending ? now : 0, 0];
     Object.assign(game.story, {
-      at: Math.max(0, ...choices.map(c => c.at)), classId: s.classId, prologueWalked: s.prologueWalked,
+      at: choices.length ? choices[choices.length - 1].at : 0, classId: s.classId, prologueWalked: s.prologueWalked,
       walked: s.walked, spent: s.embersSpent, skillUsedStage: s.skillUsedStage,
       allyUsedStage: s.allyUsedStage || 0, welcome: s.welcomePending,
       open: s.openSceneId === null ? null :
@@ -314,7 +332,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
       items: bySeq(save.items).map(x => x.itemId),
       words: pairs(s.wordsJson) });
     game.days = daysFromCredits(save.credits);
-    game.strikes = rowsFromStrikes(save.strikes || []);
+    game.strikes = rowsFromStrikes(save.strikes || [], save.shades || [], zone);
     game.finds = (save.finds || []).map(f => [f.localDay, f.findId]);
     game.links = pairs(s.tagLinksJson).map(p => [p[0], p[1], 0]);
     game.taskLinks = pairs(s.taskLinksJson).map(p => [p[0], p[1], 0]);
@@ -332,10 +350,18 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     return [...days.values()];
   }
 
+  // Old rows booked a late habit tap (base 1) a day early: it goes to the day of its time.
+  function movedLate(x, vows, zone){
+    const base = vows.get(x.stage) === x.taskId ? x.strikes / 2 : x.strikes;
+    const next = addDays(x.localDay, 1);
+    return base === 1 && dayOf(x.at, zone, zone) === next ? Object.assign({}, x, { localDay: next }) : x;
+  }
+
   // One row per day, task and stage; taps count on over the stages in order of time.
-  function rowsFromStrikes(strikes){
+  function rowsFromStrikes(strikes, shades, zone){
     const rows = new Map(), taps = new Map();
-    for (const x of strikes.slice().sort((a, b) => a.at - b.at)){
+    const vows = new Map(shades.map(x => [x.stage, x.vowTaskId]));
+    for (const x of strikes.map(x => movedLate(x, vows, zone)).sort((a, b) => a.at - b.at)){
       const task = JSON.stringify([x.localDay, x.taskId]);
       taps.set(task, (taps.get(task) || 0) + 1);
       const key = JSON.stringify([x.localDay, x.taskId, x.stage]);
@@ -475,7 +501,9 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     });
   }
 
-  const titleOf = e => e.title && e.title.trim() ? e.title : 'A task';
+  // The same characters count as blank in the Android app.
+  const BLANK = /^[\t-\r \u{a0}\u{feff}\u{2028}\u{2029}\p{Zs}]*$/u;
+  const titleOf = e => e.title && !BLANK.test(e.title) ? e.title : 'A task';
 
   function strikePower(e, index, vow){
     const habit = e.kind !== 'complete';
@@ -491,7 +519,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     const groups = new Map();
     for (const e of events){
       if (e.logOnly) continue;
-      const booked = dayOf(e.at, opts.zone);
+      const booked = dayOf(e.at, opts.zone, opts.zone);
       const strikeDay = e.late && e.kind === 'complete' ? addDays(booked, -1) : booked;
       if (opts.fromDay && strikeDay < opts.fromDay) continue;
       const key = JSON.stringify([strikeDay, e.task]);
@@ -542,24 +570,27 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
   }
 
   function usualHealth(ctx, zone){
-    const fromDay = addDays(dayOf(ctx.now, zone), -PACE_DAYS);
+    const fromDay = addDays(dayOf(ctx.now, zone, zone), -PACE_DAYS);
     return shadeHealth(addStrikes([], ordered(ctx.history), { zone: zone, fromDay: fromDay, stage: 0, vow: null }));
   }
 
   function countDays(game, events, ctx, zone, used){
     for (const e of events){
-      const d = dayOf(e.at, zone);
+      const d = dayOf(e.at, zone, zone);
       if (d < game.startDay) continue;
       let row = game.days.find(x => x[0] === d);
       if (row && row[2].some(t => t[0] === e.task)) continue;
-      if (!row){
+      if (!row || !row[2].length){
         const previous = Math.max(0, ...countedDays(game).filter(x => x[0] < d && x[2].length).map(x => x[0]));
         const missed = previous && !ctx.pausedNow ? missedDays(previous, d, ctx.pausedDays) : 0;
         const returned = !game.days.some(x => x[0] > d && x[2].length);
         if (missed >= 3 && returned && game.story.classId !== null) game.story.welcome = true;
-        row = [d, missed > 0 ? 1 : 0, []];
-        game.days.push(row);
-        game.days.sort((a, b) => a[0] - b[0]);
+        if (!row){
+          row = [d, 0, []];
+          game.days.push(row);
+          game.days.sort((a, b) => a[0] - b[0]);
+        }
+        if (missed > 0) row[1] = 1;
       }
       row[2].push([e.task, has(ctx.virtueOf, e.task) ? ctx.virtueOf[e.task] : '']);
       row[2].sort((a, b) => cmp(a[0], b[0]));
@@ -597,7 +628,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
   function fullLantern(game, ctx, zone, stage){
     const at = ctx.fullLantern;
     if (at === null || at === undefined || at < game.strikeFrom) return null;
-    const d = dayOf(at, zone);
+    const d = dayOf(at, zone, zone);
     if (coveredTaps(game.strikes, d, '') !== 0) return null;
     addRow(game.strikes, d, '', stage, 3, 1);
     return { day: d, task: '', strikes: 3, title: 'Every daily of the day' };
@@ -605,7 +636,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
 
   function newFinds(game, ctx, zone){
     if (!ctx.finds.length) return false;
-    const first = dayOf(game.strikeFrom, zone);
+    const first = dayOf(game.strikeFrom, zone, zone);
     let used = 0;
     for (const row of countedDays(game)){
       const d = row[0];

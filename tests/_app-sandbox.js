@@ -104,6 +104,13 @@ function open(p, c, opt){
   sb.window = sb; sb.self = sb; sb.globalThis = sb; vm.createContext(sb);
   vm.runInContext(fs.readFileSync(APP, 'utf8'), sb, { filename: 'app.js' });
   vm.runInContext(fs.readFileSync(SYNC, 'utf8'), sb, { filename: 'sync.js' });
+  // opt.lantern: also load the story game, with its story files read from disk ('on' switches it on).
+  if(opt.lantern){
+    for(const f of ['lantern.js', 'lantern-store.js', 'lantern-story.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sb, { filename: f });
+    sb.fetch = f => Promise.resolve({ ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8')) });
+    if(opt.lantern === 'on') ls.setItem('questa.lantern.on', '1');
+    vm.runInContext('lanternStart()', sb);
+  }
   tab.sb = sb; tab.ev = x => vm.runInContext(x, sb);
   tab.el = id => sb.document.getElementById(id);
   Object.defineProperty(tab, 'S', { get: () => tab.ev('S') });

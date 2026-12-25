@@ -1,6 +1,6 @@
 // Questa app logic — extracted from index.html on 2026-06-24 18:48
 // APP_VERSION is stamped on every edit; it is shown at the bottom of Settings. It must equal sw.js VERSION.
-const APP_VERSION = "v2026.12.25-1136";
+const APP_VERSION = "v2026.12.25-1332";
 // Global diagnostic error ring buffer (2026-07-12): mobile has no console, so
 // capture uncaught errors + promise rejections into a bounded buffer that the
 // full diagnostic export (questaFullDiagnostic) includes. Last 50 only.
@@ -253,6 +253,7 @@ function migrate(s){ const f=freshState();
   if(out.prefs.an) ['views','metrics'].forEach(k=>{ if(out.prefs.an[k]) out.prefs.an[k]=_goodRows(out.prefs.an[k]); });
   if(!Array.isArray(out.prefs.pausedDays)) out.prefs.pausedDays = [];
   delete out.events;
+  delete out.lantern;   // the story game has its own store
   delete out._backup;   // describes an imported file, not this state
   // Snapshot markers: no longer used here, kept for older versions that read this state.
   out.prefs.gfs = (out.prefs.gfs && typeof out.prefs.gfs==="object") ? out.prefs.gfs : {daily:0, weekly:0, monthly:0};
@@ -1168,6 +1169,7 @@ function _idbReopen(e){
 // runCron, creditYesterday) stay synchronous; all async + failure handling is
 // internal here, so a missing/blocked IDB never breaks task scoring.
 function logEvent(ev){
+  if(ev && (ev.kind==="complete" || ev.kind==="habitTap" || ev.kind==="habitReps") && typeof lanternSoon==="function") lanternSoon();
   // 2026-09-18 (round 2): ALWAYS mint a uid. index.html loads app.js before
   // sync.js, so during app.js top-level init syncEventUid/syncDeviceId do not exist
   // yet and this used to store a record with no uid at all -- which
@@ -1973,7 +1975,10 @@ async function writeSnapshot(type, tier, state){   // state: another one than S
         }
       }catch(e){ _avatarRef = null; _snapState = S0; }
     }
-    const payload = JSON.stringify({stateSnapshot: _snapState, events, avatarRef: _avatarRef});
+    const body = {stateSnapshot: _snapState, events, avatarRef: _avatarRef};
+    const game = typeof lanternSnapshotText==="function" ? await lanternSnapshotText() : null;
+    if(game) body.lantern = game;
+    const payload = JSON.stringify(body);
     const hash = await computeHash(payload);
     const rec = {
       payload, hash, type, tier: tier || null,
@@ -2577,6 +2582,7 @@ function death(){
   S.char.lvl = Math.max(1, S.char.lvl - 1);
   S.char.gold = +Math.max(0, S.char.gold * 0.75).toFixed(2);
   S.char.hp = S.char.maxHp; S.char.xp = 0;
+  if(typeof lanternFall==="function") lanternFall();
   document.getElementById('deathOverlay').classList.add('show');
 }
 // --- live history logging ---------------------------------------------
@@ -3340,6 +3346,7 @@ function bootStartDay(){
 }
 // Startup gate: prompt if anything was missed yesterday, else run cron directly.
 function startDay(){
+  if(typeof lanternSoon==="function") lanternSoon();
   const missed=missedYesterdayDailies();
   render(); // paint the day's UI behind any blocking modal
   if(missed.length){ openYesterCheck(missed); }
@@ -7993,6 +8000,7 @@ function resetEverything() {
     render();
     // last: until here a failure left them for a restore
     if(typeof clearSnapshotsAndPictures==='function' && !(await clearSnapshotsAndPictures())) toast('Reset done, but some old snapshots or pictures could not be deleted');
+    if(typeof lanternReset==='function') await lanternReset();
   }).catch(e => {
     // 2026-09-18 (round 2): the async body had no .catch, so its rejection was
     // unobserved. The destructive steps run FIRST — the remote /events files are
@@ -8667,7 +8675,7 @@ function ioSectionByKey(k){
 function ioAllSectionKeys(){ return IO_SECTIONS.map(function(s){ return s.key; }); }
 function ioIsFullSelection(keys){
   const sel={}; (keys||[]).forEach(function(k){ sel[k]=true; });
-  return IO_SECTIONS.every(function(s){ return !!sel[s.key]; });
+  return IO_SECTIONS.every(function(s){ return s.optional || !!sel[s.key]; });
 }
 // Build the export snapshot from only the ticked sections. Arrays contributed by
 // more than one section under the same key (the three task types all write
@@ -8696,6 +8704,8 @@ function detectExportSections(data){
   if(!data || typeof data!=='object') return out;
   const man = (data._backup && Array.isArray(data._backup.sections)) ? data._backup.sections : null;
   IO_SECTIONS.forEach(function(sec){
+    // An optional box is found by its key alone, not by the manifest.
+    if(sec.optional){ if(sec.has(data)) out.push(sec.key); return; }
     if(man){ if(man.indexOf(sec.key)!==-1) out.push(sec.key); return; }
     if(sec.has(data)) out.push(sec.key);
   });
@@ -8726,6 +8736,208 @@ function applySectionsToState(tgt, data, keys, mode){
   return tgt;
 }
 /* END_GRANULAR_IO_HELPERS */
+
+// ---- The Lantern Road: what the app gives the game, and its part in backups --------
+// The game is kept by lantern-store.js, which loads after this file.
+// Its box is added here: the helpers above work on the state S only, the game is not in S.
+IO_SECTIONS.push({ key:'lantern', label:'The Lantern Road', hint:'The story game.', optional:true,
+  count:function(d){ return (d && d.lantern) ? 1 : 0; },
+  has:function(d){ return !!d && Object.prototype.hasOwnProperty.call(d, 'lantern'); },
+  pick:function(){ return {}; },
+  apply:function(){} });   // lanternImport() does it
+
+var _lanternBook = null, _lanternBookLoad = null, _lanternStarted = false;
+var _lanternTimer = null, _lanternCounting = false, _lanternAgain = false;
+var _lanternFiles = new WeakMap();   // import data -> the game taken out of it
+
+// The switch of this device; off until there is a settings row for it.
+function lanternOn(){
+  try{ return localStorage.getItem('questa.lantern.on')==='1'; }catch(e){ return false; }
+}
+function lanternZone(){ return Intl.DateTimeFormat().resolvedOptions().timeZone; }
+
+function lanternFetch(path){
+  return fetch(path).then(function(r){
+    if(!r.ok) throw new Error(path + ': ' + r.status);
+    return r.json();
+  });
+}
+// Resolves {full, count} or null. count is what Lantern.count reads.
+function lanternBook(){
+  if(typeof LanternStory==="undefined") return Promise.resolve(null);
+  if(!_lanternBookLoad) _lanternBookLoad = LanternStory.load(lanternFetch).then(function(full){
+    _lanternBook = { full: full, count: {
+      stages: full.stages.map(function(s){
+        return { number: s.number, scenes: s.scenes, shade: full.shades.some(function(x){ return x.stage===s.number; }) };
+      }),
+      finds: full.finds.map(function(f){ return f.id; }) } };
+    return _lanternBook;
+  }).catch(function(e){ console.warn('lantern story', e); _lanternBookLoad = null; return null; });
+  return _lanternBookLoad;
+}
+
+function lanternSetClass(classId){
+  if(S.char.cls===classId) return;
+  S.char.cls = classId;
+  S.char.updatedAt = _charStamp();
+  save(); renderStats();
+}
+
+function lanternHost(){
+  return {
+    events: function(q){ return getEvents({from: q.from, strict: true}); },
+    tasks: function(){ return S.tasks || []; },
+    tags: function(){ return S.tags || []; },
+    pause: function(){ return { paused: !!S.prefs.paused, pausedDays: S.prefs.pausedDays || [], pausedAt: S.prefs.pausedAt }; },
+    book: function(){
+      if(!lanternOn()) return null;
+      if(!_lanternBook){ lanternBook(); return null; }
+      return _lanternBook.count;
+    },
+    now: function(){ return Date.now(); },
+    zone: lanternZone,
+    dev: function(){ return syncDeviceId(); },
+    connected: function(){ const c = syncCfg(); return !!(lanternOn() && c.enabled && c.refreshToken); },
+    enabled: lanternOn,
+    setClass: lanternSetClass,
+    askSync: function(){ if(typeof scheduleSync==="function") scheduleSync(); }
+  };
+}
+
+// Whether there is a started game, for the row of the export dialog.
+function lanternSeen(){
+  return LanternStore.exportGame().then(function(g){ _lanternStarted = !!g; }, function(e){ console.warn('lantern', e); });
+}
+function lanternHave(){ return _lanternStarted; }
+
+function lanternStart(){
+  if(typeof LanternStore==="undefined") return;
+  LanternStore.use(lanternHost());
+  LanternStore.onChange(lanternSeen);
+  lanternSeen();
+  if(lanternOn()) lanternBook();
+}
+if(typeof document!=="undefined" && document.addEventListener) document.addEventListener('DOMContentLoaded', lanternStart);
+
+// The quick count a moment after a tap, one at a time.
+function lanternSoon(){
+  if(typeof LanternStore==="undefined" || !lanternOn() || _lanternTimer) return;
+  _lanternTimer = setTimeout(lanternQuick, 400);
+}
+function lanternQuick(){
+  _lanternTimer = null;
+  if(_lanternCounting){ _lanternAgain = true; return; }
+  _lanternCounting = true;
+  LanternStore.countNow().catch(function(e){ console.warn('lantern count', e); }).then(function(){
+    _lanternCounting = false;
+    if(_lanternAgain){ _lanternAgain = false; lanternSoon(); }
+  });
+}
+function lanternFall(){
+  if(typeof LanternStore==="undefined" || !lanternOn()) return;
+  LanternStore.noteFall().catch(function(e){ console.warn('lantern fall', e); });
+}
+
+function lanternForExport(){
+  return typeof LanternStore==="undefined" ? Promise.resolve(null) : LanternStore.exportGame();
+}
+function lanternSnapshotText(){
+  if(typeof LanternStore==="undefined") return Promise.resolve(null);
+  return LanternStore.snapshotText().catch(function(e){ console.warn('lantern snapshot', e); return null; });
+}
+function lanternReset(){
+  try{ localStorage.removeItem('questa.lantern.on'); }catch(e){}
+  _lanternStarted = false;
+  if(typeof LanternStore==="undefined") return Promise.resolve();
+  return LanternStore.reset().catch(function(e){ console.warn('lantern reset', e); });
+}
+
+// Takes the game out of import data: {status:'ok'|'newer'|'damaged'|'none', game}, or null without the key.
+function lanternTake(data){
+  if(!data || !Object.prototype.hasOwnProperty.call(data, 'lantern')) return null;
+  const raw = data.lantern;
+  delete data.lantern;
+  if(typeof Lantern==="undefined") return { status: 'none', game: null };
+  const parsed = Lantern.parse(raw);
+  return { status: parsed.result, game: parsed.game };
+}
+function lanternFileOf(data){ return _lanternFiles.get(data) || null; }
+
+function lanternSkipped(status, where){
+  if(status==='none') return;
+  alertDialog('The Lantern Road', 'The Lantern Road in ' + where + (status==='newer' ? ' needs a newer Questa' : ' is damaged') + ' and was skipped.');
+}
+
+// "stage 2, 7 scenes"; without the story files only the scenes.
+function lanternWhere(game, book){
+  const walked = game.story.walked;
+  let left = walked, stage = null;
+  ((book && book.full.stages) || []).some(function(s){
+    stage = s.number;
+    if(left < s.scenes.length) return true;
+    left -= s.scenes.length;
+    return false;
+  });
+  return (stage===null ? '' : 'stage ' + stage + ', ') + walked + (walked===1 ? ' scene' : ' scenes');
+}
+
+// Adds what the dialog shows about both games, then opens it.
+function lanternShowPicker(data, detected, file){
+  _lanternFiles.set(data, file);
+  return Promise.all([lanternForExport(), lanternBook()]).catch(function(e){ console.warn('lantern import', e); return [null, null]; })
+    .then(function(got){
+      const own = got[0], book = got[1];
+      file.ownFurther = !!own && Lantern.progress(own, file.game) > 0;
+      file.line = (own ? 'Here: ' + lanternWhere(own, book) + '. ' : '') + 'In the file: ' + lanternWhere(file.game, book) + '.';
+      showImportSectionPicker(data, detected);
+    });
+}
+
+function lanternOffer(data, detected){
+  const file = lanternTake(data);
+  if(file && file.status==='ok') return lanternShowPicker(data, detected, file);
+  const keys = detected.filter(function(k){ return k!=='lantern'; });
+  if(file) lanternSkipped(file.status, 'this file');
+  if(keys.length) showImportSectionPicker(data, keys);
+}
+
+// An old "lantern-road-save" file: offered as a file with only the game.
+function lanternOfferSave(text, version){
+  if(typeof LanternStore==="undefined" || typeof Lantern==="undefined"){ alertDialog('Import Error', 'The story game is not loaded. Restart the app and import again.'); return; }
+  const game = Lantern.legacyToGame(text, lanternZone(), Date.now(), syncDeviceId(), LanternStore.newId());
+  if(!game){ lanternSkipped(version > 2 ? 'newer' : 'damaged', 'this file'); return; }
+  lanternShowPicker({ _backup: { partial: true } }, ['lantern'], { status: 'ok', game: game });
+}
+
+// Merge or Replace with a parsed game, then count and give the class to the character.
+async function lanternImport(game, mode){
+  if(typeof LanternStore==="undefined") return false;
+  try{
+    if(!(await LanternStore.importGame(game, mode==='merge'))){
+      alertDialog('The Lantern Road', 'The Lantern Road could not be saved on this device.');
+      return false;
+    }
+    if(lanternOn()){
+      await lanternBook();
+      await LanternStore.countNow({ full: true });
+    }
+    const held = await LanternStore.read();
+    if(held.game && held.game.story.classId!==null) lanternSetClass(held.game.story.classId);
+    if(typeof scheduleSync==="function") scheduleSync();
+    await lanternSeen();
+    return true;
+  }catch(e){
+    alertDialog('The Lantern Road', 'The import of the game did not finish: ' + ((e && e.message) || String(e)));
+    return false;
+  }
+}
+
+function lanternRestore(text){
+  if(typeof Lantern==="undefined") return Promise.resolve();
+  const parsed = Lantern.parse(text);
+  if(parsed.result!=='ok'){ lanternSkipped(parsed.result, 'this snapshot'); return Promise.resolve(); }
+  return lanternImport(parsed.game, 'replace');
+}
 
 // Call between putting restored data into S and save(). `prev` is S from before.
 // Restored records keep their old stamps, so the next sync would take the newer
@@ -8790,7 +9002,9 @@ function _ioSyncNote(){
 // backup byte-for-byte: same filename prefix, same envelope, no partial flag, so
 // nothing downstream that already reads these files has to change.
 async function buildBackupFile(eventsArr, sectionKeys){
-  const keys = (Array.isArray(sectionKeys) && sectionKeys.length) ? sectionKeys.slice() : ioAllSectionKeys();
+  let keys = (Array.isArray(sectionKeys) && sectionKeys.length) ? sectionKeys.slice() : ioAllSectionKeys();
+  const wantGame = keys.indexOf('lantern')!==-1 && typeof LanternStore!=="undefined";
+  if(!wantGame) keys = keys.filter(function(k){ return k!=='lantern'; });
   const isFull = ioIsFullSelection(keys);
   const wantEvents = keys.indexOf('events') !== -1;
   // Before the hash, so that the file and its hash agree. See _EXPORT_KNOWN_LONG.
@@ -8799,7 +9013,14 @@ async function buildBackupFile(eventsArr, sectionKeys){
     _EXPORT_KNOWN_LONG.forEach(function(f){ delete c[f]; });
     return c;
   }) : [];
-  const src = isFull ? S : sliceStateForExport(S, keys);
+  let src = Object.assign({}, isFull ? S : sliceStateForExport(S, keys));
+  delete src.lantern;
+  if(wantGame){
+    src = JSON.parse(JSON.stringify(src));   // S as it is now: it can change while the game is read
+    const game = await lanternForExport();
+    if(game) src.lantern = game;   // directly before "events"
+    else keys = keys.filter(function(k){ return k!=='lantern'; });   // no started game: no key
+  }
   const backup=Object.assign({}, src, {events: evts});
   const _lastMs=function(arr){let mx=0;(arr||[]).forEach(x=>{const c=(x.createdAt||0),u=(x.updatedAt||0);if(c>mx)mx=c;if(u>mx)mx=u;});return mx;};
   // Counts describe what is IN THE FILE, not what is on the device. On a partial
@@ -9185,10 +9406,13 @@ function _ioSelected(sel, keys){ return keys.filter(function(k){ return !!sel[k]
 
 function showExportSectionPicker(){
   const sheet = document.getElementById('sheet');
-  const keys = ioAllSectionKeys();
+  // Without a game its row is not shown; the export itself still looks for one.
+  const hidden = typeof lanternHave==="function" && !lanternHave();
+  const keys = ioAllSectionKeys().filter(function(k){ return !(hidden && k==='lantern'); });
   const sel = {}; keys.forEach(function(k){ sel[k]=true; });
   const counts = {};
   keys.forEach(function(k){
+    if(k==='lantern'){ counts[k]=1; return; }
     if(k==='events'){ counts[k]=null; return; }   // filled in async below
     const sec = ioSectionByKey(k);
     try{ counts[k] = sec.count(S)||0; }catch(e){ counts[k] = 0; }
@@ -9227,7 +9451,7 @@ function showExportSectionPicker(){
   document.getElementById('ioExpGo').onclick = function(){
     const picked = _ioSelected(sel, keys);
     if(!picked.length) return;
-    showExportFormatPicker(picked);
+    showExportFormatPicker(hidden ? picked.concat('lantern') : picked);
   };
   refresh();
   // Event count needs IndexedDB, so the row shows an ellipsis until it lands. A
@@ -9404,7 +9628,19 @@ function runPlainExport(sectionKeys, fmt){
 // import dialog makes, and it is the whole reason offering a partial restore is
 // safe. Async so the caller can report a failure exactly once, in one place.
 async function applyImportSections(data, keys, mode){
-  const sel = {}; (keys||[]).forEach(function(k){ sel[k]=true; });
+  // The game leaves the data first, always: it never becomes part of S.
+  const found = typeof lanternFileOf==="function" ? lanternFileOf(data) || lanternTake(data) : null;
+  const game = found && found.status==='ok' && (keys||[]).indexOf('lantern')!==-1 ? found.game : null;
+  keys = (keys||[]).filter(function(k){ return k!=='lantern'; });
+  if(!keys.length){   // only the game: tasks and character are not touched
+    closeSheet();
+    if(game && await lanternImport(game, mode)){
+      logEvent({kind: 'import', taskTitle: 'Import Data', notes: 'Imported The Lantern Road'});
+      toast('Imported');
+    }
+    return;
+  }
+  const sel = {}; keys.forEach(function(k){ sel[k]=true; });
   const full = ioIsFullSelection(keys||[]);
   const replacing = (mode !== 'merge');
   const embeddedEvents = (sel.events && Array.isArray(data.events)) ? data.events : null;
@@ -9484,6 +9720,7 @@ async function applyImportSections(data, keys, mode){
         eventImportSummaryHTML(impSum));
     }
     if(TAB==='analytics'||TAB==='activity') render();
+    if(game) await lanternImport(game, mode);
     // F-import: run the same startup day-rollover the app runs on normal load
     // (app.js startDay) so imported dailies get reset / the missed-yesterday
     // prompt fires if the device calendar has advanced. Without this, importing
@@ -9505,6 +9742,7 @@ async function applyImportSections(data, keys, mode){
         'Restored: ' + keys.map(function(k){ const s=ioSectionByKey(k); return s?s.label:k; }).join(', ') +
         '.\n\nEverything else on this device was left as it was.');
     }
+    if(game) await lanternImport(game, mode);
     startDay();
   }
 }
@@ -9517,7 +9755,9 @@ function showImportSectionPicker(data, detected){
   const keys = (detected||[]).slice();
   const sel = {}; keys.forEach(function(k){ sel[k]=true; });
   const counts = {}; keys.forEach(function(k){ counts[k] = countExportSection(k, data); });
-  const missing = ioAllSectionKeys().filter(function(k){ return keys.indexOf(k)===-1; });
+  const game = typeof lanternFileOf==="function" ? lanternFileOf(data) : null;
+  if(game && sel.lantern){ counts.lantern = 1; sel.lantern = !game.ownFurther; }
+  const missing = ioAllSectionKeys().filter(function(k){ return keys.indexOf(k)===-1 && !ioSectionByKey(k).optional; });
   const isPartialFile = !!(data._backup && data._backup.partial);
   const MODE = {v:'replace'};
 
@@ -9526,6 +9766,7 @@ function showImportSectionPicker(data, detected){
        (isPartialFile ? 'This is a partial export. ' : 'This is a full backup. ')+
        'Only the parts found in the file are listed. Everything is ticked; untick anything you want to keep as it is now.</div>';
   h += _ioRowsHTML(keys, counts, sel);
+  if(game && game.line) h += '<div class="small" style="margin-top:8px">'+esc(game.line)+'</div>';
   if(missing.length){
     h += '<div class="small" style="margin-top:8px">Not in this file, so it will not be touched: '+
          esc(missing.map(function(k){ const s=ioSectionByKey(k); return s?s.label:k; }).join(', '))+'.</div>';
@@ -9610,6 +9851,10 @@ function importData(ev){
   }
   const rd=new FileReader();
   rd.onload=()=>{ try{ const parsed=JSON.parse(rd.result);
+      if(parsed && parsed.format==='lantern-road-save' && typeof lanternOfferSave==="function"){
+        lanternOfferSave(rd.result, parsed.version);
+        return;
+      }
       // Detect tokenized schema-2 export and expand it to the legacy shape
       // (full event objects + long snapshot keys) BEFORE any validation or
       // consumption. Schema-1 files (no _backup.schema===2) pass through.
@@ -9642,7 +9887,8 @@ function importData(ev){
         const clean = (o, ks)=>ks.forEach(k=>{ if(o && Array.isArray(o[k])) o[k] = o[k].filter(r=>r && typeof r==='object'); });
         clean(data, ['tasks','rewards','tags','devices']);
         clean(data.prefs && data.prefs.an, ['views','metrics']);
-        showImportSectionPicker(data, detected);
+        if(typeof lanternOffer==="function") lanternOffer(data, detected);
+        else showImportSectionPicker(data, detected);
       };
       // Hash check: re-stringify the DETOKENIZED legacy-shaped object. For
       // schema-2 this is the same canonical form that buildBackupFile hashed
@@ -9859,6 +10105,7 @@ async function confirmRestore(id){
       }
     }
 
+    if(data.lantern && typeof lanternRestore==='function') await lanternRestore(data.lantern);
     closeSheet();
     startDay();   // renders; a snapshot of an earlier day must not show its ticks as today's
     if(stored && eventsOk) toast('Restored snapshot from ' + new Date(snap.ts).toLocaleString());

@@ -128,9 +128,9 @@ run([
   }],
   ['a section of a newer version', async () => {
     const A = await start(), man = s => ({ sections: s, partial: true });
-    await picker(A, plain({ tasks: [task('t', 'todo', 't')], lantern: { game: 1 }, _backup: man(['todos', 'lantern']) }));
-    check('L1 the dialog names what cannot be read', /cannot be read here: lantern/.test(html(A)), html(A).slice(0, 300));
-    const o = await A.offer(plain({ lantern: { game: 1 }, _backup: man(['lantern']) }));
+    await picker(A, plain({ tasks: [task('t', 'todo', 't')], somethingNew: { game: 1 }, _backup: man(['todos', 'somethingNew']) }));
+    check('L1 the dialog names what cannot be read', /cannot be read here: somethingNew/.test(html(A)), html(A).slice(0, 300));
+    const o = await A.offer(plain({ somethingNew: { game: 1 }, _backup: man(['somethingNew']) }));
     check('L2 nothing else in it: newer version, not a broken file', !o && A.said(/made by a newer version of Questa/), A.D);
     await A.apply(await A.backup());
     check('L3 the description of the file does not stay in the state', !('_backup' in A.S));

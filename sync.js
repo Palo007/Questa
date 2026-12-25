@@ -1,6 +1,6 @@
 // ============================================================================
 // sync.js — Dropbox-backed cross-device sync for Questa
-// build: v2026.12.25-1418   (the version stamp; sw.js refuses another one)
+// build: v2026.12.25-1710   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // Loads AFTER app.js (see index.html). References app.js globals directly:
 // S, save, uid, idbOpen, toast, render, esc, STORE_KEY. Every entry point that
@@ -63,6 +63,7 @@ function syncCfgDefaults(){
     accountId: null,
     picturesLink: null,      // the account this device's pictures went to
     picturesDue: false,      // another account: all of them go up again
+    gameUnlink: null,        // the story game's link to Dropbox is to clear (_lanternUnlink)
     lastRev: null,
     baseSeen: false,         // a merge base was stored or read on this device once (F65)
     baseFails: 0,            // app starts in a row that could not read it
@@ -253,6 +254,8 @@ async function syncHandleRedirect(){
     localStorage.removeItem("questa.sync.pendingForcePush");
     const _sameAccount = !!data.account_id && data.account_id === syncCfg().accountId;
     const _wrote = _syncCfgWrite({
+      // In the same write as the login: the unlink is not lost when the app dies now.
+      gameUnlink: _sameAccount ? syncCfg().gameUnlink : _lanternMark(),
       refreshToken: data.refresh_token,
       accessToken: data.access_token,
       accessExpiresAt: Date.now() + Math.max(0, (data.expires_in || 14400) - 60) * 1000,
@@ -277,7 +280,7 @@ async function syncHandleRedirect(){
     if(!_tokensLanded){
       throw new Error("could not save the Dropbox tokens (storage full?) — free some space and connect again");
     }
-    if(!_sameAccount) _lanternUnlink();
+    if(!_sameAccount) _lanternUnlinkNow();
     if(typeof toast === "function") toast("Dropbox connected");
     if(pendingForcePush){
       if(typeof toast === "function") toast("Performing initial force push\u2026");
@@ -571,9 +574,10 @@ function syncDisconnect(){
     // (known != null ...)`), so a locally shrunken month would overwrite a fuller
     // remote file with no diagnostic. Nothing on the pull side ever repopulates them.
     evtFileCounts: cfg.evtFileCounts || {},
-    evtPushBlocked: cfg.evtPushBlocked || {}
+    evtPushBlocked: cfg.evtPushBlocked || {},
+    gameUnlink: _lanternMark()
   }));
-  _lanternUnlink();
+  _lanternUnlinkNow();
   // 2026-09-18: also drop the one-shot OAuth leftovers. The PKCE verifier is a
   // secret for a single in-flight authorize/exchange pair; disconnecting used to
   // leave it (and a stale pendingForcePush flag) in localStorage indefinitely.
@@ -2112,18 +2116,25 @@ const _lanternDbx = {
 async function _lanternRun(name){
   if(typeof LanternStore === "undefined") return;
   const run = async () => {
+    if(syncCfg().gameUnlink) await _lanternUnlink();
     const cfg = syncCfg();
-    if(cfg.enabled && cfg.refreshToken) await LanternStore[name](_lanternDbx);
+    if(cfg.enabled && cfg.refreshToken && !cfg.gameUnlink) await LanternStore[name](_lanternDbx);
   };
   if(typeof navigator !== "undefined" && navigator.locks && typeof navigator.locks.request === "function"){
     return navigator.locks.request("questa-lantern", {mode:"exclusive"}, run);
   }
   return run();
 }
-// A game step that still runs then writes nothing more.
-function _lanternUnlink(){
-  if(typeof LanternStore !== "undefined") LanternStore.unlink().catch(e => console.warn("lantern unlink", e));
+function _lanternMark(){ return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10); }
+// A game step that still runs then writes nothing more. The mark goes once the unlink is stored.
+async function _lanternUnlink(){
+  if(typeof LanternStore === "undefined") return;
+  const mark = syncCfg().gameUnlink;
+  const after = await LanternStore.unlink();
+  if(after && after.status === "blocked") return;
+  if(syncCfg().gameUnlink === mark) syncCfgSave({ gameUnlink: null });
 }
+function _lanternUnlinkNow(){ _lanternUnlink().catch(e => console.warn("lantern unlink", e)); }
 // The one way to start a round in this tab: normal sync, force push and force pull.
 // F7 (2026-12-23): _syncInFlight is set BEFORE the wait for the lock of all tabs. It used to be set
 // after it: a force push started in between waited for the lock, and the lock for the force push.

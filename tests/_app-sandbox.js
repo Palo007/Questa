@@ -142,9 +142,14 @@ function open(p, c, opt){
   // Picks a file: {data, detected} when the section dialog opens, null when it is refused.
   tab.offer = async text => {
     tab.ev('__offer=null; if(typeof __picker==="undefined") __picker=showImportSectionPicker; showImportSectionPicker=(d,k)=>{__offer={data:d,detected:k}}');
+    const said = tab.D.length;
     sb.__file = typeof text === 'string' ? { size: text.length, text } : text;
     tab.ev('importData({target:{files:[__file],value:""}})');
-    await wait(40);
+    // A busy computer needs longer: until the dialog opens or a message comes, 3 s at most.
+    for(let i = 0; i < 75; i++){
+      await wait(40);
+      if(tab.ev('__offer') || tab.D.length > said) break;
+    }
     tab.ev('showImportSectionPicker=__picker');
     return tab.ev('__offer');
   };

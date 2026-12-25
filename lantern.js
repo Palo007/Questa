@@ -1,6 +1,6 @@
 // ============================================================================
 // lantern.js - the rules of the shared story game (no DOM, no storage, no clock)
-// build: v2026.12.25-1418   (the version stamp; sw.js refuses another one)
+// build: v2026.12.25-1710   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // The Android app has the same rules in Kotlin; tests/fixtures/lantern keeps both equal.
 var Lantern = (function(){   // var: after a failed load typeof Lantern is still safe
@@ -8,6 +8,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
   const CONTENT = 1;          // of the story text this app knows
   const PACE_DAYS = 14;
   const DAY_MS = 86400000;
+  const VIRTUES = ['might', 'wit', 'grit', 'heart'];
 
   // ---------------------------------------------------------------- small helpers
 
@@ -311,6 +312,8 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
       try { map = JSON.parse(json || '{}'); } catch (e) { /* unreadable */ }
       return isObject(map) && Object.values(map).every(text) ? byKey(Object.entries(map)) : [];
     };
+    // Words for virtues this app does not know are left out.
+    const links = json => pairs(json).filter(p => VIRTUES.includes(p[1])).map(p => [p[0], p[1], 0]);
     const choices = bySeq(save.choices).map(c => ({ scene: c.sceneId, choice: c.choiceId, tier: c.tier,
       dice: c.die1 > 0 ? [c.die1, c.die2] : null, bonus: c.bonus, target: c.target, skill: c.skillUsed,
       ally: c.allyTitle || null, at: c.at }));
@@ -334,8 +337,8 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     game.days = daysFromCredits(save.credits);
     game.strikes = rowsFromStrikes(save.strikes || [], save.shades || [], zone);
     game.finds = (save.finds || []).map(f => [f.localDay, f.findId]);
-    game.links = pairs(s.tagLinksJson).map(p => [p[0], p[1], 0]);
-    game.taskLinks = pairs(s.taskLinksJson).map(p => [p[0], p[1], 0]);
+    game.links = links(s.tagLinksJson);
+    game.taskLinks = links(s.taskLinksJson);
     return game;
   }
 
@@ -345,7 +348,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
       if (!days.has(c.localDay)) days.set(c.localDay, [c.localDay, 0, []]);
       const row = days.get(c.localDay);
       if (c.embers === 2) row[1] = 1;
-      row[2].push([c.taskId, c.virtue || '']);
+      row[2].push([c.taskId, VIRTUES.includes(c.virtue) ? c.virtue : '']);
     }
     return [...days.values()];
   }

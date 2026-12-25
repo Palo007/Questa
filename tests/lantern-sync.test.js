@@ -117,6 +117,59 @@ async function pair(){
 }
 
 const cases = {
+  async 'a first contact drops pending'(){
+    const { w, a, b } = await pair();
+    await a.walk(); await a.sync();
+    const c = w.device('c');
+    await c.start();
+    await c.replace(Object.assign(L.newGame(START, 'UTC', 'c', 'copy'), { story: (await story(c)) }));
+    check('pending is set, no file known', (await local(c)).pending !== null && (await local(c)).known === '');
+    await c.tap('t'); await c.sync();
+    check('no mark goes into the file', w.file().deviceId === 'c' && w.file().replace === null, [w.file().deviceId, w.file().replace]);
+    check('the further story stays', (await story(c)).walked === 1 && w.file().game.story.walked === 1, (await story(c)).walked);
+    check('nothing waits', (await local(c)).pending === null);
+  },
+  async 'played or replaced during an upload'(){
+    const { w, a } = await pair();
+    await a.walk();
+    a.beforeUpload = () => a.walk();
+    await a.sync();
+    let l = await local(a);
+    check('what was played meanwhile is not sent yet', l.sentSeq < l.playSeq, [l.sentSeq, l.playSeq]);
+    const copy = L.newGame(START, 'UTC', 'a', 'copy');
+    copy.story.prologueWalked = 1;
+    await a.replace(copy);
+    const first = (await local(a)).pending;
+    a.beforeUpload = () => a.replace(copy);
+    await a.sync();
+    const second = (await local(a)).pending;
+    check('the newer replace waits', second !== null && second !== first && w.file().replace === first, [first, second]);
+  },
+  async 'the Shade is fitted only before the first sync'(){
+    const { w, a } = await pair();
+    const health = (await story(a)).shades[0].health;
+    for (const back of [1, 5]) for (let i = 0; i < 9; i++){
+      a.own.push({ uid: 'h' + back + i, ts: START - back * DAY, dev: 'a', kind: 'habitTap', dir: 1, taskId: 'h' + i, taskTitle: 'h', value: 0 });
+    }
+    w.files.delete(GAME);
+    await a.sync();
+    check('the file is made again, the Shade is as before', w.file().game.story.shades[0].health === health, [health, w.file().game.story.shades]);
+    const c = w.device('c');
+    await c.start();
+    c.own.push(...a.own);
+    w.files.delete(GAME); w.log.clear();
+    await c.sync();
+    check('never synced: it is measured on the history', (await story(c)).shades[0].health > health, (await story(c)).shades);
+  },
+  async 'force pull repairs a broken game never synced'(){
+    const { w } = await pair();
+    const c = w.device('c');
+    await c.create();
+    c.disk.data.set('game', '{"v":1}');
+    await c.store.gameForcePull(c.dbx);
+    const r = await c.read();
+    check('the game is the file\'s', r.status === 'ok' && L.same(r.game, w.file().game), [r.status, r.local.lastError]);
+  },
   async 'play here, then there'(){
     const { w, a, b } = await pair();
     await a.walk(); await a.tap('t'); await a.sync(); await b.sync();
@@ -602,6 +655,30 @@ async function syncGlue(){
   calls.length = 0;
   s.syncDisconnect(); await s.settle();
   check('a disconnect unlinks the game', calls.join() === 'unlink', calls);
+  check('and leaves no marker', !s.syncCfg().gameUnlink);
+
+  // The app dies between the login change and the unlink: the next run does it first.
+  const unlinks = lantern.unlink, step = lantern.gameStep;
+  lantern.gameStep = async () => { calls.push('gameStep'); };
+  for (const [what, change] of [['a disconnect', async () => s.syncDisconnect()], ['another account', () => login('four')]]){
+    lantern.unlink = async () => { throw new Error('the app died'); };
+    calls.length = 0;
+    await change(); await s.settle();
+    check(what + ': the marker stays, the game does not run', !!s.syncCfg().gameUnlink && !calls.some(c => c.startsWith('game')), calls);
+    await login(s.syncCfg().accountId || 'three');
+    check(what + ': still so after a login', !!s.syncCfg().gameUnlink && !calls.some(c => c.startsWith('game')), calls);
+    for (const name of ['gameStep', 'gameForcePush', 'gameForcePull']){
+      s.syncCfgSave({ enabled: true, refreshToken: 'x', gameUnlink: 'm' + name });
+      lantern.unlink = unlinks;
+      calls.length = 0;
+      await s._lanternRun(name); await s._lanternRun(name);
+      check(what + ': unlink once, then ' + name, calls.join() === ['unlink', name, name].join() && !s.syncCfg().gameUnlink, calls);
+    }
+  }
+  lantern.unlink = unlinks;
+  lantern.gameStep = step;
+  s.syncDisconnect(); await s.settle();
+  calls.length = 0;
   s.order.length = 0;
   await s.syncNow(); await s.settle();
   check('not connected: nothing', s.order.length === 0);

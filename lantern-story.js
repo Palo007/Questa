@@ -1,5 +1,5 @@
 // lantern-story.js - the story steps of The Lantern Road (no DOM, no storage)
-// build: v2026.12.25-1418   (the version stamp; sw.js refuses another one)
+// build: v2026.12.25-1710   (the version stamp; sw.js refuses another one)
 var LanternStory = (function(){   // var: after a failed load typeof LanternStory is still safe
   const L = typeof Lantern !== 'undefined' ? Lantern : require('./lantern.js');
 
@@ -381,7 +381,8 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
   // A fall to 0 HP on this device. input: {now}
   function noteDeath(game, book, input){
     const out = clone(game);
-    if (out.story.classId !== null) out.comeback[0] = input.now;
+    // Past the last played fall, so that a slow clock does not swallow it.
+    if (out.story.classId !== null) out.comeback[0] = Math.max(input.now, out.comeback[1] + 1);
     return { game: out };
   }
 

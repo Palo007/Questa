@@ -1,6 +1,6 @@
 // Questa app logic — extracted from index.html on 2026-06-24 18:48
 // APP_VERSION is stamped on every edit; it is shown at the bottom of Settings. It must equal sw.js VERSION.
-const APP_VERSION = "v2026.12.25-1418";
+const APP_VERSION = "v2026.12.25-1710";
 // Global diagnostic error ring buffer (2026-07-12): mobile has no console, so
 // capture uncaught errors + promise rejections into a bounded buffer that the
 // full diagnostic export (questaFullDiagnostic) includes. Last 50 only.
@@ -9056,11 +9056,16 @@ function lanternWhere(game, book){
 // Adds what the dialog shows about both games, then opens it.
 function lanternShowPicker(data, detected, file){
   _lanternFiles.set(data, file);
-  return Promise.all([lanternForExport().catch(function(){ return null; }), lanternBook()]).catch(function(e){ console.warn('lantern import', e); return [null, null]; })
+  // A game here that can't be read: exportGame throws, so ask what is stored.
+  const state = typeof LanternStore==="undefined" ? Promise.resolve(null) : LanternStore.read().catch(function(){ return null; });
+  return Promise.all([lanternForExport().catch(function(){ return null; }), lanternBook(), state]).catch(function(e){ console.warn('lantern import', e); return [null, null, null]; })
     .then(function(got){
-      const own = got[0], book = got[1];
-      file.ownFurther = !!own && Lantern.progress(own, file.game) > 0;
-      file.line = (own ? 'Here: ' + lanternWhere(own, book) + '. ' : '') + 'In the file: ' + lanternWhere(file.game, book) + '.';
+      const own = got[0], book = got[1], status = got[2] && got[2].status;
+      const bad = status==='damaged' ? 'a damaged game' : status==='newer' ? 'a game from a newer Questa' : '';
+      // A newer game starts unticked, like one that is further.
+      file.ownFurther = status==='newer' || (!!own && Lantern.progress(own, file.game) > 0);
+      file.line = (bad ? 'Here: ' + bad + '. It will be replaced; a safety copy is kept. ' : own ? 'Here: ' + lanternWhere(own, book) + '. ' : '') +
+        'In the file: ' + lanternWhere(file.game, book) + '.';
       showImportSectionPicker(data, detected);
     });
 }
@@ -9964,7 +9969,7 @@ function showImportSectionPicker(data, detected){
   let h = '<h3>What do you want to restore?</h3>';
   h += '<div class="small" style="margin-bottom:10px">'+
        (isPartialFile ? 'This is a partial export. ' : 'This is a full backup. ')+
-       'Only the parts found in the file are listed. Everything is ticked; untick anything you want to keep as it is now.</div>';
+       'Only the parts found in the file are listed. Untick anything you want to keep as it is now.</div>';
   h += _ioRowsHTML(keys, counts, sel);
   if(game && game.line) h += '<div class="small" style="margin-top:8px">'+esc(game.line)+'</div>';
   if(missing.length){

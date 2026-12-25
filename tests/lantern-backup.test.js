@@ -101,6 +101,20 @@ run([
       check('P2 ' + name + ': both stories', /Here: stage \d+, \d+ scenes?\. In the file: stage \d+, \d+ scenes?\./.test(html), html.slice(0, 900));
     }
   }],
+  ['the import dialog: a game here that can\'t be read', async () => {
+    for(const [name, bad, said, ticked] of [['damaged', '{broken', 'Here: a damaged game. It will be replaced; a safety copy is kept. ', true],
+      ['newer', '{"v":99}', 'Here: a game from a newer Questa. It will be replaced; a safety copy is kept. ', false]]){
+      const A = await start(); await seed(A, GAME);
+      A.p.idb.stores.kv.m.set('game', bad);
+      A.sb.__file = { size: 10, text: plainFile({ lantern: GAME }) };
+      A.ev('importData({target:{files:[__file],value:""}})'); await wait(80);
+      const html = A.el('sheet').innerHTML;
+      const box = (html.match(/data-iokey="lantern"[^>]*>/) || [''])[0];
+      check('B1 ' + name + ': said', html.indexOf(said + 'In the file: stage ') >= 0, html.slice(0, 900));
+      check('B2 ' + name + ': the box', box !== '' && / checked/.test(box) === ticked, box);
+      check('B3 ' + name + ': no claim that all is ticked', !/Everything is ticked/.test(html));
+    }
+  }],
   ['an old save file', async () => {
     const legacy = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'lantern', 'legacy.json'), 'utf8'));
     const c = (legacy.cases || legacy)[0];

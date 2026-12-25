@@ -6748,6 +6748,16 @@ async function attMarkUploaded(sha, kind){
   const rec = await attGet(key);
   if(rec){ rec.pending = false; await attPut(key, rec.blob, false); }
 }
+// Another Dropbox account has none of the pictures: all of them wait for the upload again.
+function attRequeueAll(){
+  return attTx('readwrite', function(st){
+    st.openCursor().onsuccess = function(e){
+      const c = e.target.result; if(!c) return;
+      if(!c.value.pending) c.update(Object.assign(c.value, {pending:true}));
+      c.continue();
+    };
+  });
+}
 async function attSha256Hex(blob){
   const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
   return Array.from(new Uint8Array(d)).map(function(b){ return b.toString(16).padStart(2, '0'); }).join('');
@@ -8063,7 +8073,7 @@ function requestNotificationPermission(){
     toast('Permission request failed');
   });
 }
-function testNotification(){
+async function testNotification(){
   if(typeof Notification==='undefined' || Notification.permission!=='granted'){
     toast('Notification permission not granted');
     return;
@@ -8076,7 +8086,13 @@ function testNotification(){
       tag: 'questa-test'
     });
   } else {
-    new Notification('Questa Test', { body: 'Notifications are working! ⚔️' });
+    // No worker in control yet (first start, hard reload). Android's Chrome refuses new Notification().
+    const opts = { body: 'Notifications are working! ⚔️', tag: 'questa-test' };
+    try{
+      const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+      if(reg && reg.active) await reg.showNotification('Questa Test', opts);
+      else new Notification('Questa Test', opts);
+    }catch(e){ toast('The notification could not be shown'); return; }
   }
   toast('Test notification sent');
 }

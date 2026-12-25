@@ -60,6 +60,9 @@ function syncCfgDefaults(){
     refreshToken: null,
     accessToken: null,
     accessExpiresAt: 0,
+    accountId: null,
+    picturesLink: null,      // the account this device's pictures went to
+    picturesDue: false,      // another account: all of them go up again
     lastRev: null,
     baseSeen: false,         // a merge base was stored or read on this device once (F65)
     baseFails: 0,            // app starts in a row that could not read it
@@ -252,6 +255,8 @@ async function syncHandleRedirect(){
       refreshToken: data.refresh_token,
       accessToken: data.access_token,
       accessExpiresAt: Date.now() + Math.max(0, (data.expires_in || 14400) - 60) * 1000,
+      accountId: data.account_id || null,
+      picturesDue: !data.account_id || data.account_id !== syncCfg().picturesLink,
       enabled: true,
       lastError: null
     });
@@ -556,6 +561,7 @@ function syncDisconnect(){
   syncCfgSave(Object.assign(syncCfgDefaults(), {
     deviceId: cfg.deviceId || null,
     lastSyncAt: cfg.lastSyncAt || null,
+    picturesLink: cfg.picturesLink || null,
     // 2026-09-18 (round 2): these two describe REMOTE content, not credentials, and
     // deviceId is deliberately preserved -- so after a reconnect this device pushes
     // to the very same <deviceId>-<YYYYMM>.json filenames. Resetting them to {}
@@ -1125,13 +1131,7 @@ var _clampCeil = 0;
 // are also reachable OUTSIDE a round -- the unit tests call them directly -- where a
 // 0 ceiling would clamp every timestamp in the suite to 0.
 function _futureCeil(){ return _clampCeil || (Date.now() + MAX_FUTURE_SKEW_MS); }
-// STATUS as of K2: _ua and _ca have ZERO callers in this file. GUARD 3 at line ~891 was
-// the last one, and K2 moved it to the raw twins. They are kept, not deleted, for two
-// reasons: tests/hlc.test.js H4a-H4d poke _ua directly and are the ONLY coverage of the
-// clamp rule itself, and they are the canonical object-shaped clamp for any future
-// arbitration site (use them where 0 means "loses a tiebreak"; use _uaRaw/_caRaw where
-// 0 would destroy data, and classify the polarity BEFORE you pick). Deleting them is a
-// separate decision that costs that coverage -- do not do it as a drive-by cleanup.
+// _ua/_ca: use them where 0 means "loses a tiebreak"; use _uaRaw/_caRaw where 0 would destroy data.
 function _ua(x){ var v = (x && (Number(x.updatedAt) || Number(x.createdAt) || 0)) || 0; return v > _futureCeil() ? 0 : v; }
 function _ca(x){ var v = (x && Number(x.createdAt)) || 0; return v > _futureCeil() ? 0 : v; }
 // K1 (2026-09-11): the UNCLAMPED twin of _ua, for the inverted-polarity sites where a
@@ -2409,11 +2409,15 @@ async function _syncForcePullAttempt(){
   // wholesale; without the ratchet the next local edit was stamped BELOW the value
   // it just imported and lost the following both-changed merge tiebreak.
   if(typeof ratchetHlc === 'function'){ try{ ratchetHlc(_maxOrderingTs(remote.state)); }catch(e){} }
-  syncApply(remote.state);           // local becomes remote's content, unconditionally
+  const state = _soundState(remote.state);   // a damaged row would stop the next start
+  if(!syncApply(state)){             // local becomes remote's content, unconditionally
+    syncCfgSave({ lastError: "another tab saved at the same moment — nothing was replaced, force pull again" });
+    return;
+  }
   // 2026-09-18: same discarded-boolean bug as force push above — a failed base write
   // left the OLD base in place, which then resurrects the data the force pull
   // deliberately discarded on the next ordinary merge.
-  const baseOk = await syncBasePut(remote.state, remote.rev, (typeof S !== "undefined" && S && S.__seq) || null);
+  const baseOk = await syncBasePut(state, remote.rev, (typeof S !== "undefined" && S && S.__seq) || null);
   syncCfgSave({ lastRev: remote.rev || null, lastSyncAt: Date.now(),
                 lastError: baseOk ? null : "base snapshot write failed — sync degraded" });
   // W6.15: a force pull only reconciled state, silently leaving the event
@@ -2545,6 +2549,11 @@ async function syncUploadPendingAttachments(state, done){
     });
   });
   if(!shas.length) return 0;
+  // Another account is an empty folder. As on Android (queueForNewLink).
+  const link = syncCfg();
+  if(link.picturesDue && typeof attRequeueAll === "function"){
+    try{ await attRequeueAll(); syncCfgSave({ picturesDue: false, picturesLink: link.accountId }); }catch(e){ /* stays due */ }
+  }
   const items = await attPendingForShas(shas);
   for(const sha of shas){
     for(const kind of ["full", "thumb"]){
@@ -2580,7 +2589,7 @@ function exportSaveDropbox(blob, filename, eventCount){
     if(typeof logEvent === "function") logEvent({ kind: "export", taskTitle: "Export Data", notes: "Saved backup to Dropbox" });
     if(typeof closeSheet === "function" && still()) closeSheet();
   }).catch(e => {
-    if(typeof toast === "function") toast("Dropbox backup failed: " + ((e && e.message) || e));
+    if(typeof toast === "function") toast("Dropbox backup failed: " + _syncErrText(e));
   });
 }
 
@@ -2593,9 +2602,11 @@ const _BK_LOCAL_KEY = 'questa.autobackup.local';
 // Dropbox and recovered the real slot index.
 const _BK_DEFAULT = {fourHour:{bkVersion:0,lastTs:0,idx:0}, daily:{bkVersion:0,lastTs:0,idx:0}, weekly:{bkVersion:0,lastTs:0,idx:0}, monthly:{bkVersion:0,lastTs:0,idx:0}};
 
+let _bkUnsaved = null;   // what the storage refused, kept for this session: or every round uploads again
+
 function bkLocalLoad(){
   try{
-    const raw = localStorage.getItem(_BK_LOCAL_KEY);
+    const raw = _bkUnsaved || localStorage.getItem(_BK_LOCAL_KEY);
     if(!raw) return JSON.parse(JSON.stringify(_BK_DEFAULT));
     const obj = JSON.parse(raw);
     if(!obj || typeof obj !== 'object') return JSON.parse(JSON.stringify(_BK_DEFAULT));
@@ -2616,7 +2627,9 @@ function bkLocalLoad(){
   }catch(e){ return JSON.parse(JSON.stringify(_BK_DEFAULT)); }
 }
 function bkLocalSave(data){
-  try{ localStorage.setItem(_BK_LOCAL_KEY, JSON.stringify(data)); }catch(e){ /* quota -- non-fatal */ }
+  const text = JSON.stringify(data);
+  try{ localStorage.setItem(_BK_LOCAL_KEY, text); _bkUnsaved = null; }catch(e){ _bkUnsaved = text; }
+  return !_bkUnsaved;
 }
 
 // ---- 3.8b Tier definitions ---------------------------------------------------
@@ -2776,7 +2789,7 @@ async function _bkFire(tierKey, blob){
     // Advance index and persist
     tierState.idx = (slot + 1) % tier.count;
     tierState.lastTs = now;
-    bkLocalSave(bk);
+    const kept = bkLocalSave(bk);
 
     if(typeof S !== 'undefined'){
       S.prefs = S.prefs || {};
@@ -2787,6 +2800,10 @@ async function _bkFire(tierKey, blob){
     if(typeof logEvent === 'function'){
       logEvent({kind:'export', taskTitle:'Auto Backup (' + tier.prefix + ')', notes:'Uploaded ' + path + ' to Dropbox'});
     }
+    if(!kept){   // no failure, but the message has to stay
+      syncCfgSave({lastBackupError: tierKey + ' backup was saved, but its time was not: the storage of this browser is full'});
+      return null;
+    }
     return true;
   }catch(e){
     // 2026-09-18 (round 2): own key. syncMaybeAutoExport is fired unawaited AFTER
@@ -2794,7 +2811,7 @@ async function _bkFire(tierKey, blob){
     // land on top of a fully successful sync and Settings reported a Dropbox error
     // against a lastSyncAt of seconds ago. The guard at the call site only blocked
     // the other direction. lastError belongs to the state-sync path alone.
-    syncCfgSave({lastBackupError: tierKey + ' backup failed: ' + ((e && e.message) || String(e))});
+    syncCfgSave({lastBackupError: tierKey + ' backup failed: ' + _syncErrText(e)});
     return false;
   }finally{
     _bkInFlight.delete(tierKey);
@@ -2863,7 +2880,7 @@ async function _bkRunDue(){
   }catch(e){
     // never throw into the syncNow() chain, but say why there is no backup
     _bkFailedAt = Date.now();
-    syncCfgSave({lastBackupError: 'backup failed: ' + ((e && e.message) || String(e))});
+    syncCfgSave({lastBackupError: 'backup failed: ' + _syncErrText(e)});
   }
 }
 
@@ -3135,8 +3152,8 @@ async function dbxListFolder(path, _retriedAuth, _freshTok){
 // committed writes. So a transaction aborted by a quota error was reported to the
 // caller as a full success — syncEventsPull logged evtPullOk{inserted:N} and cached
 // that file's rev, which pins the file out of every subsequent pull until its writer
-// changes it or the 24h full scan comes round. A whole month of another device's
-// history could sit invisible for a day behind a diagnostic saying it landed.
+// changes it or the weekly full scan comes round. A whole month of another device's
+// history could sit invisible for a week behind a diagnostic saying it landed.
 // `ok:false` now routes the file into the existing badRevs retry path instead.
 function evtInsertNew(records){
   if(!records || !records.length) return Promise.resolve({ added: 0, ok: true });
@@ -3324,6 +3341,10 @@ async function syncEventsPush(opts){
     if(mr.to < fcCutoff){ delete fileCounts[fn]; continue; }        // 1a: aged out
     if(mr.from > fcFutureLimit){ delete fileCounts[fn]; continue; } // 1b: not started
   }
+  for(const fn of Object.keys(pushBlocked)){   // the same for blocked months, or they are counted for ever
+    const parsed = evtParseFileName(fn), mr = parsed && evtMonthRange(parsed.month);
+    if(!mr || mr.to < fcCutoff || mr.from > fcFutureLimit) delete pushBlocked[fn];
+  }
   const fcKeys = Object.keys(fileCounts);
   if(fcKeys.length > EVT_FILE_COUNTS_MAX){
     fcKeys.sort((a, b) => {
@@ -3416,15 +3437,15 @@ async function syncEventsPull(opts){
   }
   const myDev = syncDeviceId();
   const ageLimit = (typeof EVENT_AGE_LIMIT_MS !== "undefined") ? EVENT_AGE_LIMIT_MS : 18 * 30 * 86400000;
-  // Periodic full re-scan: ignore the rev cache entirely once a day so a file
+  // Periodic full re-scan: ignore the rev cache entirely once a week so a file
   // that got wedged (stale/corrupt rev pinning, a missed webhook-less list,
-  // etc.) self-heals within 24h instead of staying invisible forever. Insert
+  // etc.) self-heals within 7 days instead of staying invisible forever. Insert
   // is already a uid union (evtIncomingFilter + evtInsertNew), so redundantly
   // re-pulling an already-ingested file is idempotent and cheap.
   // A never-before-set watermark (fresh device, or upgrading from a build
   // that predates this feature) bootstraps the clock on THIS pull without
   // forcing an immediate full scan -- the first real full scan then lands
-  // ~24h later, matching "self-heals within a day" rather than instantly
+  // ~7 days later, rather than instantly
   // re-scanning every existing install the moment this ships.
   const lastFullScanAt = cfg.evtFullScanAt || 0;
   const isFullScan = lastFullScanAt > now || lastFullScanAt > 0 && (now - lastFullScanAt) > EVT_FULL_SCAN_INTERVAL_MS;
@@ -3502,7 +3523,7 @@ async function syncEventsPull(opts){
       // file must be skipped. getEvents() swallows every IDB failure and resolves []
       // -- or, on a mid-cursor error, only the rows read so far. A short `existing`
       // makes evtIncomingFilter treat already-stored records as new, so one transient
-      // read error during a 24h full scan inserts every record of the re-downloaded
+      // read error during a full scan inserts every record of the re-downloaded
       // month a SECOND time. Nothing downstream collapses them -- there is no unique
       // index on `uid`. The rev was then cached as processed too, so the file was
       // never re-examined and the duplicates were permanent. Ask for strict mode and
@@ -3606,7 +3627,7 @@ function syncEventsSync(){
     .catch(e => { err = e; })
     .then(() => syncEventsPull())   // a blocked upload (Dropbox full, say) is no reason not to load
     .catch(e => { err = err || e; })
-    .then(() => { if(err && syncCfg().refreshToken === login) syncCfgSave({ lastError: "event sync failed: " + (err.message || String(err)) }); })
+    .then(() => { if(err && syncCfg().refreshToken === login) syncCfgSave({ lastError: "event sync failed: " + _syncErrText(err) }); })
     .catch(() => {})
     .then(() => { _evtSyncInFlight = false; });
 }

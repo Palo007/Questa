@@ -149,7 +149,7 @@ function seedIndexOnly(sw){ sw.store.set('seed', new Map([[keyOf('./index.html')
     try { cache = vm.runInContext('CACHE', makeSw().ctx); } catch(e){}
     ok(appVer !== '' && swVersion === appVer, 'T5a sw.js VERSION "' + swVersion + '" === APP_VERSION "' + appVer + '"');
     ok(swVersion !== '' && cache === 'questa-' + swVersion, 'T5b CACHE "' + cache + '" === "questa-" + VERSION');
-    for(const f of ['sync.js', 'index.html']){
+    for(const f of ['sync.js', 'index.html', 'lantern.js', 'lantern-store.js']){
       const m = fs.readFileSync(path.join(__dirname, '..', f), 'utf8').match(/build: (v[0-9.-]+)/);
       ok(!!m && m[1] === swVersion, 'T5c ' + f + ' build stamp "' + (m && m[1]) + '" === sw.js VERSION');
     }

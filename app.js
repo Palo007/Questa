@@ -1,6 +1,6 @@
 // Questa app logic — extracted from index.html on 2026-06-24 18:48
 // APP_VERSION is stamped on every edit; it is shown at the bottom of Settings. It must equal sw.js VERSION.
-const APP_VERSION = "v2026.12.25-0653";
+const APP_VERSION = "v2026.12.25-1037";
 // Global diagnostic error ring buffer (2026-07-12): mobile has no console, so
 // capture uncaught errors + promise rejections into a bounded buffer that the
 // full diagnostic export (questaFullDiagnostic) includes. Last 50 only.
@@ -2653,14 +2653,14 @@ function completeTask(t, ev){
     logHistory(t,Object.assign({value:t.value,completed:true,isDue:true,reward:Object.assign({},t._gr),repeat:(t.repeat||[]).slice()},snap));
     t._histCreated = ((t.history||[]).length > _hLen);
     // isDue:true is safe here: non-due dailies are gated above
-    logEvent({kind:'complete', taskType:'daily', taskId:t.id, taskTitle:t.title,
+    logEvent({kind:'complete', taskType:'daily', taskId:t.id, taskTitle:t.title, value:t.value,
               streak:t.streak, reward:Object.assign({},t._gr), repeat:(t.repeat||[]).slice(),
               checklist:cl.map(c=>({id:c.id||null,text:c.text,done:!!c.done}))}); }
   // F32: did this tick raise the streak? Set after the copies above, so it stays in _gr.
   if(t.type==='daily') t._gr.st = S.prefs.paused ? 0 : 1;
   if(t.type==='todo'){ t.completedAt = Date.now();
     logHistory(t,{value:t.value,completed:true,reward:Object.assign({},t._gr)});
-    logEvent({kind:'complete', taskType:'todo', taskId:t.id, taskTitle:t.title,
+    logEvent({kind:'complete', taskType:'todo', taskId:t.id, taskTitle:t.title, value:t.value,
               reward:Object.assign({},t._gr), createdAt:t.createdAt||null, completedAt:t.completedAt}); }
   bumpAvatar(); floatFx(fxGain(r.xp,r.gold),'pos',ev);
   save(); render();
@@ -2994,7 +2994,7 @@ function creditYesterday(t){
   const snap = cl.length ? {checklist:cl.map(c=>({text:c.text,done:true}))} : {};
   t.history.push(Object.assign({date:yMs,value:t.value,completed:true,isDue:true,
     reward:Object.assign({},t._gr),repeat:(t.repeat||[]).slice()},snap));
-  logEvent({kind:'complete', taskType:'daily', taskId:t.id, taskTitle:t.title,
+  logEvent({kind:'complete', taskType:'daily', taskId:t.id, taskTitle:t.title, value:t.value,
             streak:t.streak, reward:Object.assign({},t._gr), repeat:(t.repeat||[]).slice(),
             late:true, checklist:cl.map(c=>({id:c.id||null,text:c.text,done:true}))});
   t._gr.st = S.prefs.paused ? 0 : 1; // F32, as in completeTask

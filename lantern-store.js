@@ -1,0 +1,323 @@
+// ============================================================================
+// lantern-store.js - where the shared story game is kept, and the counting call
+// build: v2026.12.25-1037   (the version stamp; sw.js refuses another one)
+// ============================================================================
+// The app gives everything it knows through use(host); no app globals here.
+//   events({from}) -> promise of log records, null when the read failed
+//   tasks(), tags(), pause() -> {paused, pausedDays, pausedAt?}
+//   book() -> {stages, finds} or null, now(), zone(), dev()
+//   connected() (optional) -> true while Dropbox is connected with the game on
+const LanternStore = (function(){
+  const L = typeof Lantern !== "undefined" ? Lantern : require('./lantern.js');
+  const DB_NAME = 'questa-lantern';
+  const STORE = 'kv';
+  const TICK = 'questa.lantern.tick';
+  const OPEN_MS = 5000;
+  const DAY_MS = 86400000;
+  const PACE_DAYS = 14;
+
+  let host = null;
+  let opened = null;          // promise of the connection, null when there is none
+  const listeners = [];
+
+  // ---------------------------------------------------------------- database
+
+  function open(){
+    if (!opened) opened = connect().then(db => { if (!db) opened = null; return db; });
+    return opened;
+  }
+
+  // Resolves null when the database is blocked or broken.
+  function connect(){
+    return new Promise(resolve => {
+      let done = false;
+      const finish = db => { if (!done){ done = true; clearTimeout(timer); resolve(db); } };
+      const timer = setTimeout(() => finish(null), OPEN_MS);
+      try {
+        const request = indexedDB.open(DB_NAME, 1);
+        request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+        request.onblocked = () => finish(null);
+        request.onerror = () => finish(null);
+        request.onsuccess = () => {
+          const db = request.result;
+          if (done){ db.close(); return; }
+          db.onversionchange = () => { db.close(); opened = null; };
+          finish(db);
+        };
+      } catch (e) { finish(null); }
+    });
+  }
+
+  // ---------------------------------------------------------------- held values
+
+  const emptyLocal = () => ({ known: '', pending: null, linkNo: 0, playSeq: 0, sentSeq: 0, continued: false,
+    newer: false, lastError: '', badRev: '', deathNoted: false, comebackOpen: null, pausedFrom: 0, pausedTo: 0 });
+
+  const blocked = () => ({ status: 'blocked', game: null, local: emptyLocal(), notes: [] });
+
+  // A fresh copy of what is stored, safe for the caller to change.
+  function unpack(got){
+    const parsed = got.game === undefined ? { result: 'none', game: null } : L.parse(got.game);
+    return { status: parsed.result, game: parsed.game,
+      local: Object.assign(emptyLocal(), structuredClone(got.local)),
+      notes: structuredClone(got.notes || []) };
+  }
+
+  // Puts what differs; true when something was written.
+  function save(store, got, next){
+    const old = unpack(got);
+    const broken = old.status === 'newer' || old.status === 'damaged';
+    let wrote = false;
+    const set = (key, value) => {
+      if (value === null) store.delete(key); else store.put(value, key);
+      got[key] = value === null ? undefined : value;
+      wrote = true;
+    };
+    if (!broken || next.replaceBroken){
+      const text = next.game ? L.canon(next.game) : null;
+      const before = broken ? got.game : old.game && L.canon(old.game);
+      if (text !== before) set('game', text);
+    }
+    for (const key of ['local', 'notes']){
+      if (next[key] && JSON.stringify(next[key]) !== JSON.stringify(old[key])) set(key, next[key]);
+    }
+    return wrote;
+  }
+
+  // One transaction: get the three keys, then fn(held) without waiting, then put.
+  function transact(db, mode, fn){
+    return new Promise((resolve, reject) => {
+      let tx;
+      try { tx = db.transaction(STORE, mode); }
+      catch (e) { opened = null; resolve(blocked()); return; }
+      const store = tx.objectStore(STORE);
+      const got = {};
+      let wrote = false, failure = null;
+      const apply = () => {
+        try {
+          const next = fn && fn(unpack(got));
+          if (next) wrote = save(store, got, next);
+        } catch (e) {
+          failure = e;
+          tx.abort();
+        }
+      };
+      for (const key of ['game', 'local', 'notes']){
+        const request = store.get(key);
+        request.onsuccess = () => {
+          got[key] = request.result;
+          if (key === 'notes') apply();
+        };
+      }
+      tx.oncomplete = () => {
+        if (wrote) announce();
+        resolve(unpack(got));
+      };
+      tx.onabort = () => failure ? reject(failure) : resolve(blocked());
+    });
+  }
+
+  const read = () => open().then(db => db ? transact(db, 'readonly', null) : blocked());
+  const change = fn => open().then(db => db ? transact(db, 'readwrite', fn) : blocked());
+
+  // ---------------------------------------------------------------- change notice
+
+  function tell(){
+    for (const cb of listeners){
+      try { cb(); } catch (e) { console.warn('lantern listener', e); }
+    }
+  }
+
+  function announce(){
+    try { localStorage.setItem(TICK, Date.now() + ':' + Math.random()); } catch (e) { /* other tabs read later */ }
+    tell();
+  }
+
+  if (typeof addEventListener === 'function') addEventListener('storage', e => { if (e.key === TICK) tell(); });
+
+  const onChange = cb => { listeners.push(cb); };
+  const use = h => { host = h; };
+  const started = game => !!game && (game.story.prologueWalked > 0 || game.story.open !== null);
+
+  // ---------------------------------------------------------------- days
+
+  const dayNumberToUtc = day => Date.UTC(Math.floor(day / 10000), Math.floor(day / 100) % 100 - 1, day % 100);
+  const shift = (day, n) => L.dayStamp(Math.floor(day / 10000), Math.floor(day / 100) % 100, day % 100 + n);
+
+  // ---------------------------------------------------------------- what the app knows
+
+  const isTally = t => t.type === 'habit' && String(t.difficulty).toLowerCase() === 'log';
+
+  function toEvent(record, tallies){
+    const number = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
+    return { uid: record.uid || '', at: record.ts, kind: record.kind, task: record.taskId || '',
+      dir: number(record.dir), type: record.taskType || null, title: record.taskTitle || '',
+      streak: number(record.streak), value: number(record.value),
+      logOnly: record.log === true || tallies.has(record.taskId),
+      late: record.late === true && record.kind === 'complete' };
+  }
+
+  // The task's own link, else the first of its tags that has one.
+  function virtueByTask(game, tasks, tags){
+    const linked = rows => new Map(rows.filter(r => r[1] !== '').map(r => [r[0], r[1]]));
+    const out = linked(game.taskLinks), byTag = linked(game.links);
+    // A task may still hold a tag name instead of its id.
+    const idByName = new Map(tags.map(t => [t.name, t.id]));
+    for (const task of tasks){
+      if (out.has(task.id)) continue;
+      const tag = (task.tags || []).map(t => idByName.has(t) ? idByName.get(t) : t).find(id => byTag.has(id));
+      if (tag !== undefined) out.set(task.id, byTag.get(tag));
+    }
+    return Object.fromEntries(out);
+  }
+
+  // Time of the last tick once every daily due today is done today, or null.
+  function fullLantern(events, tasks, now, device){
+    const today = L.dayOf(now, device);
+    const ticked = new Map();
+    for (const e of events){
+      if (e.kind !== 'complete' || e.late || L.dayOf(e.at, device) !== today) continue;
+      ticked.set(e.task, Math.max(e.at, ticked.get(e.task) || 0));
+    }
+    const weekday = new Date(dayNumberToUtc(today)).getUTCDay();
+    const due = tasks.filter(t => t.type === 'daily' && (!t.repeat || !!t.repeat[weekday]));
+    if (!due.length || due.some(t => !t.done || !ticked.has(t.id))) return null;
+    return Math.max(...due.map(t => ticked.get(t.id)));
+  }
+
+  // Keeps the last pause from its first to its last day.
+  function trackPause(local, pause, now, zone){
+    const day = L.dayOf(Math.max(0, Math.min(pause.pausedAt || now, now)), zone, host.zone());
+    const running = local.pausedFrom !== 0 && local.pausedTo === 0;
+    if (pause.paused && !running){
+      local.pausedFrom = day;
+      local.pausedTo = 0;
+    } else if (!pause.paused && running){
+      local.pausedTo = Math.max(day, local.pausedFrom);
+    }
+  }
+
+  function pausedDays(local, listed, today){
+    const days = new Set(listed || []);
+    if (local.pausedFrom){
+      const end = local.pausedTo || today;
+      for (let d = local.pausedFrom; d <= end; d = shift(d, 1)) days.add(d);
+    }
+    return [...days];
+  }
+
+  const randomTexts = () => Array.from(crypto.getRandomValues(new BigInt64Array(64)), String);
+
+  // ---------------------------------------------------------------- strike notes
+
+  const tapsOf = (rows, day, task) => Math.max(0, ...rows.filter(r => r[0] === day && r[1] === task).map(r => r[4]));
+
+  // The events that struck as taps from..to of a task on a day, chosen as Lantern.count does.
+  function struckBy(events, game, day, task, from, to){
+    const seen = new Set();
+    const strikes = e => e.kind === 'complete' || (e.kind === 'habitTap' || e.kind === 'habitReps') && e.dir > 0;
+    const strikeDay = e => shift(L.dayOf(e.at, game.zone, host.zone()), e.late ? -1 : 0);
+    const order = (a, b) => a.at - b.at || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0);
+    return events
+      .filter(e => e.task === task && !e.logOnly && e.at >= game.strikeFrom && strikes(e) && strikeDay(e) === day)
+      .sort(order)
+      .filter(e => {
+        const id = JSON.stringify([e.at, e.kind, Math.sign(e.dir || 0)]);
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      })
+      .slice(from, to);
+  }
+
+  function bonusNames(e, index, vow){
+    const daily = e.kind === 'complete' && e.type !== 'todo';
+    const names = [];
+    if (daily && (e.streak || 0) >= 7) names.push('streak');
+    if (index === 0 && (e.value || 0) < 0) names.push('neglected');
+    if (e.task === vow) names.push('vow');
+    return names;
+  }
+
+  // The older notes of today, plus what struck now.
+  function strikeNotes(notes, before, after, events, today){
+    const out = notes.filter(n => n.day >= today);
+    for (const row of after.strikes){
+      const [day, task, stage, strikes, taps] = row;
+      const old = before.strikes.find(r => r[0] === day && r[1] === task && r[2] === stage);
+      if (day !== today || old && old[3] === strikes) continue;
+      let note = out.find(n => n.day === day && n.task === task);
+      if (!note){
+        note = { day: day, task: task, title: task === '' ? 'Every daily of the day' : 'A task', bonus: [] };
+        out.push(note);
+      }
+      if (task === '') continue;
+      const from = tapsOf(before.strikes, day, task);
+      const shade = after.story.shades.find(s => s.stage === stage);
+      const vow = shade && shade.vow ? shade.vow[0] : null;
+      struckBy(events, after, day, task, from, taps).forEach((e, i) => {
+        if (e.title.trim()) note.title = e.title;
+        note.bonus = [...new Set(note.bonus.concat(bonusNames(e, from + i, vow)))];
+      });
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- counting
+
+  // The log records from the time on; null when they could not be read.
+  async function readEvents(from){
+    try { return await host.events({ from: from }); }
+    catch (e) { return null; }
+  }
+
+  // Counts into held; returns the report of Lantern.count.
+  function countInto(held, records, book, full, step){
+    const game = held.game, local = held.local;
+    const now = host.now(), device = host.zone(), tasks = host.tasks(), pause = host.pause();
+    const dayAt = time => L.dayOf(time, game.zone, device);
+    const today = dayAt(now);
+    const tallies = new Set(tasks.filter(isTally).map(t => t.id));
+    const logged = records.filter(r => Number.isFinite(r.ts));
+    // Connected: what other devices did is counted in the sync step, after the merge.
+    const ownOnly = !step && !!host.connected && host.connected();
+    const events = logged.filter(r => !ownOnly || !r.dev || r.dev === host.dev())
+      .map(r => toEvent(r, tallies))
+      .filter(e => full || dayAt(e.at) >= shift(today, -2));
+    const history = logged.map(r => toEvent(r, tallies))
+      .filter(e => { const d = dayAt(e.at); return d < today && d >= shift(today, -PACE_DAYS); });
+    trackPause(local, pause, now, game.zone);
+    const out = L.count(game, {
+      events: events, history: history, now: now, zone: device,
+      pausedDays: pausedDays(local, pause.pausedDays, today), pausedNow: !!pause.paused,
+      virtueOf: virtueByTask(game, tasks, host.tags()), stages: book.stages, finds: book.finds,
+      random: randomTexts(), fullLantern: fullLantern(events, tasks, now, device), fitShade: !local.known });
+    held.notes = strikeNotes(held.notes, game, out.game, events, today);
+    held.game = out.game;
+    return out.report;
+  }
+
+  // full: from startDay, else from the day before yesterday. step: called by the sync step.
+  // Returns the report, or null when nothing was counted.
+  async function countNow(opts){
+    const full = !!(opts && opts.full), step = !!(opts && opts.step);
+    const seen = await read();
+    const book = host.book();
+    if (seen.status !== 'ok' || !book) return null;
+    // Far enough back for the history; what is too much is filtered by day.
+    let from = host.now() - (PACE_DAYS + 2) * DAY_MS;
+    if (full) from = Math.min(from, dayNumberToUtc(seen.game.startDay) - 2 * DAY_MS);
+    const records = await readEvents(from);
+    if (!records) return null;
+    let report = null;
+    const after = await change(held => {
+      if (held.status !== 'ok') return null;
+      report = countInto(held, records, book, full, step);
+      return held;
+    });
+    return after.status === 'ok' ? report : null;
+  }
+
+  return { use, read, change, onChange, countNow, started };
+})();
+if(typeof module!=="undefined") module.exports=LanternStore;

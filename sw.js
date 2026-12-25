@@ -5,17 +5,17 @@
 /* VERSION must equal APP_VERSION (app.js line 3); tests/sw-update.test.js T5
    fails when they differ. The cache is named after the build. Without a new
    stamp NO installed copy ever gets the new files. */
-const VERSION = "v2026.12.25-0653";
+const VERSION = "v2026.12.25-1037";
 const CACHE = "questa-" + VERSION;
-/* These three belong together: they are always answered from one build. */
-const SHELL = ["./index.html", "./app.js", "./sync.js"];
+/* These belong together: they are always answered from one build. */
+const SHELL = ["./index.html", "./app.js", "./sync.js", "./lantern.js", "./lantern-store.js"];
 const ASSETS = SHELL.concat(["./manifest.json", "./icon.svg", "./icon-192.png", "./icon-512.png"]);
 const SCOPE = self.registration.scope;
 const at = file => new URL(file, SCOPE).href;
 
 /* A broken cache storage counts as "nothing stored": the network still answers. */
 const stored = file => caches.match(at(file), { cacheName: CACHE }).catch(() => undefined);
-/* The stored shell [index.html, app.js, sync.js], or null when a file is missing. */
+/* The stored shell, in the order of SHELL, or null when a file is missing. */
 async function storedShell() {
   const hits = await Promise.all(SHELL.map(stored));
   return hits.every(Boolean) ? hits : null;
@@ -29,7 +29,7 @@ async function download(file) {
 }
 /* All or nothing: any bad file rejects the install, and the worker and the copy
    in use stay as they are (the browser tries again at a later start). app.js
-   comes last. index.html, app.js and sync.js must all carry this stamp: a server
+   comes last. Every shell file must carry this stamp: a server
    that still (or already) has another build for one of them shows here. */
 async function storeBuild() {
   if (await storedShell()) return;       // same stamp = same build, possibly in use
@@ -51,7 +51,7 @@ self.addEventListener("install", e => {
 });
 
 /* A page can be half loaded when this worker takes over: its index.html and app.js
-   came from the old build, sync.js would come from this one. Such a page is not in
+   came from the old build, the later scripts would come from this one. Such a page is not in
    `mine`; its script request is answered with a reload instead. `takeover` limits
    that to three answers, so it can never become an endless loop. */
 const mine = new Set();
@@ -84,7 +84,7 @@ async function answer(e, file) {
   if (isNav) {
     if (!e.resultingClientId) takeover = 0;      // old browser: pages cannot be told apart
     else if (shell) mine.add(e.resultingClientId);
-  } else if (file === "./app.js" || file === "./sync.js") {
+  } else if (SHELL.includes(file)) {
     const own = mine.has(e.clientId);
     if (own && !shell) return reloadAnswer();    // the copy vanished under a loading page
     if (!own && takeover > 0) { takeover--; return reloadAnswer(); }

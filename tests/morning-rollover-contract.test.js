@@ -142,10 +142,9 @@ if (Object.keys(P).some(k => P[k] === null)) {
   assert('H1 index.html contains the body.bootSyncing .task CSS hook',
     /body\.bootSyncing\s+\.task\s*\{[^}]*pointer-events\s*:\s*none/.test(htmlSrc));
   const scripts = htmlSrc.match(/<script\s+src="[^"]*"><\/script>/g) || [];
-  assert('H2a index.html has exactly two shipped scripts (app.js then sync.js)',
-    scripts.length === 2 &&
-    scripts[0] === '<script src="app.js"></script>' &&
-    scripts[1] === '<script src="sync.js"></script>');
+  assert('H2a index.html has exactly the shipped scripts, in order',
+    scripts.join('') === ['app.js', 'sync.js', 'lantern.js', 'lantern-store.js']
+      .map(f => '<script src="' + f + '"></script>').join(''));
   assert('H2b app.js script precedes sync.js script (boot order: app runs first)',
     htmlSrc.indexOf('<script src="app.js"></script>') !== -1 &&
     htmlSrc.indexOf('<script src="app.js"></script>') < htmlSrc.indexOf('<script src="sync.js"></script>'));

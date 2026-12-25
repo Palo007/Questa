@@ -29,7 +29,7 @@ function answerOf(url){
   if(m === 404) return Promise.resolve(new Res('404 page', { status: 404 }));
   const b = typeof m === 'number' ? m : server.build;
   server.served++;
-  const stamp = /^(index\.html|sync\.js)$/.test(f) ? 'build: v' + b + ' ' : '';
+  const stamp = /^(index\.html|sync\.js|lantern(-\w+)?\.js)$/.test(f) ? 'build: v' + b + ' ' : '';
   return Promise.resolve(new Res(f === 'app.js' ? 'const APP_VERSION = "v' + b + '"; b' + b : stamp + f + ' b' + b, { redirected: m === 'redirected' }));
 }
 function browser(){
@@ -120,6 +120,7 @@ async function installed(){ online(); server.build = 1; const b = browser(); awa
   server.build = 2; await b.update(2);
   const s = await b.script(p, 'sync.js');
   ok(/b1$/.test(app1) && /^location\.reload\(\);?$/.test(s), 'S6a takeover in the middle of a load: the page reloads instead of getting the other sync.js (got ' + s + ')');
+  ok(/^location\.reload/.test(await b.script(p, 'lantern-store.js')), 'S6a2 the same for the game scripts');
   ok(await b.open() === '2,2,2', 'S6b the reload shows the new build, whole');
   let n = 0; for(let i = 0; i < 10; i++) if(/reload/.test(await b.script({ id: 'x' + i }, 'app.js'))) n++;
   ok(n < 4, 'S6c no endless reload when the browser reports unknown pages');

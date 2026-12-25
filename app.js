@@ -6554,7 +6554,10 @@ function openEdit(id,type){
     EDIT._tempReminderDays = EDIT.reminders[0].days || [true,true,true,true,true,true,true];
   } else {
     EDIT._tempReminderTime = "09:00";
-    EDIT._tempReminderDate = new Date().getFullYear() + '-' + String(new Date().getMonth()+1).padStart(2,'0') + '-' + String(new Date().getDate()).padStart(2,'0');
+    // the next 09:00: today, or tomorrow once it has come (same rule: ReminderEditorRules.draftFrom)
+    const _next = new Date();
+    if (_next.getHours() >= 9) _next.setDate(_next.getDate() + 1);
+    EDIT._tempReminderDate = _next.getFullYear() + '-' + String(_next.getMonth()+1).padStart(2,'0') + '-' + String(_next.getDate()).padStart(2,'0');
     EDIT._tempReminderDays = [true,true,true,true,true,true,true];
   }
   drawSheet();

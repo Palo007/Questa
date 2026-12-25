@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.25-2134   (the version stamp; sw.js refuses another one)
+// build: v2026.12.25-2356   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');
@@ -316,6 +316,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     const info = book.classes.find(x => x.id === v.classId);
     let out = heading(v.classId === null ? 'Your hero' : cap(v.classId));
     out += info ? body(fill(info.line, v)) : note('Your class is chosen at the end of the prologue.');
+    if (info) out += note('To change it, use the Orb of Rebirth on the Rewards tab.');
     out += heading('Virtues') + virtueCards(v, info) + heading('Your habits and dailies');
     out += v.tasks.length ? note('Optional: tap a task to pick the virtue it feeds from now on. This wins over its tags.')
       : note('You have no habits or dailies yet.');
@@ -608,8 +609,13 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     },
     class: async el => {
       const id = el.getAttribute('data-id');
-      const result = await act(game => Story.chooseClass(game, book, { classId: id }));
-      if (result && result.game.story.classId !== null && host.setClass) host.setClass(result.game.story.classId);
+      const born = host.reborn && host.reborn();
+      const result = await act(game => {
+        const chosen = Story.chooseClass(game, book, { classId: id }).game;
+        return { game: born ? L.rebirth(chosen, chosen.story.classId, born[0]) : chosen };   // newer than that rebirth
+      });
+      const story = result && result.game.story;
+      if (story && story.classId !== null && host.setClass) host.setClass(story.classId, story.reborn ? story.reborn[0] : 0);
       ui.page = 'road';
     },
     vow: async () => {

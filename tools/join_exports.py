@@ -393,7 +393,7 @@ def _shape(keys=(), child=None, each=None):
 
 
 _STORY_SHAPE = _shape(
-    ("at", "dev", "classId", "prologueWalked", "walked", "spent", "skillUsedStage",
+    ("at", "dev", "classId", "reborn", "prologueWalked", "walked", "spent", "skillUsedStage",
      "allyUsedStage", "welcome", "open", "choices", "shades", "memories", "items", "words"),
     {"open": _shape(("scene", "kind", "seed", "answered")),
      "choices": _shape(each=_shape(("scene", "choice", "tier", "dice", "bonus", "target",
@@ -569,6 +569,8 @@ def _check_story(s):
             spent=_int, skillUsedStage=_int, allyUsedStage=_int, welcome=_bool, open=_open_ok,
             choices=_list_of(_choice_ok), shades=_list_of(_shade_ok), memories=_list_of(_text),
             items=_list_of(_text), words=_list_of(_tuple(_text, _text)))
+    if "reborn" in s:   # only there after a rebirth
+        _need(_tuple(_time, _text)(s["reborn"]))
     _sort_unique(s["shades"], lambda x: [x["stage"]])
     _sort_unique(s["words"], lambda x: [x[0]])
     s["memories"] = list(dict.fromkeys(s["memories"]))
@@ -642,6 +644,16 @@ def _greater_story(a, b):
     return a if key(a) >= key(b) else b
 
 
+def _joined_story(a, b):
+    """The greater story with the class of the last rebirth, whichever of the two had it."""
+    story = _greater_story(a, b)
+    births = [s["reborn"] for s in (a, b) if "reborn" in s]
+    if not births:
+        return story
+    last = max(births, key=_order)
+    return {**story, "classId": last[1], "reborn": last}
+
+
 def _union(a, b, key_of, both):
     """Two row lists, sorted by key; two rows with one key are combined."""
     rows = {}
@@ -682,7 +694,7 @@ def lantern_merge(own, other, mode):
         "zone": start["zone"],
         "startDay": start["startDay"],
         "comeback": [max(a, b) for a, b in zip(own["comeback"], other["comeback"])],
-        "story": higher["story"] if higher else _greater_story(own["story"], other["story"]),
+        "story": higher["story"] if higher else _joined_story(own["story"], other["story"]),
         "days": _union(own["days"], other["days"], lambda d: d[:1], _merge_day),
         "strikeFrom": higher["strikeFrom"] if higher else min(own["strikeFrom"], other["strikeFrom"]),
         "strikes": higher["strikes"] if higher else _union(
@@ -852,7 +864,8 @@ def merge_exports(inputs):
         c = d.get("char")
         if not isinstance(c, dict):
             continue
-        ts = _ts_of(c, "updatedAt", d)
+        born = c.get("reborn")   # a rebirth holds against a device that did not know of it
+        ts = (born if type(born) is int and born > 0 else 0, _ts_of(c, "updatedAt", d))
         if char_winner is None or ts > char_winner["ts"]:
             char_winner = {"ts": ts, "file": fn, "value": c}
     if char_winner:

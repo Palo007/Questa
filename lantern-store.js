@@ -1,6 +1,6 @@
 // ============================================================================
 // lantern-store.js - where the shared story game is kept, and the counting call
-// build: v2026.12.25-2134   (the version stamp; sw.js refuses another one)
+// build: v2026.12.25-2356   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // The app gives everything it knows through use(host); no app globals here.
 //   events({from}) -> promise of log records, null when the read failed
@@ -8,7 +8,8 @@
 //   book() -> {stages, finds} or null, now(), zone(), dev()
 //   connected() (optional) -> true while Dropbox is connected with the game on
 //   enabled() (optional) -> false when the game is off
-//   setClass(classId) (optional), called after each good sync step; writes only a new class
+//   setClass(classId, rebornAt) (optional), called after each good sync step; writes only a new class
+//   reborn() (optional) -> [time, class] of the character's last rebirth, or null
 //   askSync() (optional), asks for a sync round with the usual delay
 var LanternStore = (function(){   // var: after a failed load typeof LanternStore is still safe
   const L = typeof Lantern !== "undefined" ? Lantern : require('./lantern.js');
@@ -296,6 +297,8 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
   // Counts into held; returns the report of Lantern.count.
   function countInto(held, records, book, opts){
     const { full, step, fitShade } = opts;
+    const born = host.reborn && host.reborn();
+    if (born) held.game = L.rebirth(held.game, born[1], born[0]);   // it may have been on another device
     const game = held.game, local = held.local;
     const now = host.now(), device = host.zone(), tasks = host.tasks(), pause = host.pause();
     const dayAt = time => L.dayOf(time, game.zone, device);
@@ -477,15 +480,17 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
   }
 
   async function confirmSent(job, out){
+    let story = out.game.story;
     await changeLinked(job.linkNo, held => {
       const local = held.local;
+      if (held.game) story = held.game.story;   // it may have gone on during the upload
       local.sentSeq = out.playSeq;
       if (local.pending === out.pending) local.pending = null;
       local.lastError = '';
       local.newer = false;
       return held;
     });
-    if (out.game.story.classId !== null && host.setClass) host.setClass(out.game.story.classId);
+    if (story.classId !== null && host.setClass) host.setClass(story.classId, story.reborn ? story.reborn[0] : 0);
   }
 
   async function syncRounds(dbx, job){

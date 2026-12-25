@@ -1,6 +1,6 @@
 // ============================================================================
 // sync.js — Dropbox-backed cross-device sync for Questa
-// build: v2026.12.25-2134   (the version stamp; sw.js refuses another one)
+// build: v2026.12.25-2356   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // Loads AFTER app.js (see index.html). References app.js globals directly:
 // S, save, uid, idbOpen, toast, render, esc, STORE_KEY. Every entry point that
@@ -804,10 +804,15 @@ function syncBasePut(subset, rev, seq){
   })).catch(() => false).then(done);
 }
 
+// The time of the character's last rebirth (app.js rebirth()), 0 = never.
+function _charReborn(c){
+  const at = c && c.reborn;
+  return Number.isInteger(at) && at > 0 && at <= 8640000000000000 ? at : 0;
+}
 // A character without any progress, and the id its deletion mark uses (no record has this id).
 const CHAR_MARK = "char";
 function _charUntouched(c){
-  return (Number(c.lvl)||0) <= 1 && (Number(c.xp)||0) <= 0 && (Number(c.gold)||0) <= 0 && (Number(c.maxHp)||50) <= 50;
+  return !_charReborn(c) && (Number(c.lvl)||0) <= 1 && (Number(c.xp)||0) <= 0 && (Number(c.gold)||0) <= 0 && (Number(c.maxHp)||50) <= 50;
 }
 
 // ---- 3.4 merge(base, local, remote, remoteSavedAt) -------------------------
@@ -1656,6 +1661,10 @@ function _charAccumulate(b, l, r, localDeviceId, remoteDeviceId){
   // F22 (2026-12-23): each side is tested, not the sum. +30 here and -30 there is a conflict too.
   const same = t => t.xp === bT.xp && t.gold === bT.gold && t.mp === bT.mp;
   if(same(lT) && same(rT)) return null; // no numeric conflict -> leave LWW alone
+  // Both sides were reborn since the base: its XP is gone on both, so it must not be taken off twice.
+  // The same rebirth on both: what they have in common is not added twice either.
+  const bornB = _charReborn(b), bornL = _charReborn(l), bornR = _charReborn(r);
+  if(bornL > bornB && bornR > bornB) bT.xp = bornL === bornR ? Math.min(lT.xp, rT.xp) : 0;
   const sum = k => Math.max(0, bT[k] + (lT[k] - bT[k]) + (rT[k] - bT[k]));
   let totXp = sum("xp"), mp = sum("mp");
   const gold = sum("gold");
@@ -1942,10 +1951,15 @@ function _mergeInner(base, local, remote, remoteSavedAt, localSavedAt, localDevi
       const gone = c => _tomb.has(CHAR_MARK) && _tomb.get(CHAR_MARK) >= (Number(c.updatedAt)||0);
       if(lU && !rU) return gone(r) ? l : r;   // local is fresh/reset; remote is a real character
       if(rU && !lU) return gone(l) ? r : l;   // symmetric: protect real local from a stale default
+      // The class of the last rebirth holds, whichever side wins below: a device that did not know
+      // of it yet, or an older version that dropped the mark, does not bring the old class back.
+      const bornL = gone(l) ? 0 : _charReborn(l), bornR = gone(r) ? 0 : _charReborn(r);
+      const last = bornL > bornR ? l : bornR > bornL ? r : null;
+      const born = c => last && c !== last ? Object.assign({}, c, { cls: last.cls, reborn: last.reborn }) : c;
       const localChanged = !deepEqual(l, b);
       const remoteChanged = !deepEqual(r, b);
       if(!localChanged && !remoteChanged) return b;
-      if(localChanged && !remoteChanged) return l;
+      if(localChanged && !remoteChanged) return born(l);
       if(!localChanged && remoteChanged){
         // Site 4 of 4 -- DIAGNOSTIC ONLY, never clamp. This branch fires ONLY when local
         // made no edit at all, so there is no competing value: r.updatedAt belongs to
@@ -1956,7 +1970,8 @@ function _mergeInner(base, local, remote, remoteSavedAt, localSavedAt, localDevi
         // GUARD (recency): accept remote char only if it is not OLDER than local.
         // F21 (2026-12-23): the unchanged local side is clamped, or a stamp from a clock that
         // was ahead throws away every later gain of the other devices. `r` stays raw.
-        return ((Number(r.updatedAt)||0) >= _clampFuture(l.updatedAt)) ? r : l;
+        // A rebirth over there holds also when the clock here was ahead.
+        return born((last === r || (Number(r.updatedAt)||0) >= _clampFuture(l.updatedAt)) ? r : l);
       }
       // K3 (2026-09-11) -- P10c / docs row 4.28. The arbitration below is UNCHANGED and
       // still decides which snapshot CARRIES the non-accumulating fields (name, face,
@@ -1966,6 +1981,7 @@ function _mergeInner(base, local, remote, remoteSavedAt, localSavedAt, localDevi
       // It returns null -- i.e. exact pre-K3 behaviour -- whenever its preconditions do
       // not hold (no base, non-canonical levels, missing device ids, no numeric delta).
       const _acc = _charAccumulate(b, l, r, localDeviceId, remoteDeviceId);
+      if(!_acc && last) return last;   // nothing to add up: else the old level could win
       // F6 (2026-07-12): both sides are REAL characters edited since base — a
       // genuine conflict. char.updatedAt is reliably stamped per stat change
       // (app.js save() chokepoint via _charSig), so resolve by newest edit:
@@ -1996,7 +2012,7 @@ function _mergeInner(base, local, remote, remoteSavedAt, localSavedAt, localDevi
           const _e1Rd = (remoteDeviceId != null) ? remoteDeviceId : null;
           logEvent({kind:'conflictResolved', taskType:'char', winner:'remote', loser:'local', winnerDev:_e1Rd, loserDev:_e1Ld, reason:'updatedAt recency', charId:(l&&l.id)||(r&&r.id), charTitle:(l&&l.name)||(r&&r.name), day: mergedLastCron||0});
         }
-        return _charOver(r, _acc); // K3: winner carries the scalars, _acc the earnings
+        return born(_charOver(r, _acc)); // K3: winner carries the scalars, _acc the earnings
       }
       // Deterministic tiebreak: the higher deviceId string wins, on BOTH sides,
       // so merge(b,L,R) and merge(b,R,L) pick the same winner (total order).
@@ -2020,7 +2036,7 @@ function _mergeInner(base, local, remote, remoteSavedAt, localSavedAt, localDevi
           _conflictLogThrottle.add(_conflictKey2);
           logEvent({kind:'conflictResolved', taskType:'char', winner:(_rd>_ld)?'remote':'local', loser:(_rd>_ld)?'local':'remote', winnerDev:(_rd>_ld)?_rd:_ld, loserDev:(_rd>_ld)?_ld:_rd, reason:'deviceId tiebreak', charId:(l&&l.id)||(r&&r.id), charTitle:(l&&l.name)||(r&&r.name), day: mergedLastCron||0});
         }
-        return _charOver((_rd > _ld) ? r : l, _acc); // K3: see the note above the F6 block
+        return born(_charOver((_rd > _ld) ? r : l, _acc)); // K3: see the note above the F6 block
       }
       // T4: throttle conflictResolved to one per (kind, entityId) per round
       const _conflictKey3 = 'char:' + ((l&&l.id)||(r&&r.id));
@@ -2037,7 +2053,7 @@ function _mergeInner(base, local, remote, remoteSavedAt, localSavedAt, localDevi
       }
       // K3: _acc is null here whenever the tie is unresolved because remoteDeviceId was
       // missing (precondition 3), so this stays exactly the pre-K3 F2 bias.
-      return _charOver(l, _acc); // unresolved tie (no remote device id available) -> local (F2 bias)
+      return born(_charOver(l, _acc)); // unresolved tie (no remote device id available) -> local (F2 bias)
     })()
   };
   return merged; // the flush is merge()'s finally -- see J1 finding 8 above
@@ -2410,6 +2426,9 @@ function _syncForcedState(was){
   // also when Dropbox has the same one already (from an older app version). now() can be behind the mark.
   const goneAt = Math.max(0, ...out.deletions.concat(_rows(was.deletions) || []).map(d => d && d.id === CHAR_MARK && Number(d.at) || 0));
   if(changed || (!fresh && goneAt && goneAt >= (Number(out.char.updatedAt) || 0))) out.char.updatedAt = Math.max(now(), goneAt + 1);
+  // One from before the last rebirth counts as a newer one, or the other devices would keep that class.
+  const born = _charReborn(was.char);
+  if(changed && !fresh && born > _charReborn(out.char)) out.char.reborn = Math.max(Date.now(), born + 1);
   const p = was.pause || {};
   if(out.pause.paused !== !!p.paused || !deepEqual(out.pause.pausedDays, p.pausedDays || [])) out.pause.at = now();
   return out;
@@ -2424,7 +2443,10 @@ function _syncKeepForced(sent, forced){
   };
   ["tasks", "rewards", "tags"].forEach(k => list(S[k] || [], mine[k], sent[k], forced[k]));
   ["views", "metrics"].forEach(k => list(an[k] || [], mine.an[k], sent.an[k], forced.an[k]));
-  if(deepEqual(mine.char, sent.char)) S.char.updatedAt = forced.char.updatedAt;
+  if(deepEqual(mine.char, sent.char)){
+    S.char.updatedAt = forced.char.updatedAt;
+    if(_charReborn(forced.char)) S.char.reborn = forced.char.reborn;
+  }
   if(deepEqual(mine.pause, sent.pause) && forced.pause.at !== sent.pause.at) S.prefs.pausedAt = forced.pause.at;
   const marks = new Map(mine.deletions.map((d, i) => [d && d.id, i]));
   forced.deletions.forEach(d => {

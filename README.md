@@ -25,6 +25,8 @@ python3 -m http.server 8080    # then open http://localhost:8080
   - 💛 **XP** — earned from Habits, Dailies and To-Dos.
   - 🪙 **Gold** — earned for work done, spent in the built-in Shop on potions or
     on rewards you define yourself.
+  - 🔮 **Orb of Rebirth** — in the Shop: back to level 1 with a new class for 100
+    gold, free from level 50. Tasks, streaks, history and story stay.
 - **Customizable avatar** with real-time visual face updates.
 - **Daily upkeep**: a morning resolution page summarising yesterday's missed
   dailies, checking off active streaks and applying health loss.

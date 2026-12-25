@@ -1,6 +1,6 @@
 // ============================================================================
 // lantern.js - the rules of the shared story game (no DOM, no storage, no clock)
-// build: v2026.12.25-2134   (the version stamp; sw.js refuses another one)
+// build: v2026.12.25-2356   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // The Android app has the same rules in Kotlin; tests/fixtures/lantern keeps both equal.
 var Lantern = (function(){   // var: after a failed load typeof Lantern is still safe
@@ -41,7 +41,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
   // ---------------------------------------------------------------- shape of the object
 
   const GAME_KEYS = ['v','content','gameId','epoch','saved','zone','startDay','comeback','story','days','strikeFrom','strikes','finds','links','taskLinks'];
-  const STORY_KEYS = ['at','dev','classId','prologueWalked','walked','spent','skillUsedStage','allyUsedStage','welcome','open','choices','shades','memories','items','words'];
+  const STORY_KEYS = ['at','dev','classId','reborn','prologueWalked','walked','spent','skillUsedStage','allyUsedStage','welcome','open','choices','shades','memories','items','words'];
   const OPEN_KEYS = ['scene','kind','seed','answered'];
   const CHOICE_KEYS = ['scene','choice','tier','dice','bonus','target','skill','ally','at'];
   const SHADE_KEYS = ['stage','health','carried','vow','fellBy'];
@@ -236,6 +236,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     record(s, { at: time, dev: text, classId: textOrNull, prologueWalked: int, walked: int, spent: int,
       skillUsedStage: int, allyUsedStage: int, welcome: bool, open: openOk, choices: listOf(choiceOk),
       shades: listOf(shadeOk), memories: listOf(text), items: listOf(text), words: listOf(tuple(text, text)) });
+    if (has(s, 'reborn')) need(tuple(time, text)(s.reborn));   // only there after a rebirth
     sortUnique(s.shades, x => [x.stage]);
     sortUnique(s.words, x => [x[0]]);
     s.memories = [...new Set(s.memories)];
@@ -391,6 +392,23 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     return compareKeys(key(a), key(b)) >= 0 ? a : b;
   }
 
+  // The greater story with the class of the last rebirth, whichever of the two had it.
+  function joinedStory(a, b){
+    const story = greaterStory(a, b);
+    const births = [a.reborn, b.reborn].filter(Boolean).sort(compareKeys);
+    if (!births.length) return story;
+    const last = births[births.length - 1];
+    return Object.assign({}, story, { classId: last[1], reborn: last });
+  }
+
+  // The class of the character's rebirth at that time, when the story does not know of it yet; else
+  // the same game. The story itself goes on. Without a class it is chosen at the end of the prologue.
+  function rebirth(game, classId, at){
+    const story = game.story;
+    if (story.classId === null || story.reborn && story.reborn[0] >= at) return game;
+    return Object.assign({}, game, { story: Object.assign({}, story, { classId: classId, reborn: [at, classId] }) });
+  }
+
   // Union of two row lists, sorted by key; two rows with one key are combined.
   function union(a, b, keyOf, both){
     const rows = new Map();
@@ -429,7 +447,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
       zone: start.zone,
       startDay: start.startDay,
       comeback: [Math.max(own.comeback[0], other.comeback[0]), Math.max(own.comeback[1], other.comeback[1])],
-      story: higher ? higher.story : greaterStory(own.story, other.story),
+      story: higher ? higher.story : joinedStory(own.story, other.story),
       days: union(own.days, other.days, d => [d[0]], mergeDay),
       strikeFrom: higher ? higher.strikeFrom : Math.min(own.strikeFrom, other.strikeFrom),
       strikes: higher ? higher.strikes : union(own.strikes, other.strikes, r => [r[0], r[1], r[2]],
@@ -720,7 +738,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
       fell: fell, find: find, fullLantern: lantern !== null, newestAt: Math.max(0, ...used) } };
   }
 
-  return { parse, canon, same, newGame, merge, progress, replaceWith, count, embersOf, earned, balance, virtues,
+  return { parse, canon, same, newGame, merge, rebirth, progress, replaceWith, count, embersOf, earned, balance, virtues,
     dice, tier, odds, dayOf, dayStamp, missedDays, shadeHealth, legacyToGame };
 })();
 if(typeof module!=="undefined") module.exports=Lantern;

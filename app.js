@@ -1,6 +1,6 @@
 // Questa app logic — extracted from index.html on 2026-06-24 18:48
 // APP_VERSION is stamped on every edit; it is shown at the bottom of Settings. It must equal sw.js VERSION.
-const APP_VERSION = "v2026.12.25-2134";
+const APP_VERSION = "v2026.12.25-2356";
 // Global diagnostic error ring buffer (2026-07-12): mobile has no console, so
 // capture uncaught errors + promise rejections into a bounded buffer that the
 // full diagnostic export (questaFullDiagnostic) includes. Last 50 only.
@@ -3932,6 +3932,10 @@ function viewRewards(){
     '<div class="check" onclick="buyShopItem(\''+i.id+'\')" title="Buy"'+btnA('Buy '+i.title)+'>'+i.icon+'</div>'+
     '<div class="body" onclick="buyShopItem(\''+i.id+'\')"><div class="ttl">'+i.title+'</div>'+
     '<div class="meta"><span class="pill">'+i.cost+' gold</span><span>'+i.desc+'</span></div></div></div>').join('');
+  h+='<div class="task shopitem"><div class="valdot" style="background:var(--hp)"></div>'+
+    '<div class="check" onclick="openRebirth()" title="Use"'+btnA('Use the '+REBIRTH.title)+'>🔮</div>'+
+    '<div class="body" onclick="openRebirth()"><div class="ttl">'+REBIRTH.title+'</div>'+
+    '<div class="meta"><span class="pill">'+(rebirthCost(S.char) ? rebirthCost(S.char)+' gold' : 'Free')+'</span><span>'+REBIRTH.desc+'</span></div></div></div>';
   h+= colTitle('Your Rewards', null, 'rewards') +
     '<div class="small" style="margin:0 4px 10px">Spend gold on real-life rewards you define yourself.</div>'+sortBar('rewards');
   const _rw=sortList(S.rewards,'rewards');
@@ -7577,6 +7581,49 @@ const SHOP_ITEMS = [
   { id:'bigpotion', icon:'💖', title:'Greater Potion', cost:60, desc:'Fully restore HP.',
     use:function(){ S.char.hp = S.char.maxHp; toast('HP fully restored'); } }
 ];
+// The Orb of Rebirth: level 1 and a new class. The same numbers are in RpgEngine.kt.
+const REBIRTH = { title:'Orb of Rebirth', cost:100, freeFrom:50,
+  desc:'Start again at level 1 with a new class. Free from level 50.',
+  classes:[['Warrior','Might'],['Mage','Wit'],['Ranger','Grit'],['Bard','Heart']] };
+function rebirthCost(c){ return c.lvl >= REBIRTH.freeFrom ? 0 : REBIRTH.cost; }
+// '' when it can be done, else what to tell the user.
+function rebirthRefused(c, cls){
+  if(c.lvl<=1 && !(c.xp>0) && (cls===undefined || cls===c.cls)) return 'You are at the start already';
+  return c.gold>=rebirthCost(c) ? '' : 'Not enough gold';
+}
+function rebirth(c, cls){
+  // The time of it makes the new level and class hold in every merge. One coin always stays, for
+  // older versions: they take level 1 without XP and gold for a new installation.
+  c.reborn = Math.max(Date.now(), _charReborn(c)+1);
+  c.gold = +(c.gold-rebirthCost(c)).toFixed(2) || 1;
+  c.lvl = 1; c.xp = 0; c.hp = c.maxHp; c.cls = cls;
+}
+async function openRebirth(){
+  const c = S.char, cost = rebirthCost(c);
+  if(c.gold < cost){ toast('Not enough gold'); return; }
+  const known = REBIRTH.classes.some(k=>k[0]===c.cls);
+  const asked = confirmDialog(REBIRTH.title, '');
+  document.getElementById('confirmText').innerHTML =
+    'Level '+esc(String(c.lvl))+' becomes level 1, with 0 XP and full HP.<br>Your tasks, streaks, history, '+
+    'rewards and story stay.'+(cost ? '<br>It costs '+cost+' gold.' : '')+
+    '<br><br><b>Your new class</b><span role="radiogroup" aria-label="Your new class" style="display:block;text-align:left">'+
+    REBIRTH.classes.map((k,i)=>'<label style="display:flex;align-items:center;gap:10px;padding:10px 4px;font-size:15px;color:var(--ink)">'+
+      '<input type="radio" name="rebirthCls" value="'+k[0]+'"'+((known ? k[0]===c.cls : i===0)?' checked':'')+'>'+
+      k[0]+' <span class="small">'+k[1]+'</span></label>').join('')+'</span>';
+  document.getElementById('confirmYesBtn').textContent = 'Be reborn';
+  if(!await asked) return;
+  const cls = document.querySelector('input[name="rebirthCls"]:checked').value;
+  await doRebirth(cls);
+}
+async function doRebirth(cls){
+  const refused = rebirthRefused(S.char, cls);
+  if(refused){ toast(refused); return; }
+  const c = S.char, was = c.lvl, cost = rebirthCost(c);
+  rebirth(c, cls);
+  try{ logEvent({kind:'purchase', taskTitle:REBIRTH.title, cost:cost, effect:'From level '+was+' to level 1, '+cls}); }catch(e){}
+  toast('Reborn: level 1, '+cls); save(); render();
+  await lanternRebirth();
+}
 function buyShopItem(id){
   const item = SHOP_ITEMS.find(i=>i.id===id); if(!item) return;
   if((item.id==='potion'||item.id==='bigpotion') && S.char.hp>=S.char.maxHp){ toast('Already at full HP'); return; }
@@ -8549,7 +8596,13 @@ function _ioMergeObj(local, incoming){
 // installation (same rule as the first sync: level 1, no XP, no gold, 50 HP).
 function _ioTakesChar(local, mode){
   const c = local||{};
-  return mode!=='merge' || ((c.lvl||1)<=1 && !c.xp && !c.gold && (c.maxHp||50)<=50);
+  return mode!=='merge' || (!c.reborn && (c.lvl||1)<=1 && !c.xp && !c.gold && (c.maxHp||50)<=50);
+}
+function _ioChar(local, incoming, mode){
+  if(_ioTakesChar(local, mode)) return incoming;
+  const kept = _ioMergeObj(local, incoming);
+  if(!(local && local.reborn)) delete kept.reborn;   // a rebirth that is only in the file is none here
+  return kept;
 }
 // Replace/merge one task TYPE without disturbing the other two. The new block is
 // dropped in at the position the first task of that type occupied, so manual
@@ -8591,7 +8644,7 @@ const IO_SECTIONS = [
     count:function(s){ return (s && s.char) ? 1 : 0; },
     has:function(d){ return !!(d && d.char && typeof d.char==='object'); },
     pick:function(s){ return (s && s.char) ? {char:s.char} : {}; },
-    apply:function(tgt, d, mode){ tgt.char = _ioTakesChar(tgt.char, mode) ? d.char : _ioMergeObj(tgt.char, d.char); } },
+    apply:function(tgt, d, mode){ tgt.char = _ioChar(tgt.char, d.char, mode); } },
 
   { key:'habits', label:'Habits', hint:'Repeatable good/bad habit buttons.',
     count:function(s){ return _tasksOfType(s && s.tasks, 'habit').length; },
@@ -8780,13 +8833,39 @@ function lanternBook(){
   return _lanternBookLoad;
 }
 
-function lanternSetClass(classId){
-  if(S.char.cls===classId) return;
+// [time, class] of the last rebirth, or null.
+function lanternReborn(){
+  const at = _charReborn(S.char);
+  return at && REBIRTH.classes.some(k=>k[0]===S.char.cls) ? [at, S.char.cls] : null;
+}
+
+// rebornAt: the last rebirth the story knows of.
+function lanternSetClass(classId, rebornAt){
+  const born = lanternReborn();
+  if(S.char.cls===classId || born && born[0] > (rebornAt||0)) return;
   S.char.cls = classId;
   // Not connected: no new stamp, or this old character would beat the one in Dropbox later.
   const c = syncCfg();
   if(!(c.enabled && c.refreshToken)) _adoptStateStamps();   // else save() stamps it
   save(); renderStats();
+}
+
+// The class of a rebirth to the story, also while the game is switched off. When that fails, the
+// next count does it.
+async function lanternRebirth(){
+  const born = lanternReborn();
+  if(!born || typeof LanternStore==="undefined" || typeof Lantern==="undefined") return;
+  try{
+    await LanternStore.change(function(held){
+      if(held.status!=='ok' || held.local.newer) return null;
+      const next = Lantern.rebirth(held.game, born[1], born[0]);
+      if(next===held.game) return null;
+      held.game = next;
+      next.saved = Date.now();
+      LanternStore.noteAction(held, Date.now(), syncDeviceId());
+      return held;
+    });
+  }catch(e){ console.warn('lantern', e); }
 }
 
 function lanternHost(){
@@ -8806,6 +8885,7 @@ function lanternHost(){
     connected: function(){ const c = syncCfg(); return !!(lanternOn() && c.enabled && c.refreshToken); },
     enabled: lanternOn,
     setClass: lanternSetClass,
+    reborn: lanternReborn,
     toast: function(msg){ toast(msg); },
     askSync: function(){ if(typeof scheduleSync==="function") scheduleSync(); }
   };
@@ -9098,7 +9178,8 @@ async function lanternReplaced(){
     await LanternStore.countNow({ full: true });
   }
   const held = await LanternStore.read();
-  if(held.game && held.game.story.classId!==null) lanternSetClass(held.game.story.classId);
+  const story = held.game && held.game.story;
+  if(story && story.classId!==null) lanternSetClass(story.classId, story.reborn ? story.reborn[0] : 0);
   if(typeof scheduleSync==="function") scheduleSync();
   await lanternSeen();
 }
@@ -9196,6 +9277,9 @@ function _ioStampImported(prev, keys, mode){
     _adoptStateStamps();
     // 'char' is the mark of a fresh start that was pushed by force (sync.js CHAR_MARK).
     if(wins || gone.char>=(S.char.updatedAt||0)) S.char.updatedAt = _charStamp();
+    // From before the last rebirth: it counts as a newer one, or the class would come back.
+    const born = wins ? _charReborn(prev.char) : 0;
+    if(born && born > _charReborn(S.char)) S.char.reborn = Math.max(Date.now(), born+1);
   }
 }
 // Added to the question before a restore: sync changes what Replace means.

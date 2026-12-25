@@ -1,0 +1,672 @@
+// ============================================================================
+// lantern.js - the rules of the shared story game (no DOM, no storage, no clock)
+// build: v2026.12.25-0653   (the version stamp; sw.js refuses another one)
+// ============================================================================
+// The Android app has the same rules in Kotlin; tests/fixtures/lantern keeps both equal.
+const Lantern = (function(){
+  const VERSION = 1;          // of the object
+  const CONTENT = 1;          // of the story text this app knows
+  const PACE_DAYS = 14;
+  const DAY_MS = 86400000;
+
+  // ---------------------------------------------------------------- small helpers
+
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;   // UTF-16 order for strings
+  const sum = list => list.reduce((a, b) => a + b, 0);
+
+  // A key named __proto__ must stay a plain key.
+  function put(o, k, v){
+    Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true });
+  }
+
+  function clone(v){
+    if (Array.isArray(v)) return v.map(clone);
+    if (!isObject(v)) return v;
+    const out = {};
+    for (const k of Object.keys(v)) put(out, k, clone(v[k]));
+    return out;
+  }
+
+  function compareKeys(a, b){
+    for (let i = 0; i < a.length; i++){
+      const c = cmp(a[i], b[i]);
+      if (c) return c;
+    }
+    return 0;
+  }
+
+  // ---------------------------------------------------------------- shape of the object
+
+  const GAME_KEYS = ['v','content','gameId','epoch','saved','zone','startDay','comeback','story','days','strikeFrom','strikes','finds','links','taskLinks'];
+  const STORY_KEYS = ['at','dev','classId','prologueWalked','walked','spent','skillUsedStage','allyUsedStage','welcome','open','choices','shades','memories','items','words'];
+  const OPEN_KEYS = ['scene','kind','seed','answered'];
+  const CHOICE_KEYS = ['scene','choice','tier','dice','bonus','target','skill','ally','at'];
+  const SHADE_KEYS = ['stage','health','carried','vow','fellBy'];
+
+  const SHADE_SHAPE = { keys: SHADE_KEYS };
+  const STORY_SHAPE = { keys: STORY_KEYS, child: {
+    open: { keys: OPEN_KEYS },
+    choices: { each: { keys: CHOICE_KEYS } },
+    shades: { each: SHADE_SHAPE } } };
+  const GAME_SHAPE = { keys: GAME_KEYS, child: { story: STORY_SHAPE } };
+
+  // ---------------------------------------------------------------- canonical text
+
+  // An own writer: a JS object would move number-like keys to the front.
+  function write(v, shape){
+    if (Array.isArray(v)) return '[' + v.map(x => write(x, shape && shape.each)).join(',') + ']';
+    if (!isObject(v)) return JSON.stringify(v);
+    const known = shape && shape.keys ? shape.keys.filter(k => has(v, k)) : [];
+    const rest = Object.keys(v).filter(k => !known.includes(k)).sort();
+    const parts = known.concat(rest).filter(k => v[k] !== undefined).map(k => {
+      const child = shape && shape.child && has(shape.child, k) ? shape.child[k] : null;
+      return JSON.stringify(k) + ':' + write(v[k], child);
+    });
+    return '{' + parts.join(',') + '}';
+  }
+
+  const canon = game => write(game, GAME_SHAPE);
+  const same = (a, b) => canon(Object.assign(clone(a), { saved: 0 })) === canon(Object.assign(clone(b), { saved: 0 }));
+
+  // ---------------------------------------------------------------- days and zones
+
+  const formatters = new Map();
+
+  function formatter(zone){
+    const key = zone || '';
+    if (!formatters.has(key)){
+      let f = null;
+      try {
+        f = new Intl.DateTimeFormat('en-US', { timeZone: zone || undefined, year: 'numeric', month: 'numeric', day: 'numeric' });
+      } catch (e) { /* unknown zone name */ }
+      formatters.set(key, f);
+    }
+    return formatters.get(key);
+  }
+
+  // The zone itself, else the device's zone, else the system's.
+  function usableZone(zone, device){
+    if (zone && formatter(zone)) return zone;
+    if (device && formatter(device)) return device;
+    return '';
+  }
+
+  function dayStamp(year, month, day){
+    const d = new Date(Date.UTC(year, month - 1, day));
+    return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+  }
+
+  function dayOf(time, zone, device){
+    const parts = {};
+    for (const p of formatter(usableZone(zone, device)).formatToParts(time)) parts[p.type] = p.value;
+    return Number(parts.year) * 10000 + Number(parts.month) * 100 + Number(parts.day);
+  }
+
+  const utcOf = day => Date.UTC(Math.floor(day / 10000), Math.floor(day / 100) % 100 - 1, day % 100);
+
+  function addDays(day, n){
+    const d = new Date(utcOf(day) + n * DAY_MS);
+    return dayStamp(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+  }
+
+  const isDay = v => Number.isSafeInteger(v) && v >= 10000101 && v <= 99991231 &&
+    dayStamp(Math.floor(v / 10000), Math.floor(v / 100) % 100, v % 100) === v;
+
+  // The first minute that belongs to the day: right also when the clock changes at midnight.
+  function startOfDay(day, zone, device){
+    let low = (utcOf(day) - 36 * 3600000) / 60000;
+    let high = (utcOf(day) + 36 * 3600000) / 60000;
+    while (low < high){
+      const mid = Math.floor((low + high) / 2);
+      if (dayOf(mid * 60000, zone, device) >= day) high = mid; else low = mid + 1;
+    }
+    return low * 60000;
+  }
+
+  // Days strictly between two active days that were not paused, counted up to 3.
+  function missedDays(previous, day, paused){
+    const skip = new Set(paused || []);
+    let missed = 0;
+    for (let d = addDays(previous, 1); d < day && missed < 3; d = addDays(d, 1)){
+      if (!skip.has(d)) missed++;
+    }
+    return missed;
+  }
+
+  // ---------------------------------------------------------------- dice
+
+  const u64 = x => BigInt.asUintN(64, x);
+
+  function dice(seed){
+    let state = u64(BigInt(seed));
+    const max = (1n << 63n) - 1n;
+    const limit = max - max % 6n;
+    function next(){
+      state = u64(state + 0x9E3779B97F4A7C15n);
+      let z = state;
+      z = u64((z ^ (z >> 30n)) * 0xBF58476D1CE4E5B9n);
+      z = u64((z ^ (z >> 27n)) * 0x94D049BB133111EBn);
+      return z ^ (z >> 31n);
+    }
+    function die(){
+      // Reject the top of the range so all six faces are equally likely.
+      for (;;){
+        const v = next() >> 1n;
+        if (v < limit) return Number(v % 6n) + 1;
+      }
+    }
+    return [die(), die()];
+  }
+
+  const tier = (total, target) => total >= target ? 'triumph' : target - total <= 3 ? 'cost' : 'setback';
+
+  // Whole percentages that add up to 100.
+  function odds(target, bonus){
+    const ways = { triumph: 0, cost: 0, setback: 0 };
+    for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) ways[tier(a + b + bonus, target)]++;
+    const names = Object.keys(ways);
+    const out = {};
+    for (const n of names) out[n] = Math.floor(ways[n] * 100 / 36);
+    const byRemainder = names.slice().sort((x, y) => (ways[y] * 100 % 36) - (ways[x] * 100 % 36));
+    const left = 100 - sum(names.map(n => out[n]));
+    for (let i = 0; i < left; i++) out[byRemainder[i]]++;
+    return out;
+  }
+
+  // ---------------------------------------------------------------- parse
+
+  class Damaged extends Error {}
+
+  function need(ok){ if (!ok) throw new Damaged(); }
+
+  const int = v => Number.isSafeInteger(v) && v >= 0;
+  const text = v => typeof v === 'string';
+  const textOrNull = v => v === null || text(v);
+  const bool = v => typeof v === 'boolean';
+  const day = isDay;
+
+  function seedText(v){
+    if (!text(v) || !/^(0|-?[1-9][0-9]{0,18})$/.test(v)) return false;
+    return BigInt.asIntN(64, BigInt(v)).toString() === v;
+  }
+
+  function record(v, checks){
+    need(isObject(v));
+    for (const k of Object.keys(checks)) need(has(v, k) && checks[k](v[k]));
+    return true;
+  }
+
+  function list(v, each){
+    need(Array.isArray(v));
+    v.forEach(x => need(each(x)));
+    return true;
+  }
+
+  const tuple = (...checks) => v => Array.isArray(v) && v.length === checks.length && checks.every((c, i) => c(v[i]));
+  const listOf = each => v => list(v, each);
+
+  // Sorts in place; the same key twice is damage.
+  function sortUnique(rows, keyOf){
+    rows.sort((a, b) => compareKeys(keyOf(a), keyOf(b)));
+    for (let i = 1; i < rows.length; i++) need(compareKeys(keyOf(rows[i - 1]), keyOf(rows[i])) !== 0);
+  }
+
+  const openOk = v => v === null || record(v, { scene: text, kind: text, seed: seedText, answered: bool });
+  const choiceOk = v => record(v, { scene: text, choice: text, tier: textOrNull,
+    dice: d => d === null || tuple(int, int)(d), bonus: int, target: int, skill: bool, ally: textOrNull, at: int });
+  const shadeOk = v => record(v, { stage: int, health: int, carried: int,
+    vow: w => w === null || tuple(text, text)(w), fellBy: textOrNull });
+
+  function checkStory(s){
+    record(s, { at: int, dev: text, classId: textOrNull, prologueWalked: int, walked: int, spent: int,
+      skillUsedStage: int, allyUsedStage: int, welcome: bool, open: openOk, choices: listOf(choiceOk),
+      shades: listOf(shadeOk), memories: listOf(text), items: listOf(text), words: listOf(tuple(text, text)) });
+    sortUnique(s.shades, x => [x.stage]);
+    sortUnique(s.words, x => [x[0]]);
+    s.memories = [...new Set(s.memories)];
+    s.items = [...new Set(s.items)];
+    return true;
+  }
+
+  const dayRow = tuple(day, v => v === 0 || v === 1, listOf(tuple(text, text)));
+  const linkRow = tuple(text, text, int);
+
+  function checkGame(g){
+    record(g, { v: x => x === VERSION, content: int, gameId: text, epoch: int, saved: int, zone: text,
+      startDay: day, comeback: tuple(int, int), story: checkStory, days: listOf(dayRow), strikeFrom: int,
+      strikes: listOf(tuple(day, text, int, int, int)), finds: listOf(tuple(day, text)),
+      links: listOf(linkRow), taskLinks: listOf(linkRow) });
+    sortUnique(g.days, x => [x[0]]);
+    g.days.forEach(d => sortUnique(d[2], x => [x[0]]));
+    sortUnique(g.strikes, x => [x[0], x[1], x[2]]);
+    sortUnique(g.finds, x => [x[0]]);
+    sortUnique(g.links, x => [x[0]]);
+    sortUnique(g.taskLinks, x => [x[0]]);
+  }
+
+  // Takes the text or an object. Returns {result: 'ok' | 'newer' | 'damaged', game}.
+  function parse(input){
+    const damaged = { result: 'damaged', game: null };
+    let game;
+    try {
+      game = typeof input === 'string' ? JSON.parse(input) : clone(input);
+    } catch (e) { return damaged; }
+    if (!isObject(game)) return damaged;
+    const above = (v, known) => typeof v === 'number' && v > known;
+    if (above(game.v, VERSION) || above(game.content, CONTENT)) return { result: 'newer', game: null };
+    try {
+      checkGame(game);
+    } catch (e) {
+      if (e instanceof Damaged) return damaged;
+      throw e;
+    }
+    return { result: 'ok', game: game };
+  }
+
+  // ---------------------------------------------------------------- new game, old saves
+
+  function newGame(now, zone, dev, gameId){
+    const startDay = dayOf(now, zone);
+    return { v: VERSION, content: CONTENT, gameId: gameId, epoch: 0, saved: 0, zone: zone, startDay: startDay,
+      comeback: [0, 0],
+      story: { at: 0, dev: dev, classId: null, prologueWalked: 0, walked: 0, spent: 0, skillUsedStage: 0,
+        allyUsedStage: 0, welcome: false, open: null, choices: [], shades: [], memories: [], items: [], words: [] },
+      days: [], strikeFrom: startOfDay(startDay, zone), strikes: [], finds: [], links: [], taskLinks: [] };
+  }
+
+  // The text of an old "lantern-road-save" file to a game; null when it is not one or is damaged.
+  function legacyToGame(saveText, zone, now, dev, gameId){
+    try {
+      // The seed is a 64-bit number: quote it before JSON.parse rounds it.
+      const save = JSON.parse(saveText.replace(/"openSeed"(\s*):(\s*)(-?\d+)/g, '"openSeed"$1:$2"$3"'));
+      if (save.format !== 'lantern-road-save' || (save.version !== 1 && save.version !== 2)) return null;
+      const out = parse(fromSave(save, zone, now, dev, gameId));
+      return out.game;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function fromSave(save, zone, now, dev, gameId){
+    const s = save.state;
+    const bySeq = rows => rows.slice().sort((a, b) => a.seq - b.seq);
+    const byKey = rows => rows.sort((a, b) => cmp(a[0], b[0]));
+    const pairs = json => byKey(Object.entries(JSON.parse(json || '{}')));
+    const choices = bySeq(save.choices).map(c => ({ scene: c.sceneId, choice: c.choiceId, tier: c.tier,
+      dice: c.die1 > 0 ? [c.die1, c.die2] : null, bonus: c.bonus, target: c.target, skill: c.skillUsed,
+      ally: c.allyTitle || null, at: c.at }));
+    const game = newGame(now, zone, dev, gameId);
+    game.startDay = s.startDay;
+    game.strikeFrom = startOfDay(s.strikeDay || dayOf(now, zone), zone);
+    game.comeback = [s.comebackPending ? now : 0, 0];
+    Object.assign(game.story, {
+      at: Math.max(0, ...choices.map(c => c.at)), classId: s.classId, prologueWalked: s.prologueWalked,
+      walked: s.walked, spent: s.embersSpent, skillUsedStage: s.skillUsedStage,
+      allyUsedStage: s.allyUsedStage || 0, welcome: s.welcomePending,
+      open: s.openSceneId === null ? null :
+        { scene: s.openSceneId, kind: s.openKind, seed: String(s.openSeed), answered: s.openResultId !== null },
+      choices: choices,
+      shades: (save.shades || []).map(x => ({ stage: x.stage, health: x.health, carried: x.carried,
+        vow: x.vowTaskId === null ? null : [x.vowTaskId, x.vowTitle || ''], fellBy: x.fellBy })),
+      memories: bySeq(save.memories).map(x => x.memoryId),
+      items: bySeq(save.items).map(x => x.itemId),
+      words: pairs(s.wordsJson) });
+    game.days = daysFromCredits(save.credits);
+    game.strikes = rowsFromStrikes(save.strikes || []);
+    game.finds = (save.finds || []).map(f => [f.localDay, f.findId]);
+    game.links = pairs(s.tagLinksJson).map(p => [p[0], p[1], 0]);
+    game.taskLinks = pairs(s.taskLinksJson).map(p => [p[0], p[1], 0]);
+    return game;
+  }
+
+  function daysFromCredits(credits){
+    const days = new Map();
+    for (const c of credits){
+      if (!days.has(c.localDay)) days.set(c.localDay, [c.localDay, 0, []]);
+      const row = days.get(c.localDay);
+      if (c.embers === 2) row[1] = 1;
+      row[2].push([c.taskId, c.virtue || '']);
+    }
+    return [...days.values()];
+  }
+
+  // One row per day, task and stage; taps count on over the stages in order of time.
+  function rowsFromStrikes(strikes){
+    const rows = new Map(), taps = new Map();
+    for (const x of strikes.slice().sort((a, b) => a.at - b.at)){
+      const task = JSON.stringify([x.localDay, x.taskId]);
+      taps.set(task, (taps.get(task) || 0) + 1);
+      const key = JSON.stringify([x.localDay, x.taskId, x.stage]);
+      if (!rows.has(key)) rows.set(key, [x.localDay, x.taskId, x.stage, 0, 0]);
+      const row = rows.get(key);
+      row[3] += x.strikes;
+      row[4] = taps.get(task);
+    }
+    return [...rows.values()];
+  }
+
+  // ---------------------------------------------------------------- merge
+
+  const sceneRank = s => s.open === null ? 1 : s.open.answered ? 0 : 2;
+
+  // How far a story is, up to the scene rank.
+  const reached = s => [s.walked, s.shades.filter(x => x.fellBy !== null).length, s.prologueWalked,
+    s.classId !== null ? 1 : 0, s.choices.length, sceneRank(s)];
+
+  const progress = (a, b) => compareKeys(reached(a.story), reached(b.story));
+
+  function greaterStory(a, b){
+    const key = s => reached(s).concat([s.at, s.dev, write(s, STORY_SHAPE)]);
+    return compareKeys(key(a), key(b)) >= 0 ? a : b;
+  }
+
+  // Union of two row lists, sorted by key; two rows with one key are combined.
+  function union(a, b, keyOf, both){
+    const rows = new Map();
+    for (const row of a.concat(b)){
+      const key = JSON.stringify(keyOf(row));
+      rows.set(key, rows.has(key) ? both(rows.get(key), row) : row);
+    }
+    return [...rows.values()].sort((x, y) => compareKeys(keyOf(x), keyOf(y)));
+  }
+
+  const later = (x, y) => compareKeys([x[2], x[1]], [y[2], y[1]]) >= 0 ? x : y;
+
+  const mergeDay = (x, y) => [x[0], Math.max(x[1], y[1]),
+    union(x[2], y[2], t => [t[0]], (p, q) => p[1] >= q[1] ? p : q)];
+
+  function mergeUnknown(out, own, other){
+    for (const g of [own, other]){
+      for (const k of Object.keys(g)){
+        if (GAME_KEYS.includes(k)) continue;
+        if (!has(out, k) || write(g[k]) > write(out[k])) put(out, k, g[k]);
+      }
+    }
+  }
+
+  function merge(own, other, mode){
+    let higher = null;
+    if (mode === 'SYNC' && own.epoch !== other.epoch) higher = own.epoch > other.epoch ? own : other;
+    const early = compareKeys([own.startDay, own.zone], [other.startDay, other.zone]) <= 0 ? own : other;
+    const start = higher || early;
+    const out = {
+      v: VERSION,
+      content: Math.max(own.content, other.content),
+      gameId: mode === 'IMPORT' ? own.gameId : other.gameId,
+      epoch: mode === 'SYNC' ? Math.max(own.epoch, other.epoch) : mode === 'FIRST' ? other.epoch : own.epoch,
+      saved: Math.max(own.saved, other.saved),
+      zone: start.zone,
+      startDay: start.startDay,
+      comeback: [Math.max(own.comeback[0], other.comeback[0]), Math.max(own.comeback[1], other.comeback[1])],
+      story: higher ? higher.story : greaterStory(own.story, other.story),
+      days: union(own.days, other.days, d => [d[0]], mergeDay),
+      strikeFrom: higher ? higher.strikeFrom : Math.min(own.strikeFrom, other.strikeFrom),
+      strikes: higher ? higher.strikes : union(own.strikes, other.strikes, r => [r[0], r[1], r[2]],
+        (x, y) => [x[0], x[1], x[2], Math.max(x[3], y[3]), Math.max(x[4], y[4])]),
+      finds: union(own.finds, other.finds, f => [f[0]], (x, y) => x[1] <= y[1] ? x : y),
+      links: union(own.links, other.links, l => [l[0]], later),
+      taskLinks: union(own.taskLinks, other.taskLinks, l => [l[0]], later)
+    };
+    mergeUnknown(out, own, other);
+    return clone(out);
+  }
+
+  // ---------------------------------------------------------------- replace
+
+  function randomId(){
+    const bytes = new Uint8Array(16);
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(bytes);
+    else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  // own may be null. The story and its strikes start again from the copy.
+  function replaceWith(own, copy, now){
+    const out = merge(own || copy, copy, 'IMPORT');
+    const from = addDays(dayOf(now, out.zone), -1);
+    out.story = clone(copy.story);
+    out.strikes = copy.strikes.map(r => [r[0], r[1], r[2], r[3], r[0] >= from ? 0 : r[4]]);
+    out.strikeFrom = now;
+    out.saved = now;
+    if (!own) out.gameId = randomId();
+    return out;
+  }
+
+  // ---------------------------------------------------------------- embers
+
+  function embersOf(row){
+    if (!row || !row[2].length) return 0;
+    const n = row[2].length;
+    return Math.min(3, 1 + (n >= 4 ? 1 : 0) + (n >= 7 ? 1 : 0) + row[1]);
+  }
+
+  const countedDays = game => game.days.filter(d => d[0] >= game.startDay);
+  const earned = game => 1 + sum(countedDays(game).map(embersOf));
+  const balance = game => Math.max(0, earned(game) - game.story.spent);
+
+  // Tasks per virtue id; the key "" feeds the class virtue.
+  function virtues(game){
+    const out = {};
+    for (const d of countedDays(game)){
+      for (const t of d[2]) put(out, t[1], (has(out, t[1]) ? out[t[1]] : 0) + 1);
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- counting
+
+  function counts(e){
+    if (!e.task) return false;
+    if (e.kind === 'complete') return true;
+    return (e.kind === 'habitTap' || e.kind === 'habitReps') && e.dir > 0;
+  }
+
+  // The events that count, in order, doubled ones once.
+  function ordered(events){
+    const key = e => [e.at, e.kind, e.task, e.uid || ''];
+    const seen = new Set();
+    return events.filter(counts).sort((a, b) => compareKeys(key(a), key(b))).filter(e => {
+      const id = JSON.stringify([e.at, e.kind, e.task, Math.sign(e.dir || 0)]);
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+  }
+
+  const titleOf = e => e.title && e.title.trim() ? e.title : 'A task';
+
+  function strikePower(e, index, vow){
+    const habit = e.kind !== 'complete';
+    const todo = !habit && e.type === 'todo';
+    let n = habit ? 1 : todo ? 3 : 2;
+    if (!habit && !todo && (e.streak || 0) >= 7) n++;
+    if (index === 0 && (e.value || 0) < 0) n++;
+    return e.task === vow ? n * 2 : n;
+  }
+
+  // Adds the strikes of the events to the rows; returns the new strikes in order of day, task, index.
+  function addStrikes(rows, events, opts){
+    const groups = new Map();
+    for (const e of events){
+      if (e.logOnly) continue;
+      const booked = dayOf(e.at, opts.zone);
+      const strikeDay = e.late && e.kind === 'complete' ? addDays(booked, -1) : booked;
+      if (opts.fromDay && strikeDay < opts.fromDay) continue;
+      const key = JSON.stringify([strikeDay, e.task]);
+      if (!groups.has(key)) groups.set(key, { day: strikeDay, task: e.task, events: [] });
+      groups.get(key).events.push(e);
+    }
+    const added = [];
+    const order = [...groups.values()].sort((a, b) => compareKeys([a.day, a.task], [b.day, b.task]));
+    for (const g of order){
+      const first = g.events[0];
+      if (first.kind === 'complete' && first.type === 'todo' && rows.some(r => r[1] === g.task)) continue;
+      const want = Math.min(g.events.length, first.kind === 'complete' ? 1 : 3);
+      const covered = coveredTaps(rows, g.day, g.task);
+      if (want <= covered) continue;
+      let strikes = 0;
+      for (let i = covered; i < want; i++){
+        const e = g.events[i];
+        const n = strikePower(e, i, opts.vow);
+        strikes += n;
+        added.push({ day: g.day, task: g.task, strikes: n, title: titleOf(e), at: e.at });
+      }
+      addRow(rows, g.day, g.task, opts.stage, strikes, want);
+    }
+    return added;
+  }
+
+  const coveredTaps = (rows, d, task) => Math.max(0, ...rows.filter(r => r[0] === d && r[1] === task).map(r => r[4]));
+
+  function addRow(rows, d, task, stage, strikes, taps){
+    let row = rows.find(r => r[0] === d && r[1] === task && r[2] === stage);
+    if (!row){
+      row = [d, task, stage, 0, 0];
+      rows.push(row);
+      rows.sort((a, b) => compareKeys([a[0], a[1], a[2]], [b[0], b[1], b[2]]));
+    }
+    row[3] += strikes;
+    row[4] = taps;
+  }
+
+  const damage = (rows, stage) => sum(rows.filter(r => r[2] === stage).map(r => r[3]));
+
+  // Three usual days, from the active days of the history: [{day, strikes}].
+  function shadeHealth(history){
+    if (!history.length) return 15;
+    const days = new Set(history.map(x => x.day)).size;
+    const health = Math.round(sum(history.map(x => x.strikes)) * 3 / days);
+    return Math.max(12, Math.min(60, health));
+  }
+
+  function usualHealth(ctx, zone){
+    const fromDay = addDays(dayOf(ctx.now, zone), -PACE_DAYS);
+    return shadeHealth(addStrikes([], ordered(ctx.history), { zone: zone, fromDay: fromDay, stage: 0, vow: null }));
+  }
+
+  function countDays(game, events, ctx, zone, used){
+    for (const e of events){
+      const d = dayOf(e.at, zone);
+      if (d < game.startDay) continue;
+      let row = game.days.find(x => x[0] === d);
+      if (row && row[2].some(t => t[0] === e.task)) continue;
+      if (!row){
+        const previous = Math.max(0, ...countedDays(game).filter(x => x[0] < d && x[2].length).map(x => x[0]));
+        const missed = previous && !ctx.pausedNow ? missedDays(previous, d, ctx.pausedDays) : 0;
+        const returned = !game.days.some(x => x[0] > d && x[2].length);
+        if (missed >= 3 && returned && game.story.classId !== null) game.story.welcome = true;
+        row = [d, missed > 0 ? 1 : 0, []];
+        game.days.push(row);
+        game.days.sort((a, b) => a[0] - b[0]);
+      }
+      row[2].push([e.task, has(ctx.virtueOf, e.task) ? ctx.virtueOf[e.task] : '']);
+      row[2].sort((a, b) => cmp(a[0], b[0]));
+      used.push(e.at);
+    }
+  }
+
+  // The Shade of the stage the hero is in, made on first sight; null when there is none.
+  function ensureShade(game, ctx, zone){
+    const story = game.story;
+    const road = [].concat(...ctx.stages.map(s => s.scenes));
+    const scene = road[story.walked];
+    const stage = ctx.stages.find(s => s.scenes.includes(scene));
+    if (!stage) return { shade: null, stage: 0 };
+    if (!stage.shade) return { shade: null, stage: 0 };
+    const known = story.shades.find(x => x.stage === stage.number);
+    if (known){
+      const untouched = known.fellBy === null && known.carried === 0 && !game.strikes.some(r => r[2] === known.stage);
+      if (ctx.fitShade && untouched) known.health = usualHealth(ctx, zone);
+      return { shade: known, stage: stage.number };
+    }
+    const open = story.open;
+    const lastOpen = open !== null && open.kind === 'road' && scene === stage.scenes[stage.scenes.length - 1];
+    if (lastOpen) return { shade: null, stage: 0 };
+    const health = usualHealth(ctx, zone);
+    const before = story.shades.filter(x => x.stage < stage.number).pop();
+    const excess = before ? before.carried + damage(game.strikes, before.stage) - before.health : 0;
+    const carried = Math.max(0, Math.min(excess, Math.floor(health / 2)));
+    const shade = { stage: stage.number, health: health, carried: carried, vow: null, fellBy: null };
+    story.shades.push(shade);
+    story.shades.sort((a, b) => a.stage - b.stage);
+    return { shade: shade, stage: stage.number };
+  }
+
+  function fullLantern(game, ctx, zone, stage){
+    const at = ctx.fullLantern;
+    if (at === null || at === undefined || at < game.strikeFrom) return null;
+    const d = dayOf(at, zone);
+    if (coveredTaps(game.strikes, d, '') !== 0) return null;
+    addRow(game.strikes, d, '', stage, 3, 1);
+    return { day: d, task: '', strikes: 3, title: 'Every daily of the day' };
+  }
+
+  function newFinds(game, ctx, zone){
+    if (!ctx.finds.length) return false;
+    const first = dayOf(game.strikeFrom, zone);
+    let used = 0;
+    for (const row of countedDays(game)){
+      const d = row[0];
+      if (d < first || row[2].length < 3 || game.finds.some(f => f[0] === d)) continue;
+      const times = ctx.finds.map(id => game.finds.filter(f => f[1] === id).length);
+      const least = Math.min(...times);
+      const pool = ctx.finds.filter((id, i) => times[i] === least);
+      const n = BigInt(pool.length);
+      // A short list of random numbers is used again from its start.
+      const random = BigInt(ctx.random[used++ % ctx.random.length]);
+      game.finds.push([d, pool[Number((random % n + n) % n)]]);
+      game.finds.sort((a, b) => a[0] - b[0]);
+    }
+    return used > 0;
+  }
+
+  // The title of what felled the Shade.
+  function felledBy(game, shade, events, added){
+    let total = shade.carried + damage(game.strikes, shade.stage) - sum(added.map(x => x.strikes));
+    if (total < shade.health){
+      for (const x of added){
+        total += x.strikes;
+        if (total >= shade.health) return x.title;
+      }
+    }
+    const rows = game.strikes.filter(r => r[2] === shade.stage);
+    const tasks = new Set(rows.map(r => r[1]));
+    const last = events.filter(e => tasks.has(e.task)).pop();
+    if (last) return titleOf(last);
+    return tasks.has('') ? 'Every daily of the day' : 'A task';
+  }
+
+  // ctx as in tests/fixtures/lantern/README.md. Counting the same input twice changes nothing.
+  function count(input, ctx){
+    const game = clone(input);
+    const zone = usableZone(game.zone, ctx.zone);
+    const events = ordered(ctx.events);
+    const before = earned(game);
+    const used = [];   // times of the events that added something
+
+    countDays(game, events, ctx, zone, used);
+    const current = ensureShade(game, ctx, zone);
+    const shade = current.shade;
+    const vow = shade && shade.vow ? shade.vow[0] : null;
+    const added = addStrikes(game.strikes, events.filter(e => e.at >= game.strikeFrom),
+      { zone: zone, fromDay: 0, stage: current.stage, vow: vow });
+    added.forEach(x => used.push(x.at));
+    const lantern = fullLantern(game, ctx, zone, current.stage);
+    if (lantern) added.push(lantern);
+    const find = newFinds(game, ctx, zone);
+    let fell = false;
+    if (shade && shade.fellBy === null && shade.carried + damage(game.strikes, shade.stage) >= shade.health){
+      shade.fellBy = felledBy(game, shade, events, added);
+      fell = true;
+    }
+    if (!same(input, game)) game.saved = ctx.now;
+    return { game: game, report: { embers: earned(game) - before, strikes: sum(added.map(x => x.strikes)),
+      fell: fell, find: find, fullLantern: lantern !== null, newestAt: Math.max(0, ...used) } };
+  }
+
+  return { parse, canon, same, newGame, merge, progress, replaceWith, count, embersOf, earned, balance, virtues,
+    dice, tier, odds, dayOf, dayStamp, missedDays, shadeHealth, legacyToGame };
+})();
+if(typeof module!=="undefined") module.exports=Lantern;

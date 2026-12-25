@@ -127,6 +127,65 @@ const walkedOf = r => r.data.lantern && r.data.lantern.story.walked;
   const none = join(files);
   ok(none.text !== '' && !('lantern' in none.data), 'all games unreadable: no lantern key');
 }
+// -- times: nothing above the highest in any place
+{
+  const late = 8640000000000001;
+  const bads = [g => g.saved = late, g => g.strikeFrom = late, g => g.comeback[1] = late, g => g.story.at = late,
+    g => g.story.choices = [{scene:'s', choice:'c', tier:null, dice:null, bonus:0, target:0, skill:false, ally:null, at:late}],
+    g => g.links = [['g', 'might', late]], g => g.taskLinks = [['t', 'might', late]]];
+  const cases = bads.map(f => { const g = copy(game('L', 1)); f(g); return g; });
+  const got = py('print(json.dumps([j.lantern_parse(c)[0] for c in cases]))', cases);
+  ok(got.length === 7 && got.every(x => x === 'damaged'), 'a time above the highest is damaged in every place');
+}
+
+// -- odd unknown values never stop the join
+{
+  const good = write('odd-good.json', shell(1000, game('A', 1)));
+  const raw = (name, value) => { const p = path.join(dir, name);
+    fs.writeFileSync(p, JSON.stringify(shell(2000, game('B', 5, {odd: 'HERE'}))).replace('"HERE"', () => value)); return p; };
+  const nest = n => '['.repeat(n) + ']'.repeat(n);
+  const all = r => (r.data.events || []).length === 2;
+  for(const [name, value] of [['10^400', '1' + '0'.repeat(400)], ['-10^400', '-1' + '0'.repeat(400)], ['1e400', '1e400'],
+      ['5000 digits', '7'.repeat(5000)], ['600 nested lists', nest(600)]]){
+    const r = join([good, raw('odd.json', value)]);
+    const odd = r.data.lantern && JSON.stringify(r.data.lantern.odd);
+    ok(all(r) && walkedOf(r) === 5 && odd === JSON.stringify(JSON.parse(value)), 'unknown ' + name + ': joined, written as lantern.js does');
+  }
+  for(const n of [5000, 200000]){
+    const r = join([good, raw('deep.json', nest(n))]);
+    ok(all(r) && walkedOf(r) === 1 && r.log.includes('deep.json: The Lantern Road in this file is damaged and was skipped.'),
+      n + ' nested lists: the game is skipped with a message, the rest is joined');
+  }
+}
+
+// -- the output file
+{
+  const a = write('arg-a.json', shell(1000)), b = write('arg-b.json', shell(2000));
+  const taken = write('arg-taken.json', {keep: 1});
+  const run = args => cp.spawnSync(PY, [TOOL, ...args], {encoding:'utf8'});
+  const same = fs.readFileSync(a, 'utf8');
+  for(const [name, args] of [['first input', [a, a, b]], ['other spelling', [path.join(dir, '.', 'x', '..', 'arg-a.json'), a, b]],
+      ['with --force', ['--force', a, a, b]]]){
+    fs.mkdirSync(path.join(dir, 'x'), {recursive: true});
+    const r = run(args);
+    ok(r.status === 2 && fs.readFileSync(a, 'utf8') === same, 'output is an input (' + name + '): refused, file untouched');
+  }
+  const r = run([taken, a, b]);
+  ok(r.status === 2 && r.stderr.includes('--force') && fs.readFileSync(taken, 'utf8') === '{"keep":1}', 'output exists: refused');
+  ok(run([taken, a, b, '--force']).status === 0 && fs.readFileSync(taken, 'utf8').includes('"_joinedFrom"'), 'output exists: --force writes it');
+}
+
+// -- one event id with two contents
+{
+  const one = shell(1000), two = shell(2000);
+  two.events = [{id:1000, ts:5000, kind:'complete'}];
+  const three = shell(3000); three.events = [{id:1000, ts:6000, kind:'complete'}];
+  const r = join([write('ev1.json', one), write('ev2.json', two), write('ev3.json', three)]);
+  const c = (r.data._joinConflicts || []).filter(x => x.collection === 'events');
+  ok(c.length === 2 && c[0].exports[0].file === 'ev1.json' && c[1].exports[0].file === 'ev2.json' && r.data.events.length === 1,
+    'same event id, other content: conflict recorded, join goes on');
+}
+
 {
   let old = null;
   try{ old = cp.execFileSync('git', ['show', '2e87b3f:tools/join_exports.py'], {cwd: ROOT, stdio:['ignore','pipe','ignore']}); }catch(e){}

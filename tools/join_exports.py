@@ -383,6 +383,9 @@ def merge_an_subarray(inputs, subkey, conflicts):
 LANTERN_VERSION = 1
 LANTERN_CONTENT = 1
 _SAFE_INT = 2 ** 53 - 1
+_MAX_TIME = 8640000000000000
+# A game nested deeper than this is damaged, so that no code here runs out of stack.
+_MAX_NEST = 1000
 
 
 def _shape(keys=(), child=None, each=None):
@@ -414,7 +417,10 @@ def _js_number(n):
     """The text JSON.stringify gives for a number."""
     if isinstance(n, int) and abs(n) <= _SAFE_INT:
         return str(n)
-    n = float(n)
+    try:
+        n = float(n)
+    except OverflowError:  # JavaScript reads it as Infinity
+        return "null"
     if not math.isfinite(n):
         return "null"
     if n == 0:
@@ -488,6 +494,10 @@ def _int(v):
     return type(v) is int and 0 <= v <= _SAFE_INT
 
 
+def _time(v):
+    return _int(v) and v <= _MAX_TIME
+
+
 def _text(v):
     return isinstance(v, str)
 
@@ -546,7 +556,7 @@ def _open_ok(v):
 def _choice_ok(v):
     return _record(v, scene=_text, choice=_text, tier=_text_or_null,
                    dice=lambda d: d is None or _tuple(_int, _int)(d), bonus=_int, target=_int,
-                   skill=_bool, ally=_text_or_null, at=_int)
+                   skill=_bool, ally=_text_or_null, at=_time)
 
 
 def _shade_ok(v):
@@ -555,7 +565,7 @@ def _shade_ok(v):
 
 
 def _check_story(s):
-    _record(s, at=_int, dev=_text, classId=_text_or_null, prologueWalked=_int, walked=_int,
+    _record(s, at=_time, dev=_text, classId=_text_or_null, prologueWalked=_int, walked=_int,
             spent=_int, skillUsedStage=_int, allyUsedStage=_int, welcome=_bool, open=_open_ok,
             choices=_list_of(_choice_ok), shades=_list_of(_shade_ok), memories=_list_of(_text),
             items=_list_of(_text), words=_list_of(_tuple(_text, _text)))
@@ -568,10 +578,10 @@ def _check_story(s):
 
 def _check_game(g):
     day_row = _tuple(_day, lambda v: type(v) is int and v in (0, 1), _list_of(_tuple(_text, _text)))
-    link_row = _tuple(_text, _text, _int)
+    link_row = _tuple(_text, _text, _time)
     _record(g, v=lambda x: type(x) is int and x == LANTERN_VERSION, content=_int, gameId=_text,
-            epoch=_int, saved=_int, zone=_text, startDay=_day, comeback=_tuple(_int, _int),
-            story=_check_story, days=_list_of(day_row), strikeFrom=_int,
+            epoch=_int, saved=_time, zone=_text, startDay=_day, comeback=_tuple(_time, _time),
+            story=_check_story, days=_list_of(day_row), strikeFrom=_time,
             strikes=_list_of(_tuple(_day, _text, _int, _int, _int)),
             finds=_list_of(_tuple(_day, _text)), links=_list_of(link_row),
             taskLinks=_list_of(link_row))
@@ -587,11 +597,23 @@ def _no_constant(name):
     raise ValueError(name)
 
 
+def _too_deep(v):
+    stack = [(v, 1)]
+    while stack:
+        v, depth = stack.pop()
+        if isinstance(v, (list, dict)):
+            if depth > _MAX_NEST:
+                return True
+            stack.extend((x, depth + 1) for x in (v.values() if isinstance(v, dict) else v))
+    return False
+
+
 def lantern_parse(value):
     """Takes the text or an object. Returns (ok | newer | damaged, game or None)."""
     try:
         if isinstance(value, str):
-            value = json.loads(value, parse_constant=_no_constant)
+            value = json.loads(value, parse_constant=_no_constant, parse_int=_parse_int)
+        _need(not _too_deep(value))
         game = _whole(value)
         if not isinstance(game, dict):
             return "damaged", None
@@ -705,9 +727,37 @@ def _put_before(d, before, key, value):
     return out
 
 
+def _parse_int(text):
+    # Python refuses to read very long numbers as integers; JavaScript does not.
+    return int(text) if len(text) <= 4000 else float(text)
+
+
+def _without_game(text):
+    """The text with the value of "lantern" (top level or one below) as null."""
+    depth, start, inside = 0, None, 0
+    for m in re.finditer(r'"(?:[^"\\]+|\\.)*"|[\[\]{}]', text):
+        t = m.group()
+        if t in "[{":
+            depth += 1
+        elif t in "]}":
+            depth -= 1
+            if start is not None and depth == inside:
+                return text[:start] + "null" + text[m.end():]
+        elif t == '"lantern"' and start is None and depth <= 2:
+            value = re.compile(r"\s*:\s*(?=[\[{])").match(text, m.end())
+            if value:
+                start, inside = value.end(), depth
+    return text
+
+
 def _load(path):
     with open(path, "r", encoding="utf-8") as f:
-        data = json.load(f)
+        text = f.read()
+    try:
+        data = json.loads(text, parse_int=_parse_int)
+    except RecursionError:
+        # Only a broken game is nested that deep: join the rest of the file.
+        data = json.loads(_without_game(text), parse_int=_parse_int)
     # Expand schema-2 (tokenized) exports to the legacy shape; for schema-1 this
     # is a no-op. Either way the result must carry a top-level `version`.
     data = _detokenize_export(data)
@@ -1061,12 +1111,12 @@ def merge_exports(inputs):
             ts = int(row.get("ts") or 0)
             cur = ev_by.get(k)
             if cur is None:
-                ev_by[k] = {"ts": ts, "value": row}
+                ev_by[k] = {"ts": ts, "file": fn, "value": row}
             else:
                 if row != cur["value"]:
                     conflicts.append(_conflict("events", k, [cur, {"file": fn, "ts": ts, "value": row}], "kept newest ts"))
                 if ts > cur["ts"]:
-                    ev_by[k] = {"ts": ts, "value": row}
+                    ev_by[k] = {"ts": ts, "file": fn, "value": row}
     out["events"] = sorted((v["value"] for v in ev_by.values()), key=lambda e: (e.get("ts", 0), e.get("id", 0)))
 
     # ---- prefs (union; newest export's value wins per key) ------------------
@@ -1145,17 +1195,33 @@ def merge_exports(inputs):
     return out, conflicts
 
 
+def _same_file(a, b):
+    if os.path.exists(a) and os.path.exists(b):
+        return os.path.samefile(a, b)
+    return os.path.realpath(a) == os.path.realpath(b)
+
+
 def main(argv):
+    force = "--force" in argv
+    argv = [a for a in argv if a != "--force"]
     if len(argv) < 3:
-        sys.stderr.write("usage: join_exports.py OUT.json A.json [B.json ...]\n")
+        sys.stderr.write("usage: join_exports.py [--force] OUT.json A.json [B.json ...]\n")
         return 2
     out_path = argv[1]
     in_paths = argv[2:]
-    inputs = []
     for p in in_paths:
         if not os.path.exists(p):
             sys.stderr.write("MISSING: %s\n" % p)
             return 2
+        if _same_file(out_path, p):
+            sys.stderr.write("REFUSED: the output is also an input: %s\n" % p)
+            return 2
+    if os.path.exists(out_path) and not force:
+        sys.stderr.write("REFUSED: %s exists already (--force overwrites it)\n" % out_path)
+        return 2
+    sys.setrecursionlimit(max(sys.getrecursionlimit(), 10 * _MAX_NEST))
+    inputs = []
+    for p in in_paths:
         d = _load(p)
         # Surface what a granular ("partial") input actually contributes, so
         # a user joining several files can see at a glance what each one is

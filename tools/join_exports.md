@@ -55,6 +55,8 @@ Two are read by name and must stay in step with `app.js`:
 python tools/join_exports.py OUT.json A.json B.json [C.json ...]
 ```
 
+An output that is also an input is refused. An output that already exists is refused too, unless `--force` is given.
+
 - At least **two** path args are required: the output path, then 1+ input exports.
 - Every input must be a valid Questa export (has a top-level `version`); otherwise
   the tool aborts with `NOT A QUESTA EXPORT`.

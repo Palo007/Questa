@@ -2,10 +2,9 @@
 // Run: node tests/lantern-packs.test.js   (also run by node tests/run.js)
 const fs = require('fs'), path = require('path');
 const L = require('../lantern.js');
+const S = require('../lantern-story.js');
+const P = require('../lantern-pack.js');
 const R = require('./tools/packs-reference.js');   // only to compare; the vectors decide
-
-// Steps and questions that need count or gear functions on version 2: lane W3 takes them out of this list.
-const WAITS_FOR_W3 = ['count', 'pick', 'canPlay', 'waitingPick', 'gearBonus', 'worn', 'offer'];
 
 const dir = path.join(__dirname, 'fixtures/lantern');
 const load = name => JSON.parse(fs.readFileSync(path.join(dir, name + '.json'), 'utf8'));
@@ -13,7 +12,6 @@ const LR = L.LANTERN_ROAD;
 const text = JSON.stringify;
 
 let failed = 0;
-const waiting = {};
 function check(name, run){
   let problem = '';
   try { problem = run() || ''; } catch (e) { problem = e.stack; }
@@ -25,10 +23,6 @@ function differ(got, want){
   let i = 0;
   while (got[i] === want[i]) i++;
   return 'differs at ' + i + '\n    got  ' + got.slice(Math.max(0, i - 80), i + 120) + '\n    want ' + want.slice(Math.max(0, i - 80), i + 120);
-}
-function waits(name, what){
-  if (!WAITS_FOR_W3.includes(what)) return check(name, () => 'no test for "' + what + '"');
-  waiting[what] = (waiting[what] || 0) + 1;
 }
 
 // ---------------------------------------------------------------- games
@@ -82,7 +76,26 @@ function join(own, known, pending, remote, marks){
   if (pending) mine = L.raise(mine, remote);
   return [L.merge(mine, remote, first ? 'FIRST' : 'SYNC'), remote.gameId, pending];
 }
+// The books on the device: a list of pack ids. Every book here is of content 1.
+const story = path.join(__dirname, '../story/en');
+const BOOKS = Object.fromEntries(Object.entries(load('packs-gear').books).map(([id, b]) => [id, S.makeBook([b], 1)]));
+BOOKS[LR] = S.makeBook(fs.readdirSync(story).filter(f => f.endsWith('.json')).sort().map(f => JSON.parse(fs.readFileSync(path.join(story, f), 'utf8'))));
+const booksOf = ids => Object.fromEntries(ids.map(id => {
+  if (!Object.prototype.hasOwnProperty.call(BOOKS, id)) throw new Error('no book ' + id);
+  return [id, BOOKS[id]];
+}));
 const OPS = {
+  count: (g, s) => {
+    const before = text(s.ctx), out = L.count(g(s.game), s.ctx), again = L.count(out.game, s.ctx);
+    const problem = differ(text(out.report), text(s.report)) || differ(canonOf(again.game, 'count'), canonOf(out.game, 'count')) ||
+      differ(text(s.ctx), before);
+    if (problem) throw new Error('report, second count or ctx: ' + problem);
+    return out.game;
+  },
+  pick: (g, s) => {
+    const own = g(s.game), books = booksOf(s.books), next = S.waitingPick(own, books);
+    return S.pick(own, books, { itemId: next ? L.ref(next.pack, s.item) : s.item, now: s.now }).game;
+  },
   up: (g, s) => L.parse(g(s.game)).game,
   merge: (g, s) => {
     const out = L.merge(g(s.own), g(s.other), s.mode);
@@ -112,6 +125,13 @@ function sameBut(g, h, where){
   });
   return a === b;
 }
+const ASK_BOOKS = {
+  canPlay: (g, books, id) => S.canPlay(g, books[id] || null, id),
+  waitingPick: (g, books) => { const w = S.waitingPick(g, books); return w && [w.pack, w.stage, w.offer]; },
+  gearBonus: S.gearBonus,
+  worn: (g, books) => ['hand', 'off', 'head', 'cloak'].map(slot => S.worn(g, books)[slot] || ''),
+  offer: (g, books, id, stage) => S.offer(g, books[id], id, stage)
+};
 const ASK = {
   earned: L.earned, spent: L.spent, balance: L.balance, damage: L.damage, covered: covered, activeNow: L.activePack,
   hits: (g, day, task) => (g.strikes.find(r => r[0] === day && r[1] === task) || [0, '', []])[2],
@@ -124,7 +144,6 @@ for (const file of ['packs-steps', 'packs-count', 'packs-gear']){
     const source = Object.assign({}, c.games, c.out);
     check(name + ', games', () => Object.keys(source).map(k => canonical(k, source[k])).find(Boolean));
     for (const s of c.steps){
-      if (!OPS[s.op]){ waits(name + ', ' + s.op, s.op); continue; }
       check(name + ', ' + s.op + ' -> ' + s.to, () => {
         const used = [];
         const take = k => { const g = s.op === 'up' ? source[k] : parsed(source[k]); used.push([g, text(g)]); return g; };
@@ -135,9 +154,11 @@ for (const file of ['packs-steps', 'packs-count', 'packs-gear']){
     }
     c.ask.forEach((q, i) => {
       const what = name + ', ask ' + (i + 1) + ' ' + q.fn;
-      const run = q.fn === 'sameBut' ? (g, other, where) => sameBut(g, parsed(source[other]), where) : ASK[q.fn];
-      if (!run) waits(what, q.fn);
-      else check(what, () => differ(text(run(parsed(source[q.game]), ...q.args)), text(q.is)));
+      const run = ASK_BOOKS[q.fn] ? (g, ...args) => ASK_BOOKS[q.fn](g, booksOf(q.books), ...args) : q.fn === 'sameBut' ? (g, other, where) => sameBut(g, parsed(source[other]), where) : ASK[q.fn];
+      check(what, () => {
+        const g = parsed(source[q.game]), before = text(g);
+        return run ? differ(text(run(g, ...q.args)), text(q.is)) || differ(text(g), before) : 'no test for "' + q.fn + '"';
+      });
     });
   }
 }
@@ -273,6 +294,105 @@ check('started', () => {
 });
 check('refs', () => differ(text([L.ref(LR, 1), L.ref('moss', 'a:b'), L.splitRef('moss:a:b'), L.splitRef('x')]), '["1","moss:a:b",["moss","a:b"],["lantern-road","x"]]'));
 
-for (const what of WAITS_FOR_W3) check('the list of what waits for W3 is right: ' + what, () => waiting[what] ? '' : 'nothing asks for it');
-console.log('WAITS FOR W3 (count, gear): ' + Object.entries(waiting).map(([k, n]) => k + ' ' + n).join(', '));
-process.exit(failed ? 1 : 0);
+
+// ---------------------------------------------------------------- the story steps with books of packages
+
+const NOW = 1800446400000, INPUT = { now: NOW, seed: '7', history: [], zone: 'UTC', fitShade: false, tasks: [], device: 'UTC' };
+async function read(name){
+  const out = await P.check(new Uint8Array(fs.readFileSync(path.join(dir, 'samples', name + '.questapack'))), 1, null, async () => true);
+  return { id: out.manifest.id, content: out.manifest.content, raw: out.book, book: S.makeBook([out.book], out.manifest.content) };
+}
+// A new game with this story active and embers for all of it.
+function begin(pack){
+  let g = L.activate(L.install(L.newGame(NOW, 'UTC', 'd', 'g'), pack.id, 1, 'T', 'A', pack.content, NOW), pack.id, NOW + 1);
+  g.startDay = 20270101;   // 19 days with an ember
+  g.days = Array.from({ length: 19 }, (x, i) => [20270101 + i, 1, [['t', 'wit']]]);
+  return parsed(L.canon(g));
+}
+// Counts three taps of nine tasks today, enough for a Shade. turn: the same taps strike only once.
+function strike(g, books, turn){
+  const events = Array.from({ length: 27 }, (x, i) => ({ uid: 'u' + i, at: NOW + i, kind: 'habitTap', task: 't' + turn + i % 9, dir: 1, type: null, title: 'Run',
+    streak: null, value: null, logOnly: false, late: false }));
+  return L.count(g, Object.assign({ events: events, history: [], now: NOW + 60000, zone: 'UTC', pausedDays: [], pausedNow: false, virtueOf: {},
+    random: ['0'], fullLantern: null, fitShade: false }, S.countParts(g, books))).game;
+}
+function playAll(g, books){
+  const seen = [];
+  for (let i = 0; i < 60; i++){
+    const next = S.nextStep(g, books), before = L.canon(g);
+    if (next.type === 'roadGoesOn') return { g, seen };
+    seen.push(next.guarded ? 'guarded' : next.sceneId || next.type);
+    S.view(g, books, [], [], NOW);
+    if (next.type === 'chooseClass' && next.suggested !== 'Ranger') throw new Error('a virtue does not lead to its class: ' + next.suggested);
+    if (next.type === 'chooseClass') g = S.chooseClass(g, books, { classId: 'Bard' }).game;
+    else if (next.guarded) g = strike(g, books, i);
+    else {
+      g = S.openNext(g, books, INPUT).game;
+      const choice = S.view(g, books, [], [], NOW).scene.choices.find(c => !c.locked).choice.id;
+      g = S.choose(g, books, Object.assign({ choiceId: choice }, INPUT)).game;
+      g = S.finish(g, books, INPUT).game;
+    }
+    g = parsed(L.canon(g));
+    if (L.canon(g) === before) throw new Error('stuck at ' + text(next));
+  }
+  throw new Error('no end');
+}
+
+(async () => {
+  const [old, later, odd] = await Promise.all(['good-moss', 'good-moss-v2', 'good-odd-ids'].map(read));
+  for (const pack of [old, later, odd]) check('a package without classes, finds, comeback and roadGoesOn plays to its end: ' + pack.id + ' ' + pack.content, () => {
+    const books = { [LR]: BOOKS[LR], [pack.id]: pack.book }, { g, seen } = playAll(begin(pack), books);
+    const story = L.storyOf(g, pack.id), road = [].concat(...pack.raw.stages.map(s => s.scenes)), v = S.view(g, books, [], [], NOW);
+    const lr = L.storyOf(g, LR);
+    return differ(text([story.walked, story.spent, g.class, L.spent(g), story.content]), text([road.length, road.length, ['Bard', 0, road.length], road.length, pack.content])) ||
+      differ(text([lr.walked, lr.spent, lr.shades.length, lr.choices.length]), '[0,0,0,0]') ||
+      differ(text([v.pack, v.next.type, v.fallen.length, v.virtues.heart > 0, v.today.toFind]), text([pack.id, 'roadGoesOn', pack.raw.shades.length, true, null])) ||
+      (seen.includes('guarded') && seen.includes('chooseClass') ? '' : text(seen));
+  });
+  check('a fallen Shade of a package leaves its items, by their refs; two stories share the hero and +2', () => {
+    const books = { [LR]: BOOKS[LR], constructor: odd.book };
+    let g = playAll(begin(odd), books).g;
+    const next = S.waitingPick(g, books), v = S.gearView(g, books);
+    if (next.pack !== 'constructor' || !v.pick.items.every(x => x.id.startsWith('constructor:'))) return text(v.pick);
+    if (S.pick(g, books, { itemId: 'hat', now: NOW }).game.packs.some(([, p]) => p.gear.length)) return 'picked by a bare id';
+    g = S.buy(g, books, { itemId: 'constructor:constructor', now: NOW }).game;
+    g = S.temper(g, books, { itemId: 'constructor:constructor', now: NOW + 1 }).game;
+    g = S.buy(g, books, { itemId: 'barn_door_shield', now: NOW }).game;
+    g = S.attune(g, books, { itemId: 'barn_door_shield', virtue: 'might', now: NOW + 1 }).game;
+    const off = L.uninstall(g, 'constructor', NOW + 5);
+    return differ(text([S.worn(g, books), S.gearBonus(g, books, 'might'), S.worn(off, books).hand, S.gearBonus(off, books, 'might')]),
+      text([{ hand: 'constructor:constructor', off: 'barn_door_shield', head: null, cloak: null }, 2, null, 1])) ||
+      differ(text(S.owned(g, books).map(([id, x]) => [id, x.id])), '[["constructor","constructor"],["lantern-road","barn_door_shield"]]');
+  });
+  check('off, no files, a book that is too old: no step changes the game and the view is empty', () => {
+    const g = playAll(begin(later), { moss: later.book }).g, lost = begin(later);
+    L.storyOf(lost, 'moss').open = { scene: 'gone', kind: 'road', seed: '1', answered: true };
+    const all = { moss: later.book };
+    for (const [game, books, why] of [[g, {}, 'noFiles'], [g, { moss: old.book }, 'update'], [lost, all, 'update'],
+      [L.uninstall(L.uninstall(g, LR, NOW + 4), 'moss', NOW + 5), all, 'off']]){
+      const before = L.canon(game), v = S.view(game, books, [{ id: 't', title: 'T', type: 'daily', streak: 9 }], [], NOW);
+      if (why !== S.nextStep(game, books).why || v.next.type !== 'none' || v.scene || v.shade || v.classId !== (game.class[0] || null)) return why + ' ' + text(v.next);
+      if (v.embers !== L.balance(game)) return 'embers';
+      for (const step of ['openNext', 'choose', 'finish', 'chooseClass', 'setVow', 'setWord', 'startShade']){
+        const input = Object.assign({ choiceId: 'a', classId: 'Mage', taskId: 't', key: 'x', value: 'y' }, INPUT, { tasks: [{ id: 't', title: 'T', type: 'daily' }] });
+        if (L.canon(S[step](game, books, input).game) !== before) return why + ': ' + step + ' changed the game';
+      }
+      if (text(S.countParts(game, books)) !== '{"stages":null,"finds":null}') return why + ': parts for the count';
+    }
+  });
+  check('a book that did not go through makeBook is refused', () => {
+    try { S.nextStep(begin(old), { moss: old.raw }); } catch (e) { return e.message.includes('makeBook') ? '' : e.stack; }
+    return 'taken';
+  });
+  check('welcome back: only the active story, only with a class', () => {
+    const g = begin(old), books = { [LR]: BOOKS[LR], moss: old.book };
+    const back = game => L.count(game, Object.assign({ events: [{ uid: 'u', at: NOW + 6 * 86400000, kind: 'habitTap', task: 't', dir: 1, type: null, title: 'T',
+      streak: null, value: null, logOnly: false, late: false }], history: [], now: NOW + 6 * 86400000 + 1, zone: 'UTC', pausedDays: [], pausedNow: false,
+      virtueOf: {}, random: ['0'], fullLantern: null, fitShade: false }, S.countParts(game, books))).game;
+    const marks = x => [LR, 'moss'].map(id => L.storyOf(x, id).welcome);
+    const none = back(g);
+    g.class = ['Mage', 0, 0];
+    return differ(text([marks(none), marks(back(g))]), '[[false,false],[false,true]]');
+  });
+  process.exit(failed ? 1 : 0);
+})();

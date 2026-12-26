@@ -6,9 +6,6 @@ const R = require('./tools/packs-reference.js');
 
 // These files hold games of version 1: input and expected output are compared after both went through parse, so in version 2.
 
-// Files that need count on version 2: lane W3 takes them out of this list. packs-count waits in lantern-packs.test.js.
-const WAITS_FOR_W3 = ['count', 'count-shades'];
-
 // Cases whose answer is another one by the rules of version 2 (CONTRACT-PACKAGES 2.1 and 2.3).
 const RETIRED = {
   'canon: v 2 is newer': 'version 2 is known now; packs-small asks for version 3',
@@ -56,12 +53,11 @@ function game(object){
   return out.game;
 }
 const unsaved = g => L.canon(Object.assign({}, g, { saved: 0 }));
-const skipped = { waiting: {}, retired: [], partly: [] };
+const skipped = { retired: [], partly: [] };
 function each(file, run){
   for (const c of load(file)){
     const name = file + ': ' + c.name;
-    if (WAITS_FOR_W3.includes(file)) skipped.waiting[file] = (skipped.waiting[file] || 0) + 1;
-    else if (RETIRED[name]) skipped.retired.push(name + ' (' + RETIRED[name] + ')');
+    if (RETIRED[name]) skipped.retired.push(name + ' (' + RETIRED[name] + ')');
     else check(name, () => run(c.in, c.out, c, name));
   }
 }
@@ -139,7 +135,6 @@ if (fs.existsSync(android)){
     return names(dir).filter(f => !fs.readFileSync(path.join(dir, f)).equals(fs.readFileSync(path.join(android, f)))).join();
   });
 } else console.log('NOT COMPARED with Android, no folder ' + android);
-console.log('WAITS FOR W3 (count): ' + Object.entries(skipped.waiting).map(([k, n]) => k + ' ' + n + ' cases').join(', '));
 console.log('RETIRED by version 2:\n    ' + skipped.retired.join('\n    '));
 console.log('COMPARED WITHOUT ONE VALUE, it has another rule in version 2:\n    ' + skipped.partly.join('\n    '));
 process.exit(failed ? 1 : 0);

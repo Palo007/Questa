@@ -853,7 +853,8 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     return e.task === vow ? n * 2 : n;
   }
 
-  // Adds the strikes of the events to the rows; returns the new strikes in order of day, task, index.
+  // Adds a hit [strikes, ref, run] for each new tap to the rows; opts.target = [ref, run].
+  // Returns the new strikes in order of day, task, index.
   function addStrikes(rows, events, opts){
     const groups = new Map();
     for (const e of events){
@@ -866,59 +867,33 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
       groups.get(key).events.push(e);
     }
     // Maps, not a search through all rows for each task and day.
-    const byKey = new Map(), taps = new Map(), tasks = new Set();
-    for (const r of rows){
-      byKey.set(JSON.stringify([r[0], r[1], r[2]]), r);
-      const key = JSON.stringify([r[0], r[1]]);
-      taps.set(key, Math.max(taps.get(key) || 0, r[4]));
-      tasks.add(r[1]);
-    }
+    const byKey = new Map(rows.map(r => [JSON.stringify([r[0], r[1]]), r])), tasks = new Set(rows.map(r => r[1]));
     const added = [], size = rows.length;
     const order = [...groups.values()].sort((a, b) => compareKeys([a.day, a.task], [b.day, b.task]));
     for (const g of order){
       const first = g.events[0];
       if (first.kind === 'complete' && first.type === 'todo' && tasks.has(g.task)) continue;
       const want = Math.min(g.events.length, first.kind === 'complete' ? 1 : 3);
-      const key = JSON.stringify([g.day, g.task]), covered = taps.get(key) || 0;
-      if (want <= covered) continue;
-      let strikes = 0;
-      for (let i = covered; i < want; i++){
-        const e = g.events[i];
-        const n = strikePower(e, i, opts.vow);
-        strikes += n;
+      const key = JSON.stringify([g.day, g.task]);
+      let row = byKey.get(key);
+      if (row && want <= row[2].length) continue;
+      if (!row){
+        row = [g.day, g.task, []];
+        rows.push(row);
+        byKey.set(key, row);
+        tasks.add(g.task);
+      }
+      for (let i = row[2].length; i < want; i++){
+        const e = g.events[i], n = strikePower(e, i, opts.vow);
+        row[2].push([n].concat(opts.target));
         added.push({ day: g.day, task: g.task, strikes: n, title: titleOf(e), at: e.at });
       }
-      const id = JSON.stringify([g.day, g.task, opts.stage]);
-      let row = byKey.get(id);
-      if (!row){
-        row = [g.day, g.task, opts.stage, 0, 0];
-        rows.push(row);
-        byKey.set(id, row);
-      }
-      row[3] += strikes;
-      row[4] = want;
-      taps.set(key, want);
-      tasks.add(g.task);
     }
     if (rows.length > size) rows.sort(rowOrder);
     return added;
   }
 
-  const rowOrder = (a, b) => compareKeys([a[0], a[1], a[2]], [b[0], b[1], b[2]]);
-  const coveredTaps = (rows, d, task) => Math.max(0, ...rows.filter(r => r[0] === d && r[1] === task).map(r => r[4]));
-
-  function addRow(rows, d, task, stage, strikes, taps){
-    let row = rows.find(r => r[0] === d && r[1] === task && r[2] === stage);
-    if (!row){
-      row = [d, task, stage, 0, 0];
-      rows.push(row);
-      rows.sort(rowOrder);
-    }
-    row[3] += strikes;
-    row[4] = taps;
-  }
-
-  const damage = (rows, stage) => sum(rows.filter(r => r[2] === stage).map(r => r[3]));
+  const rowOrder = (a, b) => compareKeys([a[0], a[1]], [b[0], b[1]]);
 
   // Three usual days, from the active days of the history: [{day, strikes}].
   function shadeHealth(history){
@@ -928,12 +903,14 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     return Math.max(12, Math.min(60, health));
   }
 
+  const DEAD = ['0', -1];   // the target of strikes without a story: they only cover their tap
+
   function usualHealth(ctx, zone){
     const fromDay = addDays(dayOf(ctx.now, zone, zone), -PACE_DAYS);
-    return shadeHealth(addStrikes([], ordered(ctx.history), { zone: zone, fromDay: fromDay, stage: 0, vow: null }));
+    return shadeHealth(addStrikes([], ordered(ctx.history), { zone: zone, fromDay: fromDay, target: DEAD, vow: null }));
   }
 
-  function countDays(game, events, ctx, zone, used){
+  function countDays(game, story, events, ctx, zone, used){
     for (const e of events){
       const d = dayOf(e.at, zone, zone);
       if (d < game.startDay) continue;
@@ -943,7 +920,8 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
         const previous = Math.max(0, ...countedDays(game).filter(x => x[0] < d && x[2].length).map(x => x[0]));
         const missed = previous && !ctx.pausedNow ? missedDays(previous, d, ctx.pausedDays) : 0;
         const returned = !game.days.some(x => x[0] > d && x[2].length);
-        if (missed >= 3 && returned && game.story.classId !== null) game.story.welcome = true;
+        // The class of a game without one is ''.
+        if (missed >= 3 && returned && story && game.class[0] !== '') story.welcome = true;
         if (!row){
           row = [d, 0, []];
           game.days.push(row);
@@ -957,26 +935,36 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     }
   }
 
-  // The Shade of the stage the hero is in, made on first sight; null when there is none.
-  function ensureShade(game, ctx, zone){
-    const story = game.story;
+  // Is there a live hit of this stage?
+  const wasHit = (game, id, stage) => {
+    const name = ref(id, stage), run = storyOf(game, id).run;
+    return game.strikes.some(r => r[2].some(h => h[1] === name && h[2] === run));
+  };
+
+  // What the strikes hit in the active story: {shade: its row or null, stage: 0 for none}.
+  // With the book: the Shade of the stage the hero is in, made on first sight. Without: the last one that is known.
+  function targetOf(game, id, ctx, zone){
+    const story = storyOf(game, id), none = { shade: null, stage: 0 };
+    if (!ctx.stages){
+      const last = greatest(x => [x.stage], story.shades);
+      return last ? { shade: last, stage: last.stage } : none;
+    }
     const road = [].concat(...ctx.stages.map(s => s.scenes));
     const scene = road[story.walked];
     const stage = ctx.stages.find(s => s.scenes.includes(scene));
-    if (!stage) return { shade: null, stage: 0 };
-    if (!stage.shade) return { shade: null, stage: 0 };
+    if (!stage || !stage.shade) return none;
     const known = story.shades.find(x => x.stage === stage.number);
     if (known){
-      const untouched = known.fellBy === null && known.carried === 0 && !game.strikes.some(r => r[2] === known.stage);
+      const untouched = known.fellBy === null && known.carried === 0 && !wasHit(game, id, known.stage);
       if (ctx.fitShade && untouched) known.health = usualHealth(ctx, zone);
       return { shade: known, stage: stage.number };
     }
     const open = story.open;
     const lastOpen = open !== null && open.kind === 'road' && scene === stage.scenes[stage.scenes.length - 1];
-    if (lastOpen) return { shade: null, stage: 0 };
+    if (lastOpen) return none;
     const health = usualHealth(ctx, zone);
     const before = story.shades.filter(x => x.stage < stage.number).pop();
-    const excess = before ? before.carried + damage(game.strikes, before.stage) - before.health : 0;
+    const excess = before ? liveDamage(game, id, before.stage) - before.health : 0;
     const carried = Math.max(0, Math.min(excess, Math.floor(health / 2)));
     const shade = { stage: stage.number, health: health, carried: carried, vow: null, fellBy: null };
     story.shades.push(shade);
@@ -984,71 +972,81 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     return { shade: shade, stage: stage.number };
   }
 
-  function fullLantern(game, ctx, zone, stage){
+  function fullLantern(game, ctx, zone, target){
     const at = ctx.fullLantern;
     if (at === null || at === undefined || at < game.strikeFrom) return null;
     const d = dayOf(at, zone, zone);
-    if (coveredTaps(game.strikes, d, '') !== 0) return null;
-    addRow(game.strikes, d, '', stage, 3, 1);
+    let row = game.strikes.find(r => r[0] === d && r[1] === '');
+    if (row && row[2].length) return null;
+    if (!row){
+      row = [d, '', []];
+      game.strikes.push(row);
+      game.strikes.sort(rowOrder);
+    }
+    row[2].push([3].concat(target));
     return { day: d, task: '', strikes: 3, title: 'Every daily of the day' };
   }
 
-  function newFinds(game, ctx, zone){
-    if (!ctx.finds.length) return false;
-    const first = dayOf(game.strikeFrom, zone, zone);
+  // One find a day over all packs; it goes to the active one, from the day it became active.
+  function newFinds(game, id, ctx, zone){
+    if (!id || !ctx.finds || !ctx.finds.length) return false;
+    const first = Math.max(dayOf(game.strikeFrom, zone, zone), dayOf(game.active[1], zone, zone));
+    const finds = packOf(game, id).finds, found = new Set([].concat(...game.packs.map(([, p]) => p.finds.map(f => f[0]))));
     let used = 0;
     for (const row of countedDays(game)){
       const d = row[0];
-      if (d < first || row[2].length < 3 || game.finds.some(f => f[0] === d)) continue;
-      const times = ctx.finds.map(id => game.finds.filter(f => f[1] === id).length);
+      if (d < first || row[2].length < 3 || found.has(d)) continue;
+      const times = ctx.finds.map(x => finds.filter(f => f[1] === x).length);
       const least = Math.min(...times);
-      const pool = ctx.finds.filter((id, i) => times[i] === least);
+      const pool = ctx.finds.filter((x, i) => times[i] === least);
       const n = BigInt(pool.length);
       // A short list of random numbers is used again from its start.
       const random = BigInt(ctx.random[used++ % ctx.random.length]);
-      game.finds.push([d, pool[Number((random % n + n) % n)]]);
-      game.finds.sort((a, b) => a[0] - b[0]);
+      finds.push([d, pool[Number((random % n + n) % n)]]);
+      finds.sort((a, b) => a[0] - b[0]);
     }
     return used > 0;
   }
 
   // The title of what felled the Shade.
-  function felledBy(game, shade, events, added){
-    let total = shade.carried + damage(game.strikes, shade.stage) - sum(added.map(x => x.strikes));
+  function felledBy(game, id, shade, events, added){
+    let total = liveDamage(game, id, shade.stage) - sum(added.map(x => x.strikes));
     if (total < shade.health){
       for (const x of added){
         total += x.strikes;
         if (total >= shade.health) return x.title;
       }
     }
-    const rows = game.strikes.filter(r => r[2] === shade.stage);
-    const tasks = new Set(rows.map(r => r[1]));
+    const name = ref(id, shade.stage), run = storyOf(game, id).run;
+    const tasks = new Set(game.strikes.filter(r => r[2].some(h => h[1] === name && h[2] === run)).map(r => r[1]));
     const last = events.filter(e => tasks.has(e.task)).pop();
     if (last) return titleOf(last);
     return tasks.has('') ? 'Every daily of the day' : 'A task';
   }
 
-  // ctx as in tests/fixtures/lantern/README.md. Counting the same input twice changes nothing.
+  // ctx as in tests/fixtures/lantern/README.md; its stages and finds are those of the active story's book, both null
+  // without a story or a book. Only the active story takes strikes. Counting the same input twice changes nothing.
   function count(input, ctx){
     const game = clone(input);
     const zone = usableZone(game.zone, ctx.zone);
     const events = ordered(ctx.events);
     const before = earned(game);
     const used = [];   // times of the events that added something
+    const id = activePack(game), story = id ? storyOf(game, id) : null;
 
-    countDays(game, events, ctx, zone, used);
-    const current = ensureShade(game, ctx, zone);
-    const shade = current.shade;
+    countDays(game, story, events, ctx, zone, used);
+    const current = story ? targetOf(game, id, ctx, zone) : null, shade = current && current.shade;
+    const target = current ? [ref(id, current.stage), story.run] : DEAD;
     const vow = shade && shade.vow ? shade.vow[0] : null;
     const added = addStrikes(game.strikes, events.filter(e => e.at >= game.strikeFrom),
-      { zone: zone, fromDay: 0, stage: current.stage, vow: vow });
+      { zone: zone, fromDay: 0, target: target, vow: vow });
     added.forEach(x => used.push(x.at));
-    const lantern = fullLantern(game, ctx, zone, current.stage);
+    const lantern = fullLantern(game, ctx, zone, target);
     if (lantern) added.push(lantern);
-    const find = newFinds(game, ctx, zone);
+    const find = newFinds(game, id, ctx, zone);
     let fell = false;
-    if (shade && shade.fellBy === null && shade.carried + damage(game.strikes, shade.stage) >= shade.health){
-      shade.fellBy = felledBy(game, shade, events, added);
+    if (shade && shade.fellBy === null && liveDamage(game, id, shade.stage) >= shade.health){
+      shade.fellBy = felledBy(game, id, shade, events, added);
       fell = true;
     }
     if (!same(input, game)) game.saved = ctx.now;
@@ -1056,7 +1054,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
       fell: fell, find: find, fullLantern: lantern !== null, newestAt: Math.max(0, ...used) } };
   }
 
-  return { LANTERN_ROAD, parse, parseFile, canon, same, newGame, started, merge, compareProgress, rebirth, replaceGame, raise,
+  return { LANTERN_ROAD, CONTENT, SLOTS, parse, parseFile, canon, same, newGame, started, merge, compareProgress, rebirth, replaceGame, raise,
     packOf, storyOf, activePack, ref, splitRef, damage: liveDamage, install, uninstall, activate, forget, restartStory,
     count, embersOf, earned, spent, balance, virtues,
     dice, rank, tier, odds, dayOf, dayStamp, missedDays, shadeHealth, legacyToGame };

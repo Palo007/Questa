@@ -3,11 +3,13 @@
 const fs = require('fs'), path = require('path');
 const L = require('../lantern.js');
 const S = require('../lantern-story.js');
+const R = require('./tools/packs-reference.js');   // only for the text of version 2
 
 const root = path.join(__dirname, '..');
 const json = p => JSON.parse(fs.readFileSync(path.join(root, p), 'utf8'));
 const vectors = json('tests/fixtures/lantern/gear.json');
 const book = S.makeBook([json('story/en/gear.json'), json('story/en/shades.json')]);
+const LR = L.LANTERN_ROAD, books = { [LR]: book };
 
 let failed = 0;
 function check(name, run){
@@ -26,12 +28,23 @@ function parsed(object){
 }
 const rowsOf = shades => shades.map(([stage, fell]) =>
   ({ stage: stage, health: 10, carried: 0, vow: null, fellBy: fell ? 'x' : null }));
-const gameOf = c => ({ gameId: c.gameId, saved: 0, story: { shades: rowsOf(c.shades || []) }, gear: c.gear || [], hero: c.hero || [] });
+// The vectors are of version 1: their gear is that of The Lantern Road.
+function gameOf(c){
+  const game = L.newGame(0, 'UTC', 'dev', c.gameId || 'g1');
+  game.saved = 0;
+  game.hero = c.hero || [];
+  L.packOf(game, LR).gear = c.gear || [];
+  L.storyOf(game, LR).shades = rowsOf(c.shades || []);
+  return game;
+}
 
 each('rank', c => same(L.rank(c.text).toString(16).padStart(16, '0'), c.hex));
-each('offer', c => same(S.offer({ gameId: c.gameId, gear: c.owned.map(id => [id, 'wit', 1, 0, 0]) }, book, c.stage), c.expect));
-each('bonus', c => same(S.gearBonus({ gear: c.gear, hero: c.hero }, book, c.virtue), c.expect));
-each('waiting', c => same(S.waiting(gameOf(c), book), c.expect));
+each('offer', c => same(S.offer(gameOf({ gameId: c.gameId, gear: c.owned.map(id => [id, 'wit', 1, 0, 0]) }), book, LR, c.stage), c.expect));
+each('bonus', c => same(S.gearBonus(gameOf(c), books, c.virtue), c.expect));
+each('waiting', c => {
+  const next = S.waitingPick(gameOf(c), books);
+  return next && next.pack !== LR ? 'pack ' + next.pack : same(next && { stage: next.stage, offer: next.offer }, c.expect);
+});
 
 const STEPS = { pick: ['pick', 'itemId'], buy: ['buy', 'itemId'], attune: ['attune', 'itemId', 'virtue'],
   temper: ['temper', 'itemId'], wear: ['wear', 'slot', 'itemId'], look: ['setLook', 'key', 'value'] };
@@ -39,21 +52,27 @@ each('act', c => {
   const [step, ...names] = STEPS[c.op];
   const game = gameOf(c), before = JSON.stringify(game);
   const input = Object.assign({ now: c.now }, Object.fromEntries(names.map((n, i) => [n, c.args[i]])));
-  const out = S[step](game, book, input).game;
+  const out = S[step](game, books, input).game;
   if (JSON.stringify(game) !== before) return 'the input game was changed';
   if (c.expect === null) return same(out, game);
-  return same({ gear: out.gear || [], hero: out.hero || [] }, c.expect) || same(out.saved, c.now);
+  return same({ gear: L.packOf(out, LR).gear, hero: out.hero }, c.expect) || same(out.saved, c.now);
 });
 
 each('merge', c => same(L.canon(L.merge(parsed(c.own), parsed(c.other), c.mode)), L.canon(parsed(c.expect))));
-each('replace', c => same(L.canon(L.replaceWith(parsed(c.own), parsed(c.copy), c.now)), L.canon(parsed(c.expect))));
-each('canon', c => same(L.canon(parsed(c.game)), c.text));
+each('replace', c => {
+  // New in version 2: a new run, the time in on and active, the greatest epoch in the story.
+  const want = parsed(c.expect);
+  want.active[1] = L.packOf(want, LR).on[1] = c.now;
+  Object.assign(L.storyOf(want, LR), { run: 1, epoch: Math.max(c.own.epoch, c.copy.epoch) });
+  return same(L.canon(L.replaceGame(parsed(c.own), parsed(c.copy), c.now)), L.canon(want));
+});
+each('canon', c => same(L.canon(parsed(c.game)), R.canon(R.up(JSON.parse(c.text)))));
 each('damaged', c => same(L.parse(c.game).result, 'damaged'));
 
 check('a new game has no gear', () => {
   const game = L.newGame(0, 'UTC', 'dev', 'g1');
-  return same([L.canon(game).includes('gear'), S.worn(game, book), S.look(game)],
-    [false, { hand: null, off: null, head: null, cloak: null }, { skin: 2, hair: 1, haircolor: 2, face: 1 }]);
+  return same([L.packOf(game, LR).gear, game.hero, S.worn(game, books), S.look(game)],
+    [[], [], { hand: null, off: null, head: null, cloak: null }, { skin: 2, hair: 1, haircolor: 2, face: 1 }]);
 });
 check('prices', () => same(['buy', 'attune', 'temper', 'pick'].map(op => S.price(op)), [40, 20, 80, 0]));
 check('the catalogue has 16 common items, one per slot and virtue, and 4 rare', () => {
@@ -71,11 +90,13 @@ check('gear is inside the odds and the stored bonus', () => {
   const choice = scene.choices.find(c => c.roll && !c.requires);
   const item = full.gear.find(x => !x.rare && x.virtue === choice.roll.virtue);
   const game = L.newGame(0, 'UTC', 'dev', 'g1');
-  game.story.open = { scene: scene.id, kind: 'road', seed: '5', answered: false };
-  const worn = Object.assign({}, game, { gear: [[item.id, item.virtue, 1, 1, 0]], hero: [[item.slot, item.id, 1]] });
-  const bare = S.odds(game, full, choice), with_ = S.odds(worn, full, choice);
-  const out = S.choose(worn, full, { choiceId: choice.id, tasks: [], now: 2, device: 'UTC' }).game;
-  return same([bare.gear, with_.gear, with_.bonus, out.story.choices[0].bonus], [0, 1, bare.bonus + 1, bare.bonus + 1]);
+  L.storyOf(game, LR).open = { scene: scene.id, kind: 'road', seed: '5', answered: false };
+  const worn = JSON.parse(JSON.stringify(game)), all = { [LR]: full };
+  L.packOf(worn, LR).gear = [[item.id, item.virtue, 1, 1, 0]];
+  worn.hero = [[item.slot, item.id, 1]];
+  const bare = S.odds(game, all, choice), with_ = S.odds(worn, all, choice);
+  const out = S.choose(worn, all, { choiceId: choice.id, tasks: [], now: 2, device: 'UTC' }).game;
+  return same([bare.gear, with_.gear, with_.bonus, L.storyOf(out, LR).choices[0].bonus], [0, 1, bare.bonus + 1, bare.bonus + 1]);
 });
 
 // ---------------------------------------------------------------- the drawing

@@ -105,25 +105,25 @@ function mergeOrder(){
 // ---------------------------------------------------------------- devices, one file, counting
 
 const IDS = [LR, 'moss', 'fen'];
+let fallen = 0, finds = 0;   // so that a run in which nothing happens is seen
 
-// WAITS FOR W3: a small stand-in for L.count, which does not know version 2 yet. Each tap strikes once in the active story.
-function countTaps(game, events){
-  const taps = new Map();
-  for (const e of events.filter(x => x.at >= game.strikeFrom)){
-    const day = L.dayOf(e.at, 'UTC'), key = day + ' ' + e.task;
-    if (!taps.has(key)) taps.set(key, { day: day, task: e.task, n: 0 });
-    taps.get(key).n++;
-  }
-  const id = L.activePack(game), story = id && L.storyOf(game, id), stage = story && story.walked + 1;
-  if (story && !story.shades.some(x => x.stage === stage)) story.shades.push({ stage: stage, health: 999, carried: 0, vow: null, fellBy: null });
-  for (const t of taps.values()){
-    let row = game.strikes.find(r => r[0] === t.day && r[1] === t.task);
-    if (!row) game.strikes.push(row = [t.day, t.task, []]);
-    while (row[2].length < Math.min(3, t.n)) row[2].push(story ? [1, L.ref(id, stage), story.run] : [1, '0', -1]);
-  }
-  return L.parse(game).game;   // sorts
+// The real count: habit taps of one strike each, a book of 40 stages with one scene and a Shade each, small finds.
+const STAGES = Array.from({ length: 40 }, (x, i) => ({ number: i + 1, scenes: ['s' + (i + 1)], shade: true }));
+function countTaps(game, events, now){
+  const active = L.activePack(game);
+  return L.count(game, { events: events.map(e => ({ uid: e.task + e.at, at: e.at, kind: 'habitTap', task: e.task, dir: 1, type: null, title: e.task,
+    streak: null, value: null, logOnly: false, late: false })), history: [], now: now, zone: 'UTC', pausedDays: [], pausedNow: false, virtueOf: {},
+    stages: active ? STAGES : null, finds: active ? ['x', 'y'] : null, random: ['' + R(1000)], fullLantern: null, fitShade: false }).game;
 }
-const allDamage = g => g.packs.reduce((n, [id, p]) => n + (p.story ? p.story.shades.reduce((m, x) => m + L.damage(g, id, x.stage), 0) : 0), 0);
+// Damage of all Shades. What a Shade took over from the one before (its excess, at most half the new health) is not counted twice.
+function allDamage(g){
+  let n = 0;
+  for (const [id, p] of g.packs) (p.story ? p.story.shades : []).forEach((x, i, all) => {
+    const over = i ? Math.max(0, L.damage(g, id, all[i - 1].stage) - all[i - 1].health) : 0;
+    n += L.damage(g, id, x.stage) - Math.min(x.carried, over, Math.floor(x.health / 2));
+  });
+  return n;
+}
 const furthest = (games, id) => Math.max(0, ...games.map(g => g && L.storyOf(g, id)).filter(Boolean).map(s => s.walked));
 
 // kind: 'online' = everybody syncs after each act; 'offline'; 'acts' = also restart, forget, Replace, force push, a deleted file.
@@ -136,7 +136,7 @@ function history(kind){
   const now = () => START + T * DAY / 8;
   // Connected: only this device's events count outside the sync step.
   const count = (d, inStep) => {
-    d.g = countTaps(d.g, d.linked && !inStep ? d.log.filter(e => e.dev === d.n) : d.log);
+    d.g = countTaps(d.g, d.linked && !inStep ? d.log.filter(e => e.dev === d.n) : d.log, now());
     if (!twice) note('never more damage than taps', allDamage(d.g) > tapped);
   };
   // The sync step of CONTRACT-PACKAGES 2.7.
@@ -174,8 +174,9 @@ function history(kind){
     T++;
     const d = D[R(3)], act = R(acts ? 16 : 11), id = IDS[R(3)], story = L.storyOf(d.g, id);
     if (act < 3){
-      d.log.push({ at: now(), task: 't' + R(2), dev: d.n });
-      tapped++;
+      const n = 1 + R(4), task = 't' + R(3);   // enough taps for finds and fallen Shades
+      for (let k = 0; k < n; k++) d.log.push({ at: now() + k, task: task, dev: d.n });
+      tapped += n;
       count(d, false);
     } else if (act < 5){
       if (story && L.packOf(d.g, id).on[0]){ Object.assign(story, { walked: story.walked + 1, at: Math.max(T, story.at + 1), dev: d.n, spent: story.spent + R(2) }); count(d, false); }
@@ -207,8 +208,10 @@ function history(kind){
   for (let r = 0; r < 4; r++) D.forEach(sync);
   note('all devices end the same', !D.every(d => L.same(d.g, D[0].g)));
   note('the end is a valid game', L.parse(L.canon(D[0].g)).result !== 'ok');
+  const g = D[0].g, again = countTaps(cp(g), D[0].log, now());
+  note('counting again changes nothing', !L.same(again, g));
+  for (const [, p] of g.packs){ fallen += p.story ? p.story.shades.filter(x => x.fellBy !== null).length : 0; finds += p.finds.length; }
   if (acts) return;
-  const g = D[0].g;
   note('no progress lost', IDS.some((id, i) => furthest([g], id) < before[i]));
   const taps = new Map();
   for (const e of cloud){ const k = L.dayOf(e.at, 'UTC') + ' ' + e.task; taps.set(k, (taps.get(k) || 0) + 1); }
@@ -222,7 +225,8 @@ function devices(){
   const kinds = ['online', 'offline', 'acts', 'acts'];
   let runs = 0;
   for (; runs < 600; runs++) history(kinds[runs % 4]);
-  console.log(runs + ' device histories (a stand-in counts the taps, L.count waits for W3)');
+  note('Shades fall and things are found', !fallen || !finds);
+  console.log(runs + ' device histories with the real count, ' + fallen + ' fallen Shades and ' + finds + ' finds at their ends');
   return report('devices');
 }
 

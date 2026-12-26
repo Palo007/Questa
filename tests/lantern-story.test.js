@@ -38,54 +38,56 @@ function files(){
   check('every Android story file is copied', count === list.length);
 }
 
-function vectors(book){
+const LR = L.LANTERN_ROAD;
+function vectors(books){
   for (const c of json('tests/fixtures/lantern/story.json').cases){
-    const before = JSON.stringify(c.in.game);
+    // Games of version 1: both go through parse.
+    const start = L.parse(c.in.game), want = L.parse(c.out.game), before = JSON.stringify(start.game);
     const input = Object.assign({}, c.in.input, { now: c.in.now });
-    const got = S[c.in.step](c.in.game, book, input).game;
-    const ok = L.parse(c.in.game).result === 'ok' && L.parse(c.out.game).result === 'ok' &&
-      L.canon(got) === L.canon(c.out.game) && JSON.stringify(c.in.game) === before;
+    const got = S[c.in.step](start.game, books, input).game;
+    const ok = start.result === 'ok' && want.result === 'ok' &&
+      L.canon(got) === L.canon(want.game) && JSON.stringify(start.game) === before;
     check(c.name, ok);
-    if (!ok) console.log('  got  ' + L.canon(got) + '\n  want ' + L.canon(c.out.game));
+    if (!ok) console.log('  got  ' + L.canon(got) + '\n  want ' + L.canon(want.game));
   }
 }
 
-function views(book){
+function views(books){
   const now = 1767600000000;
   let game = L.newGame(now, 'UTC', 'd1', 'g1');
   const tasks = [{ id: 't1', title: 'Run', type: 'daily', streak: 9, done: false },
     { id: 't2', title: 'Note', type: 'habit', difficulty: 'log' }, { id: 't3', title: 'Buy', type: 'todo' }];
-  const see = () => S.view(game, book, tasks, [], now);
+  const see = () => S.view(game, books, tasks, [], now);
   let v = see();
   check('view: a new game starts at the prologue with one ember', v.next.type === 'prologue' && v.embers === 1 && v.scene === null);
   check('view: only habits and dailies, a tally cannot strike', v.tasks.length === 2 && v.tasks[1].canStrike === false);
   check('view: today of a new game', v.today.toNextEmber === 1 && v.today.toFind === 3 && v.today.dailiesLeft === 1);
   for (let i = 0; i < 3; i++){
-    game = S.openNext(game, book, { now: now, seed: '0', history: [] }).game;
-    game = S.choose(game, book, { choiceId: 'b', now: now }).game;
-    game = S.finish(game, book, { now: now, history: [] }).game;
+    game = S.openNext(game, books, { now: now, seed: '0', history: [] }).game;
+    game = S.choose(game, books, { choiceId: 'b', now: now }).game;
+    game = S.finish(game, books, { now: now, history: [] }).game;
   }
   v = see();
   check('view: after the prologue the class is asked, the answers suggest one', v.next.type === 'chooseClass' && v.next.suggested === 'Mage');
-  game = S.chooseClass(game, book, { classId: 'Mage' }).game;
-  game = S.openNext(game, book, { now: now, seed: '0', history: [] }).game;
+  game = S.chooseClass(game, books, { classId: 'Mage' }).game;
+  game = S.openNext(game, books, { now: now, seed: '0', history: [] }).game;
   v = see();
   check('view: the first road scene is open', v.scene.scene.id === 's1_lamp' && v.scene.stageTitle === 'Ordinary World' &&
     v.scene.result === null && v.scene.skillReady && v.scene.ally === 'Run' && v.embers === 0);
   check('view: odds of a roll', v.scene.choices[1].bonus === 2 && v.scene.choices[1].odds.triumph + v.scene.choices[1].odds.cost +
     v.scene.choices[1].odds.setback === 100 && v.scene.choices[0].odds === null);
-  game = S.choose(game, book, { choiceId: 'a', now: now }).game;
+  game = S.choose(game, books, { choiceId: 'a', now: now }).game;
   v = see();
   check('view: the result, the memory, the chronicle', v.scene.result.choiceId === 'a' && v.memories.join() === 'LAMP' &&
     v.chronicle.length === 4 && v.shade.health === 15 && v.shade.damage === 0 && !v.shade.fallen);
-  game.strikes = [[20260105, 't1', 1, 20, 1]];
-  game.story.shades[0].fellBy = 'Run {x}';
-  v = S.view(game, book, tasks, [{ day: 20260105, task: 't1', title: 'Ran', bonus: ['streak'] }], now);
+  game.strikes = [[20260105, 't1', [[20, '1', 0]]]];
+  L.storyOf(game, LR).shades[0].fellBy = 'Run {x}';
+  v = S.view(game, books, tasks, [{ day: 20260105, task: 't1', title: 'Ran', bonus: ['streak'] }], now);
   check('view: a fallen Shade and today', v.shade.fallen && v.shade.damage === 15 && v.shade.text.includes('“Run {x}”') &&
     v.fallen.length === 1 && v.today.strikes[0].title === 'Ran' && v.today.strikes[0].notes.join() === 'streak');
 }
 
-function books(){
+function makingBooks(){
   let threw = false;
   try { S.makeBook([{ scenes: [], extra: 1 }]); } catch (e) { threw = true; }
   check('an unknown key in a story file is refused', threw);
@@ -94,31 +96,32 @@ function books(){
 
 // Rules of the steps that the shared vectors do not reach, on a small book of its own.
 function rules(){
-  const now = 1767600000000, none = { memories: [], items: [] };
-  const scene = id => ({ id: id, requires: null, otherwise: null, inputs: [], choices: [{ id: 'a', requires: null,
+  const now = 1767600000000, none = { text: 'T' };
+  const scene = id => ({ id: id, title: id, text: id, choices: [{ id: 'a', text: 'A',
     roll: { virtue: 'wit', target: 8 }, triumph: none, cost: none, setback: none }] });
-  const book = { prologue: [], finds: [], comeback: '', welcomeBack: '', classes: [{ id: 'Mage', virtue: 'heart' }], shades: [],
-    scenes: ['r1', 'r2', 's1', 'alt'].map(scene), stages: [{ number: 1, scenes: ['r1', 'r2'] }, { number: 2, scenes: ['s1'] }] };
+  const parts = { prologue: [], finds: [], comeback: '', welcomeBack: '', classes: [{ id: 'Mage', virtue: 'heart', line: 'L', fit: 'F', skill: 'K' }], shades: [],
+    scenes: ['r1', 'r2', 's1', 'alt'].map(scene), stages: [{ number: 1, title: 'One', scenes: ['r1', 'r2'] }, { number: 2, title: 'Two', scenes: ['s1'] }] };
+  const book = S.makeBook([parts]), books = { [LR]: book };
   const fresh = () => {
     const g = L.newGame(now, 'UTC', 'd1', 'g1');
-    g.story.classId = 'Mage';
+    g.class = ['Mage', 0, 0];
     return g;
   };
   const wit = n => {
     const g = fresh();
     g.days = [[g.startDay, 0, Array.from({ length: n }, (x, i) => ['t' + i, 'wit'])]];
-    return S.view(g, book, [], [], now).virtues.wit;
+    return S.view(g, books, [], [], now).virtues.wit;
   };
   check('12 tasks give a virtue point', wit(11) === 0 && wit(12) === 1);
   check('a virtue ends at 3', wit(36) === 3 && wit(200) === 3);
 
-  const open = (g, id) => { g.story.open = { scene: id, kind: 'road', seed: '1', answered: false }; return g; };
+  const open = (g, id) => { L.storyOf(g, LR).open = { scene: id, kind: 'road', seed: '1', answered: false }; return g; };
   const daily = streak => [{ id: 'd', title: 'Run', type: 'daily', streak: streak, done: false }];
-  check('an ally needs a streak of 7', S.ally(open(fresh(), 'r1'), book, daily(6), now) === null &&
-    S.ally(open(fresh(), 'r1'), book, daily(7), now) === 'Run');
+  check('an ally needs a streak of 7', S.ally(open(fresh(), 'r1'), books, daily(6), now) === null &&
+    S.ally(open(fresh(), 'r1'), books, daily(7), now) === 'Run');
 
-  const play = (g, id) => S.choose(open(g, id), book, { choiceId: 'a', useSkill: true, useAlly: true, tasks: daily(9), now: now }).game;
-  const last = g => g.story.choices[g.story.choices.length - 1];
+  const play = (g, id) => S.choose(open(g, id), books, { choiceId: 'a', useSkill: true, useAlly: true, tasks: daily(9), now: now }).game;
+  const last = g => L.storyOf(g, LR).choices[L.storyOf(g, LR).choices.length - 1];
   let g = play(fresh(), 'r1');
   check('skill and ally help the roll', last(g).skill && last(g).ally === 'Run' && last(g).bonus === 3);
   g = play(g, 'r2');
@@ -134,23 +137,27 @@ function rules(){
 
   book.scenes[0].requires = { cls: null, memory: 'X', notMemory: null, item: null, virtue: null, min: 0 };
   book.scenes[0].otherwise = 'alt';
-  check('a failed condition leads to the stand-in scene', S.nextStep(fresh(), book).sceneId === 'alt');
+  check('a failed condition leads to the stand-in scene', S.nextStep(fresh(), books).sceneId === 'alt');
   const met = fresh();
-  met.story.memories = ['X'];
-  check('a met one to the scene itself', S.nextStep(met, book).sceneId === 'r1');
+  L.storyOf(met, LR).memories = ['X'];
+  check('a met one to the scene itself', S.nextStep(met, books).sceneId === 'r1');
 
   book.scenes[1].inputs = [{ key: 'name', maxLength: 5, default: 'Ash' }];
-  const word = typed => (S.setWord(fresh(), book, { key: 'name', value: typed }).game.story.words[0] || [])[1];
+  const word = typed => (S.setWord(fresh(), books, { key: 'name', value: typed }).game.packs[0][1].story.words[0] || [])[1];
   check('a word is cut to its length', word('abcdefgh') === 'abcde' && word('   ') === 'Ash' && word('abcd\u{1F600}') === 'abcd');
+
+  const bare = fresh();
+  L.packOf(bare, LR).story = null;
+  check('a pack that is on without a story waits for its files', S.canPlay(bare, book, LR) === 'noFiles');
 }
 
 (async () => {
   files();
   const book = await S.load(async p => json(p));
   check('the book has 3 prologue scenes and 5 stages', book.prologue.length === 3 && book.stages.length === 5);
-  books();
-  vectors(book);
-  views(book);
+  makingBooks();
+  vectors({ [LR]: book });
+  views({ [LR]: book });
   rules();
   process.exit(failed ? 1 : 0);
 })();

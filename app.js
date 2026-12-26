@@ -21,7 +21,7 @@ if(typeof window!=="undefined"){
 const DRAG_DELAY_DEFAULT = 200;
 // One dialog for questions and notices: a new one answers the open one first (a question with no).
 let _closeDialog = null;
-function confirmDialog(title, text) {
+function confirmDialog(title, text, yes) {
   return new Promise((resolve) => {
     const overlay = document.getElementById('confirmOverlay');
     const titleEl = document.getElementById('confirmTitle');
@@ -41,7 +41,7 @@ function confirmDialog(title, text) {
     titleEl.textContent = title || 'Are you sure?';
     textEl.textContent = text || '';
     noBtn.style.display = ''; // Show cancel button
-    yesBtn.textContent = 'Yes';
+    yesBtn.textContent = yes || 'Yes';
     overlay.classList.add('show');
     try{ noBtn.focus(); }catch(e){}   // keys must not reach the field behind the question
 
@@ -8903,7 +8903,7 @@ function lanternHost(){
     // Gear of the story game, paid like a potion. write() gives true when the gear is stored; else
     // the gold comes back. Gives 'done', 'short' (not enough gold) or 'failed'.
     gold: function(){ return S.char.gold; },
-    confirm: function(title, text){ return confirmDialog(title, text); },
+    confirm: function(title, text, yes){ return confirmDialog(title, text, yes); },
     spend: async function(item, write){
       if(S.char.gold < item.cost) return 'short';
       S.char.gold = +(S.char.gold-item.cost).toFixed(2);

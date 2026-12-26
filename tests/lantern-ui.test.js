@@ -6,7 +6,7 @@ const webcrypto = require('crypto').webcrypto;
 if (!global.crypto) global.crypto = webcrypto;
 
 // ---------------------------------------------------------------- a small IndexedDB with abort
-const disk = { data: new Map(), blocked: false };
+const disk = { data: new Map(), blocked: false, dbs: [] };
 let queue = Promise.resolve();
 function transaction(){
   const tx = {}, ops = [];
@@ -33,7 +33,7 @@ global.indexedDB = { open(){
     if (disk.blocked){ r.onblocked(); return; }
     const db = r.result = { transaction, close(){}, objectStoreNames: { contains: () => true } };
     r.onsuccess();
-    disk.db = db;
+    disk.dbs.push(db);
   });
   return r;
 } };
@@ -44,6 +44,27 @@ const hist = { stack: [null], at: 0, get state(){ return this.stack[this.at]; },
   pushState(s){ this.stack.splice(this.at + 1, Infinity, s); this.at++; },
   back(){ setImmediate(() => { if (this.at > 0) this.at--; (windowOn.popstate || []).forEach(f => f({ state: this.state })); }); } };
 global.history = hist;
+
+// ---------------------------------------------------------------- what the store of the packages needs
+const cached = new Map();
+const cacheUrl = r => new URL(typeof r === 'string' ? r : r.url, 'https://x.github.io/Questa-web/').href;
+const cacheHit = (m, r) => { const hit = m && m.get(cacheUrl(r)); return hit && new Response(hit); };
+global.caches = { keys: async () => [...cached.keys()], delete: async n => cached.delete(n),
+  match: async (r, o) => cacheHit(cached.get(o.cacheName), r),
+  open: async n => {
+    if (!cached.has(n)) cached.set(n, new Map());
+    const m = cached.get(n);
+    return { keys: async () => [...m.keys()].map(u => ({ url: u })), match: async r => cacheHit(m, r),
+      put: async (r, res) => { m.set(cacheUrl(r), new Uint8Array(await res.arrayBuffer())); } };
+  } };
+let lockTail = Promise.resolve();
+const locks = { request(name, job){ const run = lockTail.then(() => job()); lockTail = run.catch(() => {}); return run; } };
+Object.defineProperty(global, 'navigator', { configurable: true, value: { locks } });
+global.createImageBitmap = async () => ({ close(){} });
+const blobs = new Set();   // the picture addresses that are not freed yet
+let blobNo = 0;
+URL.createObjectURL = () => { const url = 'blob:' + ++blobNo; blobs.add(url); return url; };
+URL.revokeObjectURL = url => { blobs.delete(url); };
 
 // ---------------------------------------------------------------- a small DOM
 const unescape = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
@@ -57,7 +78,7 @@ function element(tag, attributes){
     remove: () => { el.parent.children.splice(el.parent.children.indexOf(el), 1); },
     contains: x => x === el || (x && x.owner === el),
     focus: () => { document.activeElement = el; }, setSelectionRange: () => {},
-    closest: () => el,
+    closest: () => el, click: () => { el.clicked = (el.clicked || 0) + 1; },
     querySelectorAll: selector => parse(el).filter(c => selector === '[data-key]' ? c.getAttribute('data-key') !== null
       : selector === 'img[data-art]' ? c.tag === 'img' : c.tag !== 'img' && !c.disabled) };
   Object.defineProperty(el, 'innerHTML', { get: () => el.html, set: v => { el.html = v; el.parsed = null; } });
@@ -90,9 +111,12 @@ global.fetch = async url => {
   return { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(__dirname, '..', url), 'utf8')) };
 };
 
-const Store = require('../lantern-store.js');
+global.LanternStory = require('../lantern-story.js');
+const Store = global.LanternStore = require('../lantern-store.js');
+global.LanternPack = require('../lantern-pack.js');
+const Packs = global.LanternPackStore = require('../lantern-pack-store.js');
 const UI = require('../lantern-ui.js');
-const L = global.Lantern;
+const L = global.Lantern, ROAD = L.LANTERN_ROAD;
 
 let failed = 0;
 function check(name, ok, detail){
@@ -101,10 +125,14 @@ function check(name, ok, detail){
 }
 
 const NOW = Date.UTC(2026, 11, 25, 12);
-const h = { events: [], tasks: [], tags: [], toasts: [], synced: 0, gold: 100, yes: true, asked: [], paid: [] };
+const h = { events: [], tasks: [], tags: [], toasts: [], synced: 0, gold: 100, yes: true, asked: [], questions: [], answers: null, meanwhile: null, paid: [] };
 const host = { events: ({ from }) => Promise.resolve(h.events.filter(e => e.ts >= from)), tasks: () => h.tasks,
   tags: () => h.tags, pause: () => ({ paused: false, pausedDays: [] }), now: () => NOW, dev: () => 'me', zone: () => 'UTC',
-  toast: t => h.toasts.push(t), gold: () => h.gold, confirm: async (title, ask) => { h.asked.push(ask); return h.yes; },
+  toast: t => h.toasts.push(t), gold: () => h.gold, confirm: async (title, ask, yes) => {
+    h.asked.push(ask); h.questions.push([title, ask, yes]);
+    if (h.meanwhile){ const f = h.meanwhile; h.meanwhile = null; await f(); }
+    return h.answers ? h.answers.shift() : h.yes;
+  },
   spend: async (item, write) => {
     if (h.gold < item.cost) return 'short';
     h.gold -= item.cost;
@@ -127,15 +155,17 @@ function tap(act, match){
 }
 const press = async (act, match) => { tap(act, match); await idle(); };
 const stored = () => L.parse(disk.data.get('game')).game;
+const tale = (g = stored()) => L.storyOf(g, L.activePack(g));   // the story that is played
+const gearOf = (id = ROAD) => L.packOf(stored(), id).gear;
 const reopen = async () => { UI.close(); UI.open(); await idle(); };
 const local = async patch => { await Store.change(x => { Object.assign(x.local, patch); return x; }); await idle(); };
 
 async function gearScreens(){
   const before = disk.data.get('game');
   const game = stored();
-  game.story.shades = [{ stage: 1, health: 10, carried: 0, vow: null, fellBy: 'Read' }];
-  delete game.gear;
-  delete game.hero;
+  tale(game).shades = [{ stage: 1, health: 10, carried: 0, vow: null, fellBy: 'Read' }];
+  L.packOf(game, ROAD).gear = [];
+  game.hero = [];
   disk.data.set('game', L.canon(game));
   UI.open(); await idle();
   check('a waiting pick is a card on the road, above Today', /left something behind\. Pick one of three\./.test(text()) &&
@@ -143,8 +173,8 @@ async function gearScreens(){
   const first = find('take').getAttribute('data-id');
   tap('take'); tap('take');   // a double tap
   await idle();
-  check('one item is taken and put on', stored().gear.length === 1 && stored().gear[0][0] === first &&
-    stored().hero.length === 1 && !find('take') && stored().saved === NOW, JSON.stringify([stored().gear, stored().hero]));
+  check('one item is taken and put on', gearOf().length === 1 && gearOf()[0][0] === first &&
+    stored().hero.length === 1 && !find('take') && stored().saved === NOW, JSON.stringify([gearOf(), stored().hero]));
 
   await press('gear');
   check('gear page', shows('Your gear on a roll: ') && shows('Your gold: 100') && shows('Worn and carried') &&
@@ -161,11 +191,11 @@ async function gearScreens(){
   await press('shopOpen');
   h.yes = false;
   await press('buy', e => e.getAttribute('data-id') !== first);
-  check('no is no', h.asked.length === 1 && /^Buy .+ for 40 gold\?$/.test(h.asked[0]) && h.gold === 100 && stored().gear.length === 1, h.asked);
+  check('no is no', h.asked.length === 1 && /^Buy .+ for 40 gold\?$/.test(h.asked[0]) && h.gold === 100 && gearOf().length === 1, h.asked);
   h.yes = true;
   const want = find('buy').getAttribute('data-id');
   tap('buy'); tap('buy'); await idle();
-  check('a double tap buys once', h.gold === 60 && stored().gear.length === 2 && h.paid.length === 1 &&
+  check('a double tap buys once', h.gold === 60 && gearOf().length === 2 && h.paid.length === 1 &&
     h.paid[0].effect === 'Gear for the Lantern Road' && h.toasts.some(t => t.startsWith('Bought: ')), JSON.stringify(h.paid));
 
   await press('forge', e => e.getAttribute('data-id') === want);
@@ -176,15 +206,375 @@ async function gearScreens(){
   await press('temper', e => e.getAttribute('data-id') === want);
   disk.failWrite = false;
   check('gold comes back when the gear is not written', h.gold === 80 && h.paid.length === 2 &&
-    stored().gear.find(r => r[0] === want)[2] === 1, h.gold);
+    gearOf().find(r => r[0] === want)[2] === 1, h.gold);
   await press('temper', e => e.getAttribute('data-id') === want);
-  check('tempered for 80 gold', h.gold === 0 && h.paid[2].effect === 'Tempered' && stored().gear.find(r => r[0] === want)[2] === 2);
+  check('tempered for 80 gold', h.gold === 0 && h.paid[2].effect === 'Tempered' && gearOf().find(r => r[0] === want)[2] === 2);
   await press('buy');
   check('not enough gold asks nothing', h.toasts[h.toasts.length - 1] === 'Not enough gold' && h.asked.length === 5, h.asked);
   await press('hero');
   check('the Hero page shows the drawn hero', dialog().html.includes('class="lt-hero"'));
   UI.close(); await idle();
   disk.data.set('game', before);
+}
+
+// ---------------------------------------------------------------- stories
+
+const file = name => {
+  const data = new Uint8Array(fs.readFileSync(path.join(__dirname, 'fixtures/lantern/samples', name + '.questapack')));
+  return { size: data.length, arrayBuffer: async () => data.slice().buffer };
+};
+const picker = () => body.children[1];
+function offer(name){ picker().files = [file(name)]; picker().listeners.change(); }
+const pickFile = async name => { offer(name); await idle(); };
+const add = async name => { await pickFile(name); await press('installFile'); };
+const of = id => e => e.getAttribute('data-pack') === id;
+// The steps a story offers: its buttons without the fold, in their order.
+const steps = id => parse(dialog()).filter(e => e.tag === 'button' && of(id)(e) && e.getAttribute('data-act') !== 'about')
+  .map(e => e.getAttribute('aria-label'));
+const at = s => text().indexOf(s);
+const change = async patch => { await Store.change(x => { patch(x.game, x.local); return x; }); await idle(); };
+const pictures = async () => { await new Promise(r => setTimeout(r, 30)); await idle(); };   // they come later than the text
+const last = list => list[list.length - 1];
+const answer = async (answers, act, match) => { h.questions.length = 0; h.answers = answers; await press(act, match); h.answers = null; };
+const typed = () => parse(dialog()).find(e => e.getAttribute('data-draft') !== null);
+const type = words => { const e = typed(); e.value = words; dialog().listeners.input({ target: e }); };
+const LR = 'The Lantern Road', MOSS = 'The Moss Stair', FAILED = 'That did not work. Nothing was changed.';
+
+async function storyScreens(){
+  disk.data.delete('game'); disk.data.delete('local');
+  h.tasks = [{ id: 't1', type: 'daily', title: 'Read', streak: 9, done: true }];
+  h.events = [{ uid: 't1', ts: NOW - 1000, kind: 'complete', dir: 1, taskType: 'daily', taskId: 't1', taskTitle: 'Read', dev: 'me' }];
+  h.yes = true; h.gold = 1000;
+  UI.open(); await idle();
+  check('Stories is there before the first game', !!find('begin') && !!find('stories'), text());
+  await press('stories');
+  check('without a game The Lantern Road can be played', steps(ROAD).join() === 'Play this story: ' + LR && shows('Installed.') &&
+    !shows('Stories use '), text());
+  await press('play');
+  check('Play makes the first game', stored() && tale().open.kind === 'prologue' && !!find('choose'), text());
+
+  await press('stories');
+  check('the story that is played', shows('You are playing this story.') &&
+    steps(ROAD).join() === ['Start again: ' + LR, 'Uninstall ' + LR, 'Forget this story: ' + LR].join(), steps(ROAD));
+  check('Stories comes after Chronicle', at('Chronicle') < at('Stories') && !!find('road', e => e.getAttribute('data-from') === 'top'));
+
+  // ---- a file
+  check('the file choice', picker().tag === 'input' && picker().getAttribute('type') === 'file' && picker().getAttribute('hidden') === '' &&
+    picker().getAttribute('accept') === '.questapack,application/zip,application/octet-stream');
+  tap('file');
+  check('the tap opens it at once', picker().clicked === 1, picker().clicked);
+  const others = disk.data.get('game');
+  offer('good-moss');
+  check('while the file is read', shows('Checking the story...') && find('file').disabled && find('uninstall').disabled, text());
+  await idle();
+  check('the question about a new story', shows(MOSS) && shows('by Questa samples') && shows('A short climb up a mossy stair.') &&
+    shows('For ages 0 and up') && shows('Licence: CC0') && shows('Size: 0.1 MB') && dialog().html.includes('>Install</button>') &&
+    !shows('Careful:') && blobs.size === 1 && dialog().html.includes([...blobs][0]), text());
+  await press('cancelFile');
+  check('Cancel installs nothing and frees the cover', disk.data.get('game') === others && blobs.size === 0 && !!find('file') && !shows(MOSS));
+  await pickFile('good-moss');
+  keys.keydown({ key: 'Escape', preventDefault(){}, stopPropagation(){} });
+  check('Escape leaves only the question', !!find('file') && !find('installFile') && blobs.size === 0, text());
+  await pickFile('good-moss');
+  tap('installFile'); tap('installFile'); await idle();   // a double tap
+  check('installed, and The Lantern Road goes on', h.toasts.filter(t => t === 'Installed: ' + MOSS).length === 1 &&
+    L.activePack(stored()) === ROAD && L.packOf(stored(), 'moss').on[0] === 1, h.toasts);
+  check('the new story on the list', at('You are playing this story.') < at(MOSS) && shows('by Questa samples') && shows('Installed.') &&
+    shows('Stories use 0.1 MB on this device.') &&
+    steps('moss').join() === ['Play this story: ' + MOSS, 'Uninstall ' + MOSS, 'Forget this story: ' + MOSS].join(), text());
+  await pictures();
+  check('its cover and its accent', !!parse(dialog()).find(e => e.tag === 'img' && e.getAttribute('data-art') === 'cover' && of('moss')(e) &&
+    /^blob:/.test(e.src)) && dialog().html.split('border-color:').length === 2 && dialog().html.includes('border-color:#5a7f3c'), dialog().html);
+  await press('about', of('moss'));
+  check('About this story', find('about').getAttribute('aria-expanded') === 'true' && shows('A short climb up a mossy stair.') &&
+    shows('Version 1') && shows('Licence: CC0') && shows('For ages 0 and up') && shows('Size: 0.1 MB'), text());
+  await press('about', of('moss'));
+  check('the fold closes', !shows('Version 1'));
+
+  // ---- two stories, the words of a package, typed lines
+  await press('road');
+  await change(g => { tale(g).open = { scene: 's2_want', kind: 'road', seed: '7', answered: false }; });
+  await press('story');
+  type('for the road');
+  await press('stories');
+  h.toasts.length = 0;
+  const syncs = h.synced;
+  tap('play', of('moss')); tap('play', of('moss')); await idle();
+  check('Play asks nothing and goes to the road', L.activePack(stored()) === 'moss' && h.toasts.length === 0 && h.synced > syncs &&
+    /<h2[^>]*>The Moss Stair</.test(dialog().html) && !!find('open'), text());
+  check('the words of the package', shows('Your tasks light this stair') && shows('Every stage has a sleeper in the way.') &&
+    shows('They also give spores, and a spore opens the next scene.') && /\d+ spores?\n/.test(text()) &&
+    !/ember|lantern|Shade|road/i.test(text()), text());
+  check('without the lantern', /aria-label="\d+ spores?"/.test(dialog().html) && shows('Next spore: 3 more tasks.'), text());
+  await change(g => { g.class = ['wanderer', 0, 0]; tale(g).prologueWalked = 1; tale(g).spent = L.balance(g); });
+  check('nothing to spend: for the next one; the class of the hero is not asked again', !shows('Who sets out?') && shows('Finish 3 more different tasks today for the next spore.'), text());
+  await change(g => { tale(g).prologueWalked = 0; tale(g).spent = 0; });
+  await press('open');
+  check('its first scene asks for a word', tale().open.scene === 'p1' && !!typed(), text());
+  type('a button');
+  await reopen(); await press('story');
+  check('typed words of the package stay', typed().getAttribute('value') === 'a button');
+  await press('stories');
+  await press('play', of(ROAD));
+  await press('story');
+  check('and so do those of the other story', typed().getAttribute('value') === 'for the road', dialog().html);
+  await press('stories');
+  await add('good-html-text');
+  await press('play', of('moss-html'));
+  await press('open');
+  check('a scene with the same id has its own words', tale().open.scene === 'p1' && typed().getAttribute('value') !== 'a button');
+  check('hostile text is shown as text', !/<img src=x/.test(dialog().html), dialog().html);
+  type('html word');
+  await press('stories');
+  check('also on the stories page', !/<img src=x/.test(dialog().html));
+  await press('about', of('moss-html'));
+  check('and in the fold', shows('<img src=x onerror=alert(1)>') && !/<img src=x/.test(dialog().html), dialog().html);
+  await pickFile('good-html-text');
+  check('and in the question to install again', shows('<img src=x onerror=alert(1)>') && !/<img src=x/.test(dialog().html) &&
+    dialog().html.includes('>Install again</button>'), dialog().html);
+  h.toasts.length = 0;
+  await press('installFile');
+  check('a repair', last(h.toasts) === 'Installed: ' + Packs.info('moss-html').manifest.title && L.activePack(stored()) === 'moss-html', h.toasts);
+
+  // A button of a story that is not played any more.
+  await press('play', of('moss'));
+  await press('story');
+  check('the first words are still there', typed().getAttribute('value') === 'a button');
+  const old = find('choose', e => !e.disabled);
+  await Store.activate('moss-html');
+  dialog().listeners.click({ target: old }); await idle();
+  check('a tap on the scene of another story plays nothing', tale(stored()).choices.length === 0 &&
+    L.storyOf(stored(), 'moss').choices.length === 0);
+  check('another story by a sync leaves the scene', !find('choose') && !!find('stories'), text());
+  await press('stories');
+  await press('play', of('moss'));
+  await press('story');
+  await press('choose', e => !e.disabled);
+  check('the word is stored with its own story', L.storyOf(stored(), 'moss').words.some(w => w[1] === 'a button') &&
+    L.storyOf(stored(), 'moss-html').words.length === 0 && L.storyOf(stored(), 'moss').dev === 'me', JSON.stringify(tale().words));
+
+  // ---- gear of two stories with the same ids
+  const fell = g => { tale(g).open = null; tale(g).prologueWalked = 1; tale(g).shades = [{ stage: 1, health: 10, carried: 0, vow: null, fellBy: 'Read' }]; };
+  await change(fell);
+  await press('road');
+  check('the pick of a package', find('take').getAttribute('data-pack') === 'moss' && /^moss:/.test(find('take').getAttribute('data-id')), dialog().html);
+  const stale = find('take');
+  await Store.activate('moss-html'); await change(fell);
+  dialog().listeners.click({ target: stale }); await idle();
+  check('a pick of another story takes nothing', gearOf('moss').length === 0 && gearOf('moss-html').length === 0);
+  await press('take');
+  const twin = gearOf('moss-html')[0][0];
+  await press('stories');
+  await press('play', of('moss'));
+  await press('take', e => e.getAttribute('data-id') === 'moss:' + twin);
+  check('equal ids of two stories stay apart', gearOf('moss')[0][0] === twin && gearOf('moss-html').length === 1);
+  await press('gear');
+  check('gear of another story names it', text().split('From ' + MOSS).length === 2 && !shows('From ' + LR), text());
+  check('a package has its own drawing', dialog().html.includes('class="lt-hero"') && !/<img src=x/.test(dialog().html));
+  await press('shopOpen');
+  h.paid.length = 0;
+  const its = e => /^moss:/.test(e.getAttribute('data-id')), wanted = find('buy', its).getAttribute('data-id');
+  await press('buy', its);
+  check('gear of a package for gold', h.paid.length === 1 && h.paid[0].effect === 'Gear for ' + MOSS && /^moss:/.test(wanted) &&
+    gearOf('moss').some(r => 'moss:' + r[0] === wanted), JSON.stringify(h.paid));
+  await press('road');
+  await press('chronicle');
+  check('the chronicle has the words too', !/ember|lantern|Shade|road/i.test(text()), text());
+
+  await press('road');
+  const middle = disk.data.get('game');
+  await change(g => { tale(g).walked = 4; });
+  check('the end of a package without words of its own', shows('The stair goes on') && !find('open'), text());
+  disk.data.set('game', middle);
+
+  // ---- questions
+  await press('stories');
+  const was = () => disk.data.get('game');
+  let kept = was();
+  await answer([false], 'restart', of('moss'));
+  check('Start again asks', h.questions.join('|') === 'Start ' + MOSS + ' again from the beginning?,Gear and finds stay. Embers you spent ' +
+    'stay spent. This can\'t be undone.,Start again' && was() === kept, h.questions);
+  const gearNow = gearOf('moss').length;
+  h.synced = 0;
+  await answer([true], 'restart', of('moss'));
+  check('Start again', tale().choices.length === 0 && tale().prologueWalked === 0 && gearOf('moss').length === gearNow && h.synced > 0 &&
+    shows('You are playing this story.'), JSON.stringify(tale()));
+  kept = was();
+  await answer([false], 'uninstall', of('moss'));
+  check('Uninstall asks', h.questions.join('|') === 'Uninstall ' + MOSS + '?,It goes from all your devices, with its gear. Your place and ' +
+    'gear are remembered and come back when you install it again.,Uninstall' && was() === kept, h.questions);
+  tap('uninstall', of('moss')); tap('uninstall', of('moss')); await idle();
+  check('uninstalled and remembered', L.packOf(stored(), 'moss').on[0] === 0 && shows('Uninstalled. Your place and gear are remembered.') &&
+    steps('moss').join() === ['Install again: ' + MOSS, 'Forget this story: ' + MOSS].join() && Packs.info('moss') === null, text());
+  check('the uninstalled one is last', at(MOSS) > at('Installed.'));
+  await press('road');
+  check('no story chosen', shows('No story chosen') && shows('Your tasks still bring embers, but nothing strikes until you choose a story.') &&
+    dialog().html.includes('>Choose a story</button>') && shows('Today') && />Stories<\/h2>/.test(dialog().html) && !find('open'), text());
+  await press('hero'); check('the hero page without a story', shows('Virtues'), text());
+  await press('gear'); check('the gear page without a story', shows('Worn and carried') || shows('Your gear on a roll'), text());
+  await press('chronicle'); check('the chronicle without a story', shows('Chronicle') && !shows('could not'), text());
+  await press('road');
+  await press('stories', e => e.getAttribute('data-from') === 'road');
+  tap('file', of('moss'));
+  check('Install again opens the file choice', picker().clicked === 1, picker().clicked);
+  await add('good-moss');
+  check('back with its gear, and played at once', L.activePack(stored()) === 'moss' && gearOf('moss').length === gearNow &&
+    shows('You are playing this story.'), text());
+
+  // ---- update and the messages
+  await pickFile('good-moss-v2');
+  check('the question about an update', dialog().html.includes('>Update to version 2</button>'), text());
+  await press('installFile');
+  await press('about', of('moss'));
+  check('updated', shows('Version 2') && L.activePack(stored()) === 'moss', text());
+  const says = async (name, words, code) => {
+    await pickFile(name);
+    check('message ' + code + ' of ' + name, shows(words) && new RegExp('\\n' + code + '( [^\\n]+)?\\n').test(text()) && !find('installFile') &&
+      !find('file').disabled, text().slice(0, 900));
+  };
+  const damaged = 'This story package is damaged. Try to download it again.';
+  const noPackage = 'This file is not a story package, or it is damaged. Try to download it again.';
+  kept = was();
+  await says('good-moss', 'You already have a newer version of this story.', 'E_OLDER');
+  await says('moss-v3-gear-gone', 'This version does not fit the one you have: parts of the story are missing. Your story was not changed.', 'E_REMOVED');
+  await says('zip-cut', noPackage, 'E_ZIP');
+  await says('zip-deflated', noPackage, 'E_ZIP_PACKED');
+  await says('no-manifest', noPackage, 'E_NO_MANIFEST');
+  await says('newer-engine', 'This story needs a newer Questa. Update the app first.', 'E_NEWER');
+  await says('hash-byte', damaged, 'E_HASH');
+  await says('files-missing', damaged, 'E_FILES');
+  await says('shape-unknown-field', 'There is a mistake in this story package. Tell the author.', 'E_[A-Z_]+');
+  picker().files = [{ size: 60 * 1024 * 1024 + 1, arrayBuffer: async () => { throw new Error('read'); } }];
+  picker().listeners.change(); await idle();
+  check('message E_TOO_BIG', shows('This file is too big. A story can have up to 60 MB.') && shows('E_TOO_BIG'), text());
+  const realCheck = Packs.check;
+  const wrong = { E_SAME: 'This is a different file with the same version number. Ask the author for a new version.',
+    E_SPACE: 'There is not enough space on this device.', E_PICTURE: 'A picture in this story can\'t be shown. Tell the author.',
+    E_STORE: 'Questa can\'t keep story files on this device now.', E_GAME: FAILED,
+    constructor: 'There is a mistake in this story package. Tell the author.' };
+  for (const code of Object.keys(wrong)){
+    Packs.check = async () => ({ ok: false, code: code, path: 'art/<b>.webp' });
+    await pickFile('good-moss');
+    check('message ' + code, shows(wrong[code]) && shows(code + ' art/<b>.webp') && !dialog().html.includes('<b>'), text());
+  }
+  Packs.check = async () => { throw new Error('x'); };
+  h.toasts.length = 0;
+  await pickFile('good-moss');
+  check('a check that breaks says so', h.toasts.join() === FAILED && !find('file').disabled && !shows('Checking'), h.toasts);
+  Packs.check = realCheck;
+  check('no message changed the game', was() === kept);
+  await press('road'); await press('stories');
+  check('a message is gone after leaving the page', !shows('E_GAME'));
+  await pickFile('good-moss-v3');
+  disk.failWrite = true; await press('installFile'); disk.failWrite = false;
+  check('a failed install says so', !!parse(dialog()).length && /role="alert"/.test(dialog().html) && !find('installFile') && was() === kept, text());
+
+  // ---- steps that fail, and a sync in between
+  h.toasts.length = 0;
+  disk.failWrite = true; await press('uninstall', of('moss')); disk.failWrite = false;
+  check('a failed step says so', h.toasts.join() === FAILED && was() === kept && !find('uninstall', of('moss')).disabled, h.toasts);
+  h.toasts.length = 0;
+  h.meanwhile = () => Store.restart('moss');
+  await press('forget', of('moss'));
+  check('a story that changed under the question is not forgotten', L.storyOf(stored(), 'moss') !== null && h.toasts.join() === FAILED, h.toasts);
+
+  // ---- forget
+  kept = was();
+  await answer([false], 'forget', of('moss'));
+  check('the first No keeps the story', h.questions.length === 1 && h.questions[0].join('|') === 'Forget ' + MOSS + '?|Your place, gear and ' +
+    'finds in this story are deleted on all your devices. Embers you spent stay spent. A copy of the present game is kept first.|Forget' &&
+    was() === kept, h.questions);
+  await answer([true, false], 'forget', of('moss'));
+  check('the second No too', h.questions.length === 2 && h.questions[1].join('|') === 'Really forget ' + MOSS + '?||Yes, forget it' &&
+    was() === kept, h.questions);
+  await answer([true, true], 'forget', of('moss'));
+  check('a forgotten package is not listed', !parse(dialog()).some(of('moss')) && L.packOf(stored(), 'moss').story === null && !find('forget', of('moss')), text());
+
+  // ---- The Lantern Road can go and come back
+  await press('forget', of(ROAD));
+  check('The Lantern Road is always listed', shows('Not installed.') && steps(ROAD).join() === 'Install: ' + LR, text());
+  h.toasts.length = 0;
+  const clicked = picker().clicked;
+  await press('installRoad');
+  check('it needs no file', L.packOf(stored(), ROAD).on[0] === 1 && picker().clicked === clicked && h.toasts.join() === 'Installed: ' + LR, text());
+
+  // ---- another author under the same name
+  await change(g => { const p = L.packOf(g, 'moss-html'); p.name[2] = 'So<b>mebody'; });
+  await pickFile('good-html-text');
+  check('another author is told first', shows('Careful: the story you had under this name was by So<b>mebody. This one is by ' +
+    Packs.info('moss-html').manifest.author + '.') && at('Careful:') < at('For ages') && !dialog().html.includes('<b>'), text());
+  await press('cancelFile');
+  await change(g => { L.packOf(g, 'moss-html').name[2] = Packs.info('moss-html').manifest.author; });
+  await pickFile('good-html-text');
+  const plain = !shows('Careful:');
+  const other = stored(); L.packOf(other, 'moss-html').name[2] = 'Late'; disk.data.set('game', L.canon(other));   // not redrawn yet
+  h.toasts.length = 0;
+  await press('installFile');
+  check('an author that came with a sync is told too', plain && shows('was by Late.') && !!find('installFile') && h.toasts.length === 0, text());
+  await press('installFile');
+  check('then the yes counts', h.toasts.length === 1 && !find('installFile'), h.toasts);
+
+  // ---- odd ids
+  await add('good-odd-ids');
+  check('a package called constructor', steps('constructor').length === 3, text());
+  await press('play', of('constructor'));
+  await press('open');
+  await press('choose', e => !e.disabled);
+  check('it can be played', L.storyOf(stored(), 'constructor').choices.length === 1, text());
+  await change(fell);
+  await press('road');
+  await press('take', e => e.getAttribute('data-id') === 'constructor:constructor' || e.getAttribute('data-id') === 'constructor:toString');
+  await press('gear');
+  check('and its gear is worn', gearOf('constructor').length === 1 && !!find('takeOff'), text());
+  await press('stories');
+  await add('good-gear-body');
+  await press('play', of('moss-body'));
+  const drawn = () => (/<svg class="lt-hero"[\s\S]*?<\/svg>/.exec(dialog().html) || [''])[0];
+  await press('gear');
+  const bare = drawn();
+  await change(g => { L.packOf(g, 'moss-body').gear = [['body', 'might', 1, NOW, 0]]; g.hero = g.hero.filter(r => !/:/.test(r[1])); });
+  check('gear called body leaves the body of the hero', bare.includes('M0 0L1 1') && drawn().includes('M0 0L1 1') && shows('From '
+    + Packs.info('constructor').manifest.title), drawn());
+
+  // ---- files that are not here, or too old
+  await change(g => { L.packOf(g, 'moss-body').story.content = 9; });
+  await press('road');
+  const name = Packs.info('moss-body').manifest.title;
+  check('the card for an old version', shows(name + ' needs its newer version') && dialog().html.includes('>Go to your stories</button>') &&
+    shows('You have already read on with a newer version of this story. Install that one here to go on.') && shows('Today'), text());
+  await press('stories', e => e.getAttribute('data-from') === 'road');
+  check('its buttons', steps('moss-body').join() === ['Install the newer version: ' + name, 'Uninstall ' + name, 'Forget this story: ' + name].join() &&
+    shows('You have already read on with a newer version of this story.'), steps('moss-body'));
+  const realInfo = Packs.info, realBooks = Packs.books;
+  Packs.info = id => id === 'moss-body' ? null : realInfo(id);
+  Packs.books = () => { const b = Object.assign({}, realBooks()); delete b['moss-body']; return b; };
+  await reopen();
+  check('the card without files', shows(name + ' is not on this device') && shows('Your tasks still count. Install the story here to read on.') &&
+    dialog().html.includes('>Go to your stories</button>') && shows('Today'), text());
+  await press('stories', e => e.getAttribute('data-from') === 'road');
+  check('and its buttons', shows('Its files are not on this device.') && steps('moss-body').join() ===
+    ['Install here: ' + name, 'Uninstall ' + name, 'Forget this story: ' + name].join(), steps('moss-body'));
+  await change(g => { L.packOf(g, 'moss-body').name = [0, '', '']; });
+  check('a story without a name', shows('This story'), text());
+  Packs.info = realInfo; Packs.books = realBooks;
+
+  // ---- pictures
+  const realPicture = Packs.picture;
+  Packs.picture = async () => null;
+  await reopen(); await press('stories');
+  check('a picture that can\'t be read leaves no gap', parse(dialog()).filter(e => e.tag === 'img').every(e => e.hidden) &&
+    /\.lt-pic\[hidden\]\{display:none\}/.test(head.children[0].textContent));
+  Packs.picture = realPicture;
+  await reopen(); await press('stories'); await pictures();
+  const shown = blobs.size;
+  UI.close(); await idle();
+  check('closing frees the pictures', shown > 0 && blobs.size === 0, shown + '/' + blobs.size);
+  UI.open(); await idle(); await press('stories'); await pictures();
+  check('and the next time they are read again', blobs.size === shown && body.children.length === 2, blobs.size);
+  offer('good-moss');
+  UI.close(); await idle();
+  check('closing while a file is read leaves nothing', blobs.size === 0 && body.children.length === 0);
+  await Store.activate(ROAD);
 }
 
 (async () => {
@@ -201,20 +591,20 @@ async function gearScreens(){
 
   tap('begin'); tap('begin');   // a double tap
   await idle();
-  check('Begin makes the game and opens the first scene', stored().story.open && stored().story.open.kind === 'prologue' &&
+  check('Begin makes the game and opens the first scene', tale().open && tale().open.kind === 'prologue' &&
     !!find('choose'), text());
-  check('a double tap acts once', stored().story.at === NOW && h.synced === 1, h.synced);
-  check('an action is noted and a sync asked', stored().story.dev === 'me' && h.synced >= 1);
+  check('a double tap acts once', tale().at === NOW && h.synced === 1, h.synced);
+  check('an action is noted and a sync asked', tale().dev === 'me' && h.synced >= 1);
 
   const between = [];   // the road page between two scenes of the prologue
   let guard = 0;
   while (guard++ < 30){
-    if (find('open') && !shows('Who sets out?')) between.push({ rules: shows('Your tasks light this road'), begin: !!find('open', e => dialog().html.includes('>Begin</button>')), walked: stored().story.prologueWalked });
+    if (find('open') && !shows('Who sets out?')) between.push({ rules: shows('Your tasks light this road'), begin: !!find('open', e => dialog().html.includes('>Begin</button>')), walked: tale().prologueWalked });
     if (find('choose')) await press('choose', e => !e.disabled);
     else if (find('finish')) await press('finish');
     else if (find('open')) await press('open');
     else break;
-    if (stored().story.classId === null && find('story')) break;
+    if (!stored().class[0] && find('story')) break;
   }
   const later = between.filter(b => b.walked > 0);
   check('the rules card and Begin do not come back under each scene', later.length > 0 && later.every(b => !b.rules && !b.begin), JSON.stringify(between));
@@ -223,32 +613,32 @@ async function gearScreens(){
   check('class page lists classes', !!find('pick') && !!find('class'), text());
   await press('pick');
   await press('class');
-  check('class chosen', stored().story.classId !== null, text());
+  check('class chosen', !!stored().class[0], text());
 
   guard = 0;
-  while (guard++ < 10 && !(stored().story.open && stored().story.open.kind === 'road')){
+  while (guard++ < 10 && !(tale().open && tale().open.kind === 'road')){
     if (find('open')) await press('open');
     else if (find('story')) await press('story');
     else if (find('choose')) await press('choose', e => !e.disabled);
     else if (find('finish')) await press('finish');
     else break;
   }
-  check('a short play reaches the first road scene', stored().story.open && stored().story.open.kind === 'road', text());
-  check('the road scene cost one ember', stored().story.spent === 1);
+  check('a short play reaches the first road scene', tale().open && tale().open.kind === 'road', text());
+  check('the road scene cost one ember', tale().spent === 1);
   await press('choose', e => !e.disabled);
   check('the result is shown', !!find('finish') && shows('You chose: '), text());
   await press('finish');
-  check('to the road again, with the Shade and today', stored().story.walked === 1 && shows('Today') &&
+  check('to the road again, with the Shade and today', tale().walked === 1 && shows('Today') &&
     shows('It guards the last scene of this stage.'), text());
 
   await press('hero');
   check('hero page', shows('Virtues') && shows('Your habits and dailies') && shows('Your tags'), text());
   check('task titles are escaped', dialog().html.includes('Read &lt;b&gt; &amp; &quot;rest&quot;') && !dialog().html.includes('<b>'));
-  const played = stored().story.at;
+  const played = tale().at;
   await press('expand', e => e.getAttribute('data-kind') === 'task');
   await press('linkTask', e => e.getAttribute('data-virtue') === 'wit');
   check('a task is linked to a virtue', stored().taskLinks[0][1] === 'wit' && shows('Feeds Wit'));
-  check('a link does not move story.at', stored().story.at === played);
+  check('a link does not move story.at', tale().at === played);
   await press('chronicle');
   check('chronicle page', shows('Chronicle') && shows('You chose: '));
   keys.keydown({ key: 'Escape', preventDefault(){}, stopPropagation(){} });
@@ -256,7 +646,7 @@ async function gearScreens(){
 
   // typed text, a ticked box and a redraw, on a scene that asks for a word
   await press('road', e => e.getAttribute('data-from') === 'top') .catch(() => {});
-  await Store.change(x => { x.game.story.open = { scene: 's2_want', kind: 'road', seed: '7', answered: false }; return x; });
+  await Store.change(x => { tale(x.game).open = { scene: 's2_want', kind: 'road', seed: '7', answered: false }; return x; });
   await idle();
   await press('story');
   const field = () => parse(dialog()).find(e => e.getAttribute('data-draft') !== null);
@@ -272,7 +662,7 @@ async function gearScreens(){
   check('lastError is shown and escaped', dialog().html.includes('No &lt;network&gt; &amp; &quot;none&quot;'));
   await local({ lastError: '' });
   await press('choose', e => !e.disabled);
-  check('the typed word is stored as typed', stored().story.words.some(w => w[1] === 'A<&"b'), JSON.stringify(stored().story.words));
+  check('the typed word is stored as typed', tale().words.some(w => w[1] === 'A<&"b'), JSON.stringify(tale().words));
   check('story text with the word is escaped', !dialog().html.includes('A<&'));
   await press('finish');
 
@@ -282,7 +672,7 @@ async function gearScreens(){
   await reopen();
   check('continued is shown once', !shows('Your story continued from your other device'));
 
-  await local({ newer: true });
+  await local({ newer: true, newerThan: 2 });
   check('newer asks to update', shows('Update Questa to continue the game here') && !find('open'), text());
   await local({ newer: false });
   const good = disk.data.get('game');
@@ -293,12 +683,12 @@ async function gearScreens(){
 
   // ------------------------------------------------------------ comeback
   const game = async patch => { await Store.change(x => { patch(x.game, x.local); return x; }); await idle(); };
-  const last = () => stored().story.choices[stored().story.choices.length - 1];
+  const last = () => tale().choices[tale().choices.length - 1];
   await reopen();
-  await game((g, l) => { g.story.open = null; g.comeback = [NOW - 500, 0]; });
+  await game((g, l) => { tale(g).open = null; g.comeback = [NOW - 500, 0]; });
   check('a fall offers the comeback scene', !!find('open') && shows('Read'), text());
   await press('open');
-  check('the comeback opening is noted', stored().story.open.kind === 'comeback' &&
+  check('the comeback opening is noted', tale().open.kind === 'comeback' &&
     disk.data.get('local').comebackOpen[1] === NOW - 500, JSON.stringify(disk.data.get('local').comebackOpen));
   await game(g => { g.comeback[0] = NOW - 100; });   // a second fall while the scene is open
   for (let i = 0; i < 3 && find('choose'); i++) await press('choose', e => !e.disabled);
@@ -308,12 +698,12 @@ async function gearScreens(){
   await press('open');
   await press('choose', e => !e.disabled);
   await press('finish');
-  check('the comeback ends', stored().comeback[1] === NOW - 100 && stored().story.open === null, JSON.stringify(stored().comeback));
+  check('the comeback ends', stored().comeback[1] === NOW - 100 && tale().open === null, JSON.stringify(stored().comeback));
 
   // ------------------------------------------------------------ vow
-  const vowOf = () => stored().story.shades.find(s => s.stage === 1).vow;
+  const vowOf = () => tale().shades.find(s => s.stage === 1).vow;
   const id = v => e => e.getAttribute('data-id') === v;
-  await game(g => { g.story.shades.forEach(s => { s.vow = null; s.fellBy = null; }); });
+  await game(g => { tale(g).shades.forEach(s => { s.vow = null; s.fellBy = null; }); });
   await press('vowOpen');
   check('This one waits for a pick', find('vow').disabled, dialog().html);
   await press('vowPick', id('t2'));
@@ -370,8 +760,8 @@ async function gearScreens(){
 
   // ------------------------------------------------------------ class skill and ally
   const road = seed => game(g => {
-    g.story.open = { scene: 's1_lamp', kind: 'road', seed: seed, answered: false };
-    g.story.skillUsedStage = 0; g.story.allyUsedStage = 0; g.story.shades.forEach(s => { s.vow = null; });
+    tale(g).open = { scene: 's1_lamp', kind: 'road', seed: seed, answered: false };
+    tale(g).skillUsedStage = 0; tale(g).allyUsedStage = 0; tale(g).shades.forEach(s => { s.vow = null; });
   });
   const boost = which => parse(dialog()).find(e => e.getAttribute('data-boost') === which && e.getAttribute('data-id') === 's1_lamp/b');
   const setBox = async (which, on) => { const e = boost(which); e.checked = on; dialog().listeners.input({ target: e }); await idle(); };
@@ -383,7 +773,7 @@ async function gearScreens(){
   await setBox('skill', true);
   await press('choose', id('b'));
   check('a roll with skill and ally', last().skill === true && last().ally === h.tasks[0].title &&
-    stored().story.skillUsedStage === 1 && stored().story.allyUsedStage === 1 && shows(' stood with you: +1'), JSON.stringify(last()));
+    tale().skillUsedStage === 1 && tale().allyUsedStage === 1 && shows(' stood with you: +1'), JSON.stringify(last()));
   await press('finish');
 
   await road('4');
@@ -391,27 +781,27 @@ async function gearScreens(){
   await setBox('skill', false);
   await setBox('ally', false);
   await press('choose', id('b'));
-  check('unticked: no skill, no ally', last().skill === false && last().ally === null && stored().story.allyUsedStage === 0,
+  check('unticked: no skill, no ally', last().skill === false && last().ally === null && tale().allyUsedStage === 0,
     JSON.stringify(last()));
   await press('finish');
 
   await road('5');
   await press('story');
   await setBox('ally', true);
-  const before = stored().story.choices.length;
+  const before = tale().choices.length;
   h.tasks[0].title = 'Another';   // no redraw in between
   await press('choose', id('b'));
-  check('a changed ally rolls nothing', stored().story.choices.length === before && !stored().story.open.answered);
+  check('a changed ally rolls nothing', tale().choices.length === before && !tale().open.answered);
   check('the new ally is shown', shows('Another stands with you'), text());
   await press('choose', id('b'));
   check('then the roll uses the new ally', last().ally === 'Another', JSON.stringify(last()));
   await press('finish');
-  await game(g => { g.story.open = null; });
+  await game(g => { tale(g).open = null; });
 
   keys.keydown({ key: 'Escape', preventDefault(){}, stopPropagation(){} });
   check('Escape closes and gives the focus back', !UI.isOpen() && document.activeElement === body && body.children.length === 0);
 
-  disk.db.onversionchange();
+  disk.dbs.forEach(db => db.onversionchange && db.onversionchange());
   disk.blocked = true;
   UI.open();
   await idle();
@@ -425,27 +815,27 @@ async function gearScreens(){
   // ------------------------------------------------------------ review findings
   UI.open(); await idle();
   await road('2'); await press('story'); await press('choose', id('b'));
-  const old = find('finish'), walked = stored().story.walked;
-  const other = stored(); other.story.open.seed = '55'; disk.data.set('game', L.canon(other));
+  const old = find('finish'), walked = tale().walked;
+  const other = stored(); tale(other).open.seed = '55'; disk.data.set('game', L.canon(other));
   dialog().listeners.click({ target: old }); await idle();
-  check('Continue on an old scene does nothing', stored().story.walked === walked && !!stored().story.open);
+  check('Continue on an old scene does nothing', tale().walked === walked && !!tale().open);
   await press('finish');
-  check('Continue on the shown scene ends it', stored().story.walked === walked + 1 && !stored().story.open);
+  check('Continue on the shown scene ends it', tale().walked === walked + 1 && !tale().open);
   await road('6'); await press('story');
-  const stale = find('choose', id('b')), n = stored().story.choices.length;
+  const stale = find('choose', id('b')), n = tale().choices.length;
   const put = x => disk.data.set('game', L.canon(x));
-  const moved = stored(); moved.story.open.seed = '99'; put(moved);   // changed, not redrawn yet
+  const moved = stored(); tale(moved).open.seed = '99'; put(moved);   // changed, not redrawn yet
   dialog().listeners.click({ target: stale }); await idle();
-  check('a tap on an old scene plays nothing', stored().story.choices.length === n);
+  check('a tap on an old scene plays nothing', tale().choices.length === n);
 
-  await game(g => { g.story.open = null; g.story.classId = null; g.story.prologueWalked = 3; });
+  await game(g => { tale(g).open = null; g.class = L.newGame(NOW, 'UTC', 'me', 'a'.repeat(32)).class; tale(g).prologueWalked = 3; });
   if (find('story')) await press('story');
   await press('pick');
   let classes = 0; host.setClass = () => classes++;
   UI.use(host); h.toasts.length = 0;
   disk.failWrite = true; await press('class'); disk.failWrite = false;
   check('a blocked write says so and sets no class', classes === 0 && h.toasts.length === 1, classes + '/' + h.toasts.length);
-  await game(g => { g.story.classId = 'wanderer'; });
+  await game(g => { g.class = ['wanderer', 0, 0]; });
 
   await reopen(); await press('hero'); onTop = {};
   keys.keydown({ key: 'Escape', preventDefault(){}, stopPropagation(){} });
@@ -457,10 +847,10 @@ async function gearScreens(){
   UI.open(); await idle(); Store.countNow = real;
   check('a failed count does not hang the page', !shows('The lantern is being lit...'), text());
 
-  h.tasks = []; await game(g => { g.story.shades.forEach(s => { s.vow = null; s.fellBy = null; }); }); await reopen();
+  h.tasks = []; await game(g => { tale(g).shades.forEach(s => { s.vow = null; s.fellBy = null; }); }); await reopen();
   check('no vow button without a task that can strike', !find('vowOpen'), text());
 
-  await game(g => { g.story.open = { scene: 's2_want', kind: 'road', seed: '7', answered: false }; });
+  await game(g => { tale(g).open = { scene: 's2_want', kind: 'road', seed: '7', answered: false }; });
   await press('story');
   const word = () => parse(dialog()).find(e => e.getAttribute('data-draft') !== null);
   const w = word(); w.value = 'kept'; dialog().listeners.input({ target: w });
@@ -468,9 +858,9 @@ async function gearScreens(){
   check('typed words stay over close and open', word().getAttribute('value') === 'kept' && UI.hasDrafts && UI.hasDrafts());
   await game(g => { g.gameId = 'f'.repeat(32); });
   check('a new gameId keeps the typed words', word().getAttribute('value') === 'kept' && UI.hasDrafts());
-  await game(g => { g.story.open = { scene: 's1_lamp', kind: 'road', seed: '8', answered: false }; });
+  await game(g => { tale(g).open = { scene: 's1_lamp', kind: 'road', seed: '8', answered: false }; });
   check('words of a scene that is not open are dropped', !UI.hasDrafts());
-  await game(g => { g.story.open = { scene: 's2_want', kind: 'road', seed: '7', answered: false }; });
+  await game(g => { tale(g).open = { scene: 's2_want', kind: 'road', seed: '7', answered: false }; });
   const w2 = word(); w2.value = 'again'; dialog().listeners.input({ target: w2 });
   const data = disk.data.get('game'); disk.data.delete('game'); await reopen();
   check('no game drops the typed words', !UI.hasDrafts());
@@ -494,6 +884,7 @@ async function gearScreens(){
   UI.close(); await idle();
 
   await gearScreens();
+  await storyScreens();
 
   delete require.cache[require.resolve('../lantern-ui.js')];
   const fresh = require('../lantern-ui.js');
@@ -506,6 +897,13 @@ async function gearScreens(){
   fresh.open();
   for (let i = 0; i < 8; i++){ await fresh.settled(); await queue; }
   check('a story that does not load offers a retry', shows('The story could not be loaded.') && !!find('retry'), text());
+
+  await Store.activate('moss-html');
+  await idle();
+  check('another story does not need it', shows(MOSS) && !find('retry'), text());
+  await press('stories');
+  check('the card of the story that does not load', shows('The story could not be loaded.') && !!find('retry') &&
+    steps(ROAD)[0] === 'Try again: ' + LR && !!find('restart', of('moss-html')), text());
 
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.log('[FAIL] crash -- ' + e.stack); process.exit(1); });

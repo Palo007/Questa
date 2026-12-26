@@ -355,7 +355,8 @@ async function storyScreens(){
 
   // ---- gear of two stories with the same ids
   const fell = g => { tale(g).open = null; tale(g).prologueWalked = 1; tale(g).shades = [{ stage: 1, health: 10, carried: 0, vow: null, fellBy: 'Read' }]; };
-  await change(fell);
+  // What is offered follows from the id of the game: with this one both stories offer an item of the same id.
+  await change(g => { g.gameId = 'g1'; fell(g); });
   await press('road');
   check('the pick of a package', find('take').getAttribute('data-pack') === 'moss' && /^moss:/.test(find('take').getAttribute('data-id')), dialog().html);
   const stale = find('take');

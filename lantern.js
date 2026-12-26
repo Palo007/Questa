@@ -4,8 +4,11 @@
 // ============================================================================
 // The Android app has the same rules in Kotlin; tests/fixtures/lantern keeps both equal.
 var Lantern = (function(){   // var: after a failed load typeof Lantern is still safe
-  const VERSION = 1;          // of the object
-  const CONTENT = 1;          // of the story text this app knows
+  const VERSION = 2;          // of the object
+  const CONTENT = 1;          // of The Lantern Road's text this app knows
+  const LANTERN_ROAD = 'lantern-road';   // the pack that is built in
+  const STEP = 1000000;       // the runs of a story start at gen * STEP
+  const FILE_LIMIT = 900000;  // of the counters in a game from a file
   const PACE_DAYS = 14;
   const DAY_MS = 86400000;
   const VIRTUES = ['might', 'wit', 'grit', 'heart'];
@@ -38,12 +41,24 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     return 0;
   }
 
+  // The value with the greatest key, null for none; of equal ones the first.
+  const greatest = (keyOf, values) => values.reduce((a, b) => a === null || compareKeys(keyOf(b), keyOf(a)) > 0 ? b : a, null);
+  const itself = x => x;
+
+  function without(o, keys){
+    const out = {};
+    for (const k of Object.keys(o)) if (!keys.includes(k)) put(out, k, o[k]);
+    return out;
+  }
+
   // ---------------------------------------------------------------- shape of the object
 
-  const GAME_KEYS = ['v','content','gameId','epoch','saved','zone','startDay','comeback','story','days','strikeFrom','strikes','finds','links','taskLinks','gear','hero'];
-  // Lists that are only there when they have a row: absent = empty.
-  const OPTIONAL_LISTS = ['gear', 'hero'];
-  const STORY_KEYS = ['at','dev','classId','reborn','prologueWalked','walked','spent','skillUsedStage','allyUsedStage','welcome','open','choices','shades','memories','items','words'];
+  const GAME_KEYS = ['v','gameId','epoch','saved','zone','startDay','comeback','class','active','days','strikeFrom','strikes','links','taskLinks','packs','hero'];
+  const PACK_KEYS = ['gen','burnt','on','name','gear','finds','story'];
+  const STORY_KEYS = ['epoch','run','content','at','dev','prologueWalked','walked','spent','burnt','skillUsedStage','allyUsedStage','welcome','open','choices','shades','memories','items','words'];
+  // Version 1 had one story, and no packs.
+  const OLD_GAME_KEYS = ['v','content','gameId','epoch','saved','zone','startDay','comeback','story','days','strikeFrom','strikes','finds','links','taskLinks','gear','hero'];
+  const OLD_STORY_KEYS = ['at','dev','classId','reborn','prologueWalked','walked','spent','skillUsedStage','allyUsedStage','welcome','open','choices','shades','memories','items','words'];
   const OPEN_KEYS = ['scene','kind','seed','answered'];
   const CHOICE_KEYS = ['scene','choice','tier','dice','bonus','target','skill','ally','at'];
   const SHADE_KEYS = ['stage','health','carried','vow','fellBy'];
@@ -53,13 +68,14 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     open: { keys: OPEN_KEYS },
     choices: { each: { keys: CHOICE_KEYS } },
     shades: { each: SHADE_SHAPE } } };
-  const GAME_SHAPE = { keys: GAME_KEYS, child: { story: STORY_SHAPE } };
+  const PACK_SHAPE = { keys: PACK_KEYS, child: { story: STORY_SHAPE } };
+  const GAME_SHAPE = { keys: GAME_KEYS, child: { packs: { each: { row: [null, PACK_SHAPE] } } } };
 
   // ---------------------------------------------------------------- canonical text
 
   // An own writer: a JS object would move number-like keys to the front.
   function write(v, shape){
-    if (Array.isArray(v)) return '[' + v.map(x => write(x, shape && shape.each)).join(',') + ']';
+    if (Array.isArray(v)) return '[' + v.map((x, i) => write(x, shape && (shape.each || shape.row && shape.row[i]))).join(',') + ']';
     if (!isObject(v)) return JSON.stringify(v);
     const known = shape && shape.keys ? shape.keys.filter(k => has(v, k)) : [];
     const rest = Object.keys(v).filter(k => !known.includes(k)).sort();
@@ -70,16 +86,8 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     return '{' + parts.join(',') + '}';
   }
 
-  // The game without its empty optional lists.
-  function lean(game){
-    const empty = OPTIONAL_LISTS.filter(k => has(game, k) && Array.isArray(game[k]) && !game[k].length);
-    if (!empty.length) return game;
-    const out = {};
-    for (const k of Object.keys(game)) if (!empty.includes(k)) put(out, k, game[k]);
-    return out;
-  }
-
-  const canon = game => write(lean(game), GAME_SHAPE);
+  // An empty "hero" is left out of the text.
+  const canon = game => write(has(game, 'hero') && !game.hero.length ? without(game, ['hero']) : game, GAME_SHAPE);
   const same = (a, b) => canon(Object.assign(clone(a), { saved: 0 })) === canon(Object.assign(clone(b), { saved: 0 }));
 
   // ---------------------------------------------------------------- days and zones
@@ -253,11 +261,11 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
   const shadeOk = v => record(v, { stage: int, health: int, carried: int,
     vow: w => w === null || tuple(text, text)(w), fellBy: textOrNull });
 
-  function checkStory(s){
-    record(s, { at: time, dev: text, classId: textOrNull, prologueWalked: int, walked: int, spent: int,
+  // What both versions check in a story.
+  function checkStory(s, more){
+    record(s, Object.assign({ at: time, dev: text, prologueWalked: int, walked: int, spent: int,
       skillUsedStage: int, allyUsedStage: int, welcome: bool, open: openOk, choices: listOf(choiceOk),
-      shades: listOf(shadeOk), memories: listOf(text), items: listOf(text), words: listOf(tuple(text, text)) });
-    if (has(s, 'reborn')) need(tuple(time, text)(s.reborn));   // only there after a rebirth
+      shades: listOf(shadeOk), memories: listOf(text), items: listOf(text), words: listOf(tuple(text, text)) }, more));
     sortUnique(s.shades, x => [x.stage]);
     sortUnique(s.words, x => [x[0]]);
     s.memories = [...new Set(s.memories)];
@@ -265,31 +273,75 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     return true;
   }
 
+  function oldStoryOk(s){
+    checkStory(s, { classId: textOrNull });
+    if (has(s, 'reborn')) need(tuple(time, text)(s.reborn));   // only there after a rebirth
+    return true;
+  }
+
   const dayRow = tuple(day, v => v === 0 || v === 1, listOf(tuple(text, text)));
   const linkRow = tuple(text, text, time);
   const gearRow = tuple(text, text, v => int(v) && v >= 1, time, int);   // item, virtue, level, at, stage
 
-  function checkGame(g){
-    record(g, { v: x => x === VERSION, content: int, gameId: text, epoch: int, saved: time, zone: text,
-      startDay: day, comeback: tuple(time, time), story: checkStory, days: listOf(dayRow), strikeFrom: time,
-      strikes: listOf(tuple(day, text, int, int, int)), finds: listOf(tuple(day, text)),
-      links: listOf(linkRow), taskLinks: listOf(linkRow) });
+  const findRow = tuple(day, text);
+  const hit = tuple(int, text, v => v === -1 || int(v));   // strikes, ref(pack, stage), run
+
+  // What both versions check in a game.
+  function checkCommon(g, more){
+    record(g, Object.assign({ gameId: text, epoch: int, saved: time, zone: text, startDay: day, comeback: tuple(time, time),
+      days: listOf(dayRow), strikeFrom: time, links: listOf(linkRow), taskLinks: listOf(linkRow) }, more));
     sortUnique(g.days, x => [x[0]]);
     g.days.forEach(d => sortUnique(d[2], x => [x[0]]));
-    sortUnique(g.strikes, x => [x[0], x[1], x[2]]);
-    sortUnique(g.finds, x => [x[0]]);
     sortUnique(g.links, x => [x[0]]);
     sortUnique(g.taskLinks, x => [x[0]]);
-    for (const [name, row] of [['gear', gearRow], ['hero', linkRow]]){
-      if (!has(g, name)) continue;
-      need(listOf(row)(g[name]));
-      sortUnique(g[name], x => [x[0]]);
-      if (!g[name].length) delete g[name];
+  }
+
+  // Version 1. A list that may be missing is there afterwards.
+  function checkOldGame(g){
+    for (const k of ['gear', 'hero']) if (!has(g, k)) g[k] = [];
+    checkCommon(g, { content: int, story: oldStoryOk, strikes: listOf(tuple(day, text, int, int, int)),
+      finds: listOf(findRow), gear: listOf(gearRow), hero: listOf(linkRow) });
+    sortUnique(g.strikes, x => [x[0], x[1], x[2]]);
+    for (const k of ['finds', 'gear', 'hero']) sortUnique(g[k], x => [x[0]]);
+  }
+
+  const PACK_ID = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
+
+  function packOk(p){
+    record(p, { gen: v => int(v) && v <= STEP, burnt: int, on: tuple(v => v === 0 || v === 1, time), name: tuple(int, text, text),
+      gear: listOf(gearRow), finds: listOf(findRow),
+      story: s => s === null || checkStory(s, { epoch: int, run: int, content: int, burnt: int }) });
+    sortUnique(p.gear, x => [x[0]]);
+    sortUnique(p.finds, x => [x[0]]);
+    return p.story === null || Math.floor(p.story.run / STEP) === p.gen;
+  }
+
+  function checkGame(g){
+    if (!has(g, 'hero')) g.hero = [];
+    checkCommon(g, { v: x => x === VERSION, class: tuple(text, time, int), active: tuple(text, time),
+      strikes: listOf(tuple(day, text, v => listOf(hit)(v) && v.length <= 3)),
+      packs: listOf(tuple(v => text(v) && PACK_ID.test(v), packOk)), hero: listOf(linkRow) });
+    sortUnique(g.strikes, x => [x[0], x[1]]);
+    sortUnique(g.packs, x => [x[0]]);
+    sortUnique(g.hero, x => [x[0]]);
+  }
+
+  // A made-up file must not push the counters to their end.
+  function checkCounters(g){
+    need(g.epoch <= FILE_LIMIT);
+    for (const [, p] of g.packs){
+      need(p.gen <= FILE_LIMIT);
+      if (p.story) need(p.story.epoch <= FILE_LIMIT && p.story.run % STEP <= FILE_LIMIT);
     }
   }
 
-  // Takes the text or an object. Returns {result: 'ok' | 'newer' | 'damaged', game}.
-  function parse(input){
+  // Takes the text or an object of version 1 or 2. Returns {result: 'ok' | 'newer' | 'damaged', game}, the game in version 2.
+  const parse = input => read(input, false);
+
+  // The same for a game from a file: a backup, a save, a safety copy, a snapshot.
+  const parseFile = input => read(input, true);
+
+  function read(input, fromFile){
     const damaged = { result: 'damaged', game: null };
     let game;
     try {
@@ -297,9 +349,14 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     } catch (e) { return damaged; }
     if (!isObject(game)) return damaged;
     const above = (v, known) => typeof v === 'number' && v > known;
-    if (above(game.v, VERSION) || above(game.content, CONTENT)) return { result: 'newer', game: null };
+    if (above(game.v, VERSION) || game.v === 1 && above(game.content, CONTENT)) return { result: 'newer', game: null };
     try {
-      checkGame(game);
+      if (game.v === 1){
+        checkOldGame(game);
+        game = up(game);
+      }
+      checkGame(game);   // after up too: added numbers can get too large
+      if (fromFile) checkCounters(game);
     } catch (e) {
       if (e instanceof Damaged) return damaged;
       throw e;
@@ -307,16 +364,65 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     return { result: 'ok', game: game };
   }
 
+  // ---------------------------------------------------------------- version 1 to 2
+
+  // A checked game of version 1 as version 2: no clock, the same result on every device.
+  function up(old){
+    const g = clone(old), s = g.story;
+    const strikes = hitsFromRows(g.strikes, s.shades);
+    const story = { epoch: g.epoch, run: 0, content: g.content, burnt: 0 };
+    for (const k of STORY_KEYS) if (!has(story, k)) story[k] = s[k];
+    const out = { v: VERSION, class: [s.classId || '', has(s, 'reborn') ? s.reborn[0] : 0, s.walked], active: [LANTERN_ROAD, 0], strikes: strikes,
+      packs: [[LANTERN_ROAD, { gen: 0, burnt: 0, on: [1, 0], name: [1, 'The Lantern Road', ''], gear: g.gear, finds: g.finds, story: story }]] };
+    for (const k of GAME_KEYS) if (!has(out, k)) out[k] = g[k];
+    // Unknown keys stay where they are; one with a name that version 2 uses itself is dropped.
+    mergeUnknown(story, OLD_STORY_KEYS.concat(STORY_KEYS), [s]);
+    mergeUnknown(out, OLD_GAME_KEYS.concat(GAME_KEYS), [g]);
+    return out;
+  }
+
+  // Rows [day, task, stage, strikes, taps] to [day, task, hits]. What finds no free tap goes to the Shade's carried.
+  function hitsFromRows(rows, shades){
+    const groups = new Map();
+    for (const r of rows){
+      const key = JSON.stringify([r[0], r[1]]);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(r);
+    }
+    return [...groups.values()].map(group => {
+      const task = group[0][1], hits = [];
+      for (const [, , stage, strikes, taps] of group.sort((a, b) => compareKeys([a[4], a[2]], [b[4], b[2]]))){
+        const shade = shades.find(x => x.stage === stage), free = Math.min(taps, 3) - hits.length;
+        if (free <= 0){
+          if (shade) shade.carried += strikes;
+          continue;
+        }
+        let each = task !== '' && shade && shade.vow && shade.vow[0] === task ? 2 : 1;
+        if (strikes < each * (free - 1)) each = 1;
+        if (strikes < free - 1) each = 0;
+        hits.push([strikes - each * (free - 1), String(stage), 0]);
+        for (let i = 1; i < free; i++) hits.push([each, String(stage), 0]);
+      }
+      return [group[0][0], task, hits];
+    });
+  }
+
   // ---------------------------------------------------------------- new game, old saves
 
-  function newGame(now, zone, dev, gameId){
+  const newGame = (now, zone, dev, gameId) => up(newOldGame(now, zone, dev, gameId));
+
+  function newOldGame(now, zone, dev, gameId){
     const startDay = dayOf(now, zone, zone);
-    return { v: VERSION, content: CONTENT, gameId: gameId, epoch: 0, saved: 0, zone: zone, startDay: startDay,
+    return { v: 1, content: CONTENT, gameId: gameId, epoch: 0, saved: 0, zone: zone, startDay: startDay,
       comeback: [0, 0],
       story: { at: 0, dev: dev, classId: null, prologueWalked: 0, walked: 0, spent: 0, skillUsedStage: 0,
         allyUsedStage: 0, welcome: false, open: null, choices: [], shades: [], memories: [], items: [], words: [] },
-      days: [], strikeFrom: startOfDay(startDay, zone, zone), strikes: [], finds: [], links: [], taskLinks: [] };
+      days: [], strikeFrom: startOfDay(startDay, zone, zone), strikes: [], finds: [], links: [], taskLinks: [], gear: [], hero: [] };
   }
+
+  // Not started: no key in a backup and no file in Dropbox.
+  const started = game => game.hero.length > 0 || game.packs.some(([id, p]) => id !== LANTERN_ROAD || p.on[0] !== 1 || p.on[1] !== 0 ||
+    p.gen > 0 || p.gear.length > 0 || p.story !== null && (p.story.prologueWalked > 0 || p.story.open !== null));
 
   // The text of an old "lantern-road-save" file to a game; null when it is not one or is damaged.
   function legacyToGame(saveText, zone, now, dev, gameId){
@@ -346,7 +452,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     const choices = bySeq(save.choices).map(c => ({ scene: c.sceneId, choice: c.choiceId, tier: c.tier,
       dice: c.die1 > 0 ? [c.die1, c.die2] : null, bonus: c.bonus, target: c.target, skill: c.skillUsed,
       ally: c.allyTitle || null, at: c.at }));
-    const game = newGame(now, zone, dev, gameId);
+    const game = newOldGame(now, zone, dev, gameId);
     game.saved = now;
     game.startDay = s.startDay;
     game.strikeFrom = startOfDay(s.strikeDay || dayOf(now, zone, zone), zone, zone);
@@ -410,31 +516,20 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
   const sceneRank = s => s.open === null ? 1 : s.open.answered ? 0 : 2;
 
   // How far a story is, up to the scene rank.
-  const reached = s => [s.walked, s.shades.filter(x => x.fellBy !== null).length, s.prologueWalked,
-    s.classId !== null ? 1 : 0, s.choices.length, sceneRank(s)];
+  const reached = s => [s.walked, s.shades.filter(x => x.fellBy !== null).length, s.prologueWalked, s.choices.length, sceneRank(s)];
+  const tail = s => [s.at, s.dev, write(s, STORY_SHAPE)];
 
-  const progress = (a, b) => compareKeys(reached(a.story), reached(b.story));
-
-  function greaterStory(a, b){
-    const key = s => reached(s).concat([s.at, s.dev, write(s, STORY_SHAPE)]);
-    return compareKeys(key(a), key(b)) >= 0 ? a : b;
+  // Which of two games is further in the story of a pack: -1, 0 or 1. No story is behind any story.
+  function compareProgress(a, b, id = LANTERN_ROAD){
+    const x = storyOf(a, id), y = storyOf(b, id);
+    return x && y ? compareKeys(reached(x), reached(y)) : (x ? 1 : 0) - (y ? 1 : 0);
   }
 
-  // The greater story with the class of the last rebirth, whichever of the two had it.
-  function joinedStory(a, b){
-    const story = greaterStory(a, b);
-    const births = [a.reborn, b.reborn].filter(Boolean).sort(compareKeys);
-    if (!births.length) return story;
-    const last = births[births.length - 1];
-    return Object.assign({}, story, { classId: last[1], reborn: last });
-  }
-
-  // The class of the character's rebirth at that time, when the story does not know of it yet; else
-  // the same game. The story itself goes on. Without a class it is chosen at the end of the prologue.
+  // The class of the character's rebirth at that time, when the game does not know of it yet; else
+  // the same game. The stories go on. Without a class it is chosen at the end of the prologue.
   function rebirth(game, classId, at){
-    const story = game.story;
-    if (story.classId === null || story.reborn && story.reborn[0] >= at) return game;
-    return Object.assign({}, game, { story: Object.assign({}, story, { classId: classId, reborn: [at, classId] }) });
+    if (game.class[0] === '' || game.class[1] >= at) return game;
+    return Object.assign({}, game, { class: [classId, at, 0] });
   }
 
   // Union of two row lists, sorted by key; two rows with one key are combined.
@@ -447,24 +542,73 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     return [...rows.values()].sort((x, y) => compareKeys(keyOf(x), keyOf(y)));
   }
 
-  const later = (x, y) => compareKeys([x[2], x[1]], [y[2], y[1]]) >= 0 ? x : y;
+  const later = (x, y) => greatest(r => [r[2], r[1]], [x, y]);
 
   // The later row's virtue; the greater level (it was paid for) and stage (that Shade's pick is taken) stay.
   const joinGear = (x, y) => {
-    const last = compareKeys([x[3], x[1]], [y[3], y[1]]) >= 0 ? x : y;
+    const last = greatest(r => [r[3], r[1]], [x, y]);
     return [x[0], last[1], Math.max(x[2], y[2]), last[3], Math.max(x[4], y[4])];
   };
 
   const mergeDay = (x, y) => [x[0], Math.max(x[1], y[1]),
     union(x[2], y[2], t => [t[0]], (p, q) => p[1] >= q[1] ? p : q)];
 
-  function mergeUnknown(out, own, other){
-    for (const g of [own, other]){
-      for (const k of Object.keys(g)){
-        if (GAME_KEYS.includes(k)) continue;
-        if (!has(out, k) || write(g[k]) > write(out[k])) put(out, k, g[k]);
+  // Each tap alone: the greater [strikes, ref, run].
+  const joinHits = (a, b) => (a.length >= b.length ? a : b).map((h, i) => greatest(itself, [a, b].filter(x => i < x.length).map(x => x[i])));
+
+  // The keys of the objects that are not in known; in two of them: the greater text.
+  function mergeUnknown(out, known, objects){
+    for (const o of objects){
+      for (const k of Object.keys(o)){
+        if (known.includes(k)) continue;
+        if (!has(out, k) || write(o[k]) > write(out[k])) put(out, k, o[k]);
       }
     }
+  }
+
+  // The story with the live damage of its game inside its Shades, for a new run.
+  const fold = (game, id, story) => Object.assign({}, story,
+    { shades: story.shades.map(x => Object.assign({}, x, { carried: liveDamage(game, id, x.stage) })) });
+
+  // a and b are the pack in own and in other.
+  function mergePack(id, a, b, own, other, mode){
+    const sameGame = own.gameId === other.gameId;
+    const sync = mode === 'SYNC' || mode === 'FIRST' && sameGame, related = sync || sameGame;
+    const gen = Math.max(a.gen, b.gen);
+    // Of one game: what was forgotten on one side does not count on the other.
+    const sides = [a, b].filter(p => !related || p.gen === gen);
+    const both = (name, combine) => sides.map(p => p[name]).reduce((x, y) => union(x, y, r => [r[0]], combine));
+    const out = {
+      gen: gen,
+      burnt: Math.max(...sides.map(p => p.burnt)),
+      on: greatest(x => [x[1], x[0]], sides.map(p => p.on)),
+      name: greatest(itself, sides.map(p => p.name)),
+      gear: both('gear', joinGear),
+      finds: both('finds', (x, y) => x[1] <= y[1] ? x : y),
+      story: mergeStory(id, sides, gen, own, other, sync, related, a)
+    };
+    mergeUnknown(out, PACK_KEYS, sides);
+    return out;
+  }
+
+  function mergeStory(id, sides, gen, own, other, sync, related, ownPack){
+    const having = sides.filter(p => p.story !== null), stories = having.map(p => p.story);
+    if (!stories.length) return null;
+    const key = sync ? s => [s.epoch, s.run].concat(reached(s), tail(s))
+      : related ? s => [s.run].concat(reached(s), s.epoch, tail(s))
+      : s => reached(s).concat(s.epoch, s.run, tail(s));
+    const winner = greatest(p => key(p.story), having);
+    if (sync) return winner.story;
+    let story = winner.story;
+    const run = Math.max(gen * STEP, ...stories.map(s => s.run));
+    if (!related && story.run < run) story = Object.assign(fold(winner === ownPack ? own : other, id, story), { run: run + 1 });
+    return Object.assign({}, story, { epoch: Math.max(...stories.map(s => s.epoch)) });
+  }
+
+  function mergePacks(own, other, mode){
+    const a = new Map(own.packs), b = new Map(other.packs);
+    return [...new Set([...a.keys(), ...b.keys()])].sort().map(id =>
+      [id, a.has(id) && b.has(id) ? mergePack(id, a.get(id), b.get(id), own, other, mode) : a.get(id) || b.get(id)]);
   }
 
   function merge(own, other, mode){
@@ -474,29 +618,141 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     const start = higher || early;
     const out = {
       v: VERSION,
-      content: Math.max(own.content, other.content),
       gameId: mode === 'IMPORT' ? own.gameId : other.gameId,
       epoch: mode === 'SYNC' ? Math.max(own.epoch, other.epoch) : mode === 'FIRST' ? other.epoch : own.epoch,
       saved: Math.max(own.saved, other.saved),
       zone: start.zone,
       startDay: start.startDay,
       comeback: [Math.max(own.comeback[0], other.comeback[0]), Math.max(own.comeback[1], other.comeback[1])],
-      story: higher ? higher.story : joinedStory(own.story, other.story),
+      class: higher ? higher.class : greatest(x => [x[1], x[2], x[0]], [own.class, other.class]),
+      active: greatest(x => [x[1], x[0]], [own.active, other.active]),
       days: union(own.days, other.days, d => [d[0]], mergeDay),
       strikeFrom: higher ? higher.strikeFrom : Math.min(own.strikeFrom, other.strikeFrom),
-      strikes: higher ? higher.strikes : union(own.strikes, other.strikes, r => [r[0], r[1], r[2]],
-        (x, y) => [x[0], x[1], x[2], Math.max(x[3], y[3]), Math.max(x[4], y[4])]),
-      finds: union(own.finds, other.finds, f => [f[0]], (x, y) => x[1] <= y[1] ? x : y),
+      strikes: higher ? higher.strikes : union(own.strikes, other.strikes, r => [r[0], r[1]],
+        (x, y) => [x[0], x[1], joinHits(x[2], y[2])]),
       links: union(own.links, other.links, l => [l[0]], later),
-      taskLinks: union(own.taskLinks, other.taskLinks, l => [l[0]], later)
+      taskLinks: union(own.taskLinks, other.taskLinks, l => [l[0]], later),
+      packs: mergePacks(own, other, mode),
+      hero: union(own.hero, other.hero, r => [r[0]], later)
     };
-    // Gear and looks are always united, whichever story wins.
-    for (const [name, both] of [['gear', joinGear], ['hero', later]]){
-      const rows = union(own[name] || [], other[name] || [], r => [r[0]], both);
-      if (rows.length) out[name] = rows;
-    }
-    mergeUnknown(out, own, other);
+    mergeUnknown(out, GAME_KEYS, [own, other]);
     return clone(out);
+  }
+
+  // ---------------------------------------------------------------- packs
+
+  function packOf(game, id){
+    const row = game.packs.find(x => x[0] === id);
+    return row ? row[1] : null;
+  }
+
+  function storyOf(game, id){
+    const p = packOf(game, id);
+    return p && p.story;
+  }
+
+  // The text for an item or a stage of a pack, and back to [pack, x].
+  const ref = (id, x) => id === LANTERN_ROAD ? String(x) : id + ':' + x;
+  function splitRef(r){
+    const i = r.indexOf(':');
+    return i < 0 ? [LANTERN_ROAD, r] : [r.slice(0, i), r.slice(i + 1)];
+  }
+
+  // The id of the story that is played, '' for none.
+  function activePack(game){
+    const p = packOf(game, game.active[0]);
+    return p && p.on[0] === 1 && p.story ? game.active[0] : '';
+  }
+
+  // Carried damage and the hits of this run; other hits only cover their tap.
+  function liveDamage(game, id, stage){
+    const story = storyOf(game, id);
+    if (!story) return 0;
+    const shade = story.shades.find(x => x.stage === stage), name = ref(id, stage);
+    let total = shade ? shade.carried : 0;
+    for (const row of game.strikes) for (const h of row[2]) if (h[1] === name && h[2] === story.run) total += h[0];
+    return total;
+  }
+
+  // Every new time is later than the old one, so whoever saw the other's change wins.
+  const nextAt = (now, old) => Math.max(now, old + 1);
+
+  function stamped(before, after, now){
+    if (!same(before, after)) after.saved = now;
+    return after;
+  }
+
+  const blankStory = (run, epoch, content) => ({ epoch: epoch, run: run, content: content, at: 0, dev: '', prologueWalked: 0, walked: 0,
+    spent: 0, burnt: 0, skillUsedStage: 0, allyUsedStage: 0, welcome: false, open: null, choices: [], shades: [], memories: [], items: [], words: [] });
+
+  // A new install, an install after uninstall or forget, an update, or the files for a second device.
+  function install(input, id, version, title, author, content, now){
+    const game = clone(input), name = [version, title, author];
+    let p = packOf(game, id);
+    if (!p){
+      p = { gen: 0, burnt: 0, on: [1, now], name: name, gear: [], finds: [], story: null };
+      game.packs.push([id, p]);
+      game.packs.sort((a, b) => cmp(a[0], b[0]));
+    }
+    if (p.on[0] === 0) p.on = [1, nextAt(now, p.on[1])];
+    p.name = greatest(itself, [p.name, name]);
+    if (!p.story) p.story = blankStory(p.gen * STEP, game.epoch, content);
+    if (activePack(game) === '') game.active = [id, nextAt(now, game.active[1])];
+    return stamped(input, game, now);
+  }
+
+  // Everything stays, so a new install goes on where the story was.
+  function uninstall(input, id, now){
+    const game = clone(input), p = packOf(game, id);
+    if (p && p.on[0] === 1) p.on = [0, nextAt(now, p.on[1])];
+    return stamped(input, game, now);
+  }
+
+  // id '' = no story.
+  function activate(input, id, now){
+    const game = clone(input), p = packOf(game, id);
+    if (id === '' || p && p.on[0] === 1) game.active = [id, nextAt(now, game.active[1])];
+    return stamped(input, game, now);
+  }
+
+  const SLOTS = ['hand', 'off', 'head', 'cloak'];
+
+  // The small row that is left has a greater gen, so nothing an old device still has of the pack counts.
+  function forget(input, id, now){
+    const game = clone(input), row = game.packs.find(x => x[0] === id);
+    if (!row) return game;
+    const p = row[1], s = p.story;
+    row[1] = { gen: p.gen + 1, burnt: p.burnt + (s ? s.burnt + s.spent : 0), on: [0, nextAt(now, p.on[1])], name: [0, '', ''],
+      gear: [], finds: [], story: null };
+    game.hero = game.hero.map(r => SLOTS.includes(r[0]) && r[1] !== '' && splitRef(r[1])[0] === id ? [r[0], '', nextAt(now, r[2])] : r);
+    return stamped(input, game, now);
+  }
+
+  // The embers stay spent. Refused at the last run of a gen.
+  function restartStory(input, id, now){
+    const game = clone(input), p = packOf(game, id), s = p && p.story;
+    if (!s || s.run % STEP === STEP - 1) return game;
+    p.story = blankStory(s.run + 1, s.epoch, s.content);
+    p.story.burnt = s.burnt + s.spent;
+    return stamped(input, game, now);
+  }
+
+  // A story can have a greater epoch than its game, after an Import Merge.
+  const highestEpoch = games => Math.max(...games.map(g => Math.max(g.epoch, ...g.packs.map(([, p]) => p.story ? p.story.epoch : 0))));
+
+  // The own game for a push that must win over the remote one.
+  function raise(own, remote){
+    const game = clone(own), epoch = highestEpoch([own, remote]) + 1;
+    game.epoch = epoch;
+    for (const [id, p] of game.packs){
+      const theirs = packOf(remote, id);
+      if (theirs && theirs.gen > p.gen){
+        p.gen = theirs.gen + 1;
+        if (p.story) p.story = Object.assign(fold(own, id, p.story), { run: p.gen * STEP });
+      }
+      if (p.story) p.story.epoch = epoch;
+    }
+    return game;
   }
 
   // ---------------------------------------------------------------- replace
@@ -508,15 +764,37 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
   }
 
-  // own may be null. The story and its strikes start again from the copy.
-  function replaceWith(own, copy, now){
-    const out = merge(own || copy, copy, 'IMPORT');
-    const from = addDays(dayOf(now, out.zone), -1);
-    out.story = clone(copy.story);
-    out.strikes = copy.strikes.map(r => [r[0], r[1], r[2], r[3], r[0] >= from ? 0 : r[4]]);
-    out.strikeFrom = now;
+  // The game with the gens of the other one where those are greater, so a merge unites also what one side has forgotten.
+  function lifted(game, other){
+    return Object.assign({}, game, { packs: game.packs.map(([id, p]) => {
+      const theirs = packOf(other, id);
+      return [id, theirs && theirs.gen > p.gen ? Object.assign({}, p, { gen: theirs.gen }) : p];
+    }) });
+  }
+
+  // own may be null. The stories and their strikes start again from the copy; one that only own has stays.
+  function replaceGame(own, copy, now, newId){
+    const mine = own || copy, out = merge(lifted(mine, copy), lifted(copy, mine), 'IMPORT');
+    if (!own) out.gameId = newId || randomId();
+    const from = addDays(dayOf(now, out.zone), -1), epoch = highestEpoch([mine, copy]);
     out.saved = now;
-    if (!own) out.gameId = randomId();
+    out.class = copy.class.slice();
+    out.active = [copy.active[0], nextAt(now, out.active[1])];
+    out.strikeFrom = now;
+    out.strikes = copy.strikes.map(r => [r[0], r[1], r[0] >= from ? [] : clone(r[2])]);
+    for (const [id, p] of out.packs){
+      const a = packOf(mine, id), b = packOf(copy, id);
+      const source = b && (b.story || !a || !a.story) ? b : a, game = source === b ? copy : mine;
+      const differ = a !== null && b !== null && a.gen !== b.gen;
+      p.gen = Math.max(...[a, b].filter(Boolean).map(x => x.gen)) + (differ ? 1 : 0);
+      p.burnt = source.burnt;
+      p.on = b ? [b.on[0], nextAt(now, Math.max(b.on[1], a ? a.on[1] : 0))] : a.on.slice();
+      p.story = null;
+      if (source.story){
+        const run = Math.max(...[a, b].filter(x => x && x.story).map(x => x.story.run)) + 1;
+        p.story = Object.assign(clone(fold(game, id, source.story)), { run: differ ? p.gen * STEP : run, epoch: epoch });
+      }
+    }
     return out;
   }
 
@@ -530,7 +808,8 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
 
   const countedDays = game => game.days.filter(d => d[0] >= game.startDay);
   const earned = game => 1 + sum(countedDays(game).map(embersOf));
-  const balance = game => Math.max(0, earned(game) - game.story.spent);
+  const spent = game => sum(game.packs.map(([, p]) => p.burnt + (p.story ? p.story.burnt + p.story.spent : 0)));   // also in packs that are off
+  const balance = game => Math.max(0, earned(game) - spent(game));
 
   // Tasks per virtue id; the key "" feeds the class virtue.
   function virtues(game){
@@ -777,7 +1056,9 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
       fell: fell, find: find, fullLantern: lantern !== null, newestAt: Math.max(0, ...used) } };
   }
 
-  return { parse, canon, same, newGame, merge, rebirth, progress, replaceWith, count, embersOf, earned, balance, virtues,
+  return { LANTERN_ROAD, parse, parseFile, canon, same, newGame, started, merge, compareProgress, rebirth, replaceGame, raise,
+    packOf, storyOf, activePack, ref, splitRef, damage: liveDamage, install, uninstall, activate, forget, restartStory,
+    count, embersOf, earned, spent, balance, virtues,
     dice, rank, tier, odds, dayOf, dayStamp, missedDays, shadeHealth, legacyToGame };
 })();
 if(typeof module!=="undefined") module.exports=Lantern;

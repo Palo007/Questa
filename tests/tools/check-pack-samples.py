@@ -64,10 +64,9 @@ def read_zip(data):
         e['data'] = data[start:at]
     need(at == cd_off, 'E_ZIP', 'gap before directory')
     for e in entries:
-        try:
-            e['path'] = e['name'].decode('utf-8')
-        except UnicodeDecodeError:
-            raise Fail('E_PATH')
+        e['path'] = e['name'].decode('utf-8', 'replace')
+    entries.sort(key=lambda e: e['path'])   # the first bad path in path order is named
+    for e in entries:
         need(PATH.fullmatch(e['path']), 'E_PATH', e['path'])
     files = {}
     for e in entries:
@@ -175,7 +174,7 @@ def check_manifest(m, files):
     bad(isinstance(fl, list) and 1 <= len(fl) <= 2000, 'files')
     seen = set()
     for f in fl:
-        bad(isinstance(f, dict) and set(f) == {'path', 'size', 'sha256'} and isinstance(f['path'], str)
+        bad(isinstance(f, dict) and set(f) >= {'path', 'size', 'sha256'} and isinstance(f['path'], str)
             and is_int(f['size'], 1) and fm(r'[0-9a-f]{64}', f['sha256']) and f['path'] not in seen, 'files row')
         seen.add(f['path'])
     if 'CREDITS.md' in files:
@@ -262,9 +261,8 @@ def make_book(parts):
     for k in BOOK:
         if isinstance(BOOK[k], tuple) and BOOK[k][0] == 'l':
             book.setdefault(k, [])
-    st = sorted(book['stages'], key=lambda s: s['number'])
+    st = book['stages']   # in order already, nobody sorts them
     need([s['number'] for s in st] == list(range(1, len(st) + 1)) and 1 <= len(st) <= 20, 'E_SHAPE', 'stages')
-    book['stages'] = st
     need(len(book['scenes']) <= 500 and 1 <= len(book['prologue']) <= 10, 'E_SHAPE', 'counts')
     need(sorted(s['stage'] for s in book['shades']) == list(range(1, len(st) + 1)), 'E_SHAPE', 'one shade per stage')
     need(len(book['gear']) == 0 or 4 <= len(book['gear']) <= 100, 'E_SHAPE', 'gear count')
@@ -367,7 +365,7 @@ def check_play(book):
 
 # ------------------------------------------------------------------ hero and pictures
 ARITY = dict(M=2, L=2, H=1, V=1, C=6, S=4, Q=4, T=2, A=7, Z=0)
-TOKEN = re.compile(r'[MLHVCSQTAZmlhvcsqtaz]|-?(?:\d+(?:\.\d+)?|\.\d+)|[ ,]+|(.)', re.S)
+TOKEN = re.compile(r'[MLHVCSQTAZmlhvcsqtaz]|-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)|[ ,]+|(.)', re.S)
 
 
 def path_ok(d):
@@ -411,7 +409,7 @@ def check_hero(h, gear_ids):
         box = layer.get('box')
         bad(isinstance(box, list) and len(box) == 4 and all(num(v, -500, 500) for v in box) and box[2] > 0 and box[3] > 0, 'box')
         lists = [layer[x] for x in ('back', 'front', 'trim') if x in layer]
-        bad(lists and all(isinstance(x, list) and len(x) <= 200 for x in lists) and any(lists), 'lists')
+        bad(lists and all(isinstance(x, list) and 1 <= len(x) <= 200 for x in lists), 'lists')
         for s in (s for x in lists for s in x):
             bad(isinstance(s, dict) and set(s) <= {'d', 'f', 's', 'w', 'o'} and path_ok(s.get('d')), 'shape')
             for c in ('f', 's'):

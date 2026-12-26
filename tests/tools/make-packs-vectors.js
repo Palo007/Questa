@@ -189,9 +189,9 @@ function mergeCases(){
     { a: worn, b: changed(further, { gameId: 'other' }) }, [act('forget', 'a', 'moss', 60, 'f'), merge('f', 'b', 'IMPORT', 'm')],
     [ask('pack', 'm', ['moss', 'gen'], 1), ask('story', 'm', ['moss', 'walked'], 9), ask('story', 'm', ['moss', 'run'], STEP + 1), ask('pack', 'm', ['moss', 'gear'], [['helm', 'might', 1, 20, 1]]),
       ask('pack', 'm', ['moss', 'on'], [0, 60]), ask('top', 'm', ['gameId'], 'g')]);
-  add('forget-import', 'Replace with the old backup', 'The gens differ: gen 2, run 2000000; on and active from the copy.', { a: worn, b: worn },
+  add('forget-import', 'Replace with the old backup', 'The gens differ: gen 2, run 2000000; on, active and the gear from the copy.', { a: worn, b: worn },
     [act('forget', 'a', 'moss', 60, 'f'), { op: 'replace', own: 'f', copy: 'b', now: NOW, newId: 'unused', to: 'm' }],
-    [ask('pack', 'm', ['moss', 'gen'], 2), ask('story', 'm', ['moss', 'run'], 2 * STEP), ask('story', 'm', ['moss', 'walked'], 2), ask('pack', 'm', ['moss', 'on'], [1, NOW]), ask('activeNow', 'm', [], 'moss'), ask('spent', 'm', [], 2)]);
+    [ask('pack', 'm', ['moss', 'gen'], 2), ask('story', 'm', ['moss', 'run'], 2 * STEP), ask('story', 'm', ['moss', 'walked'], 2), ask('pack', 'm', ['moss', 'on'], [1, NOW]), ask('pack', 'm', ['moss', 'gear'], [['helm', 'might', 1, 20, 1]]), ask('activeNow', 'm', [], 'moss'), ask('spent', 'm', [], 2)]);
   const lr = game({ days: ten }, pack(LR, { walked: 9, spent: 4, shades: [S40] }));
   add('forget-file', 'the Dropbox file was deleted and made again by 1.11', 'known "g" is set, so this is a SYNC under the new gameId: gen 1 stands, 4 burnt once.',
     { a: lr, old: v1({ gameId: 'new', days: ten, story: { walked: 9, spent: 4, shades: [S40] } }) },

@@ -84,7 +84,7 @@ function up(input){
     walked: s.walked, spent: s.spent, burnt: 0, skillUsedStage: s.skillUsedStage, allyUsedStage: s.allyUsedStage, welcome: s.welcome,
     open: s.open, choices: s.choices, shades: s.shades, memories: s.memories, items: s.items, words: s.words }, rest(s, V1_STORY));
   return Object.assign({ v: 2, gameId: g.gameId, epoch: g.epoch, saved: g.saved, zone: g.zone, startDay: g.startDay, comeback: g.comeback,
-    class: s.classId === null ? ['', 0, 0] : [s.classId, s.reborn ? s.reborn[0] : 0, s.walked], active: [LR, 0], days: g.days,
+    class: [s.classId || '', s.reborn ? s.reborn[0] : 0, s.walked], active: [LR, 0], days: g.days,
     strikeFrom: g.strikeFrom, strikes, links: g.links, taskLinks: g.taskLinks,
     packs: [[LR, { gen: 0, burnt: 0, on: [1, 0], name: [1, 'The Lantern Road', ''], gear: g.gear || [], finds: g.finds, story }]],
     hero: g.hero || [] }, rest(g, V1_GAME));
@@ -203,8 +203,14 @@ function dayOf(time, zone){
 }
 const dayBefore = d => dayOf(Date.UTC(Math.floor(d / 10000), Math.floor(d / 100) % 100 - 1, d % 100 - 1), 'UTC');
 
+// x with every gen as high as in y: so gear, finds and name are united even if one side forgot the story.
+function level(x, y){
+  const z = cl(x);
+  for (const [id, p] of z.packs){ const q = pk(y, id); if (q && q.gen > p.gen) p.gen = q.gen; }
+  return z;
+}
 function replaceGame(own, copy, now, newId){
-  const o = cl(own || copy), c = cl(copy), g = merge(o, c, 'IMPORT'), epoch = epochs(o, c);
+  const o = cl(own || copy), c = cl(copy), g = merge(level(o, c), level(c, o), 'IMPORT'), epoch = epochs(o, c);
   if (!own) g.gameId = newId;
   const from = dayBefore(dayOf(now, g.zone));
   g.saved = now;

@@ -4,7 +4,8 @@ const { open, profile, cloud, wait, check, run } = require('./_app-sandbox.js');
 const L = require('../lantern.js');
 
 const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'lantern', 'backup-with-game.json'), 'utf8'));
-const GAME = L.parse(fixture.lantern).game;
+const GAME = L.parseFile(fixture.lantern).game;
+const LR = L.LANTERN_ROAD, lr = g => L.storyOf(g, LR);
 
 // An element that remembers its attributes.
 function real(el){
@@ -85,7 +86,7 @@ run([
   }],
   ['a fall while the clock is behind the last played one', async () => {
     const A = await start({ lantern: 'on' });
-    const g = L.parse(fixture.lantern).game, ahead = Date.now() + 36e5;
+    const g = L.parseFile(fixture.lantern).game, ahead = Date.now() + 36e5;
     g.comeback = [ahead, ahead];
     await seed(A, g);
     A.ev('lanternFall()'); await wait(40);
@@ -105,14 +106,29 @@ run([
   ['chip', async () => {
     const A = await start({ lantern: 'on' });
     await seed(A, GAME);
-    const text = (r, book) => { A.sb.__r = r; A.sb.__b = book; return A.ev('(async () => { const g = await LanternStore.read(); return lanternChipText(__r, g, g, __b ? (await lanternBook()).full : null); })()'); };
+    const text = (r, book) => { A.sb.__r = r; A.sb.__b = book; return A.ev('(async () => { const g = await LanternStore.read(); return lanternChipText(__r, g, g, __b ? await lanternBooks() : null); })()'); };
     check('C1 embers and a find', await text({ embers: 2, strikes: 0, find: true }) === '+2 embers\nA find on the road');
     check('C2 nothing to say', await text({ embers: 0, strikes: 0 }) === '');
-    const shade = A.ev('LanternStory.view')(GAME, (await A.ev('lanternBook()')).full, [], [], Date.now(), 'UTC').shade;
+    const shade = A.ev('LanternStory.view')(GAME, await A.ev('lanternBooks()'), [], [], Date.now(), 'UTC').shade;
     if(shade){
       const said = await text({ embers: 0, strikes: 1, fullLantern: true }, true);
       check('C3 a strike names the Shade and its health', said.startsWith('All dailies done! 1 strike') && said.includes(shade.name), said);
     } else check('C3 the fixture stands before a Shade', false);
+    // A second package: its own Shade is named, and without its files none is.
+    const S = A.ev('LanternStory'), moss = S.makeBook([{ finds: [], stages: [{ number: 1, title: 'M', scenes: ['m1', 'm2'] }],
+      shades: [{ stage: 1, name: 'The Moss Shade', arrives: 'a', falls: 'f' }], scenes: ['m1', 'm2'].map(id => ({ id: id, title: id, text: id, choices: [] })) }], 1);
+    const g = L.activate(L.install(GAME, 'moss', 1, 'Moss', '', 1, GAME.saved + 1), 'moss', GAME.saved + 2);
+    Object.assign(L.storyOf(g, 'moss'), { prologueWalked: 1, shades: [{ stage: 1, health: 20, carried: 0, vow: null, fellBy: null }] });
+    await seed(A, g);
+    A.sb.__moss = { moss: moss };
+    A.ev('LanternStore.usePacks({ books: () => __moss, ready: async () => {} })');
+    const named = await text({ embers: 0, strikes: 2 }, true);
+    check('C6 the Shade of the active package', named.includes('The Moss Shade'), named);
+    A.sb.__moss = {};
+    const bare = await text({ embers: 3, strikes: 2 }, true);
+    check('C7 without its files only the embers', bare === '+3 embers', bare);
+    A.ev('LanternStore.usePacks({ books: () => ({}), ready: async () => {} })');
+    await seed(A, GAME);
     A.ev('LanternStore.countNow = async () => ({ embers: 1, strikes: 0 }); lanternQuick()');
     await wait(40);
     check('C4 the quick count shows it', A.el('lanternChip').textContent === '+1 ember', A.el('lanternChip').textContent);
@@ -143,7 +159,7 @@ run([
   }],
   ['a second fall while the comeback is open and the clock went back', async () => {
     const A = await start({ lantern: 'on' });
-    const g = L.parse(fixture.lantern).game, ahead = Date.now() + 36e5;
+    const g = L.parseFile(fixture.lantern).game, ahead = Date.now() + 36e5;
     g.comeback = [ahead, ahead - 10];          // the scene is open and noted `ahead`
     await seed(A, g);
     A.ev('lanternFall()'); await wait(40);
@@ -158,7 +174,7 @@ run([
     await A.ev('lanternBadge()');
     check('C1 no copy: no button', !/safety copy/i.test(A.ev('lanternMore()')));
     const other = Object.assign(JSON.parse(JSON.stringify(GAME)), { saved: GAME.saved - 1000 });
-    other.story.walked = 1;
+    lr(other).walked = 1;
     A.sb.__o = JSON.stringify(other);
     await A.ev('LanternStore.importGame(JSON.parse(__o), false)');
     await A.ev('lanternBadge()');
@@ -169,10 +185,10 @@ run([
     A.sb.__answer = () => false;
     await A.ev('lanternGoBack()');
     check('C3 asks first', A.said(new RegExp('confirm: .*Replace the game on this device with the safety copy from .*A copy of the present game is kept first\\.')), A.D);
-    check('C4 no: nothing changes', (await A.ev('LanternStore.read()')).game.story.walked === 1);
+    check('C4 no: nothing changes', lr((await A.ev('LanternStore.read()')).game).walked === 1);
     A.sb.__answer = () => true;
     await A.ev('lanternGoBack()');
-    check('C5 yes: the old story is back', (await A.ev('LanternStore.read()')).game.story.walked === GAME.story.walked, A.D);
+    check('C5 yes: the old story is back', lr((await A.ev('LanternStore.read()')).game).walked === lr(GAME).walked, A.D);
     A.ev('LanternStore.countNow = () => Promise.reject(new Error("full")); LanternStore.restoreSafety = () => Promise.resolve(true)');
     await A.ev('lanternGoBack()');
     check('C6 a failed count after it: told as loaded', A.said(/The game was loaded, but/) && !A.said(/could not be loaded/), A.D);

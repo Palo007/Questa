@@ -4,8 +4,8 @@ const { open, profile, cloud, wait, check, run } = require('./_app-sandbox.js');
 const L = require('../lantern.js');
 
 const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'lantern', 'backup-with-game.json'), 'utf8'));
-const GAME = L.parse(fixture.lantern).game;
-GAME.story.classId = 'Mage';
+const GAME = L.parseFile(fixture.lantern).game, lr = g => L.storyOf(g, L.LANTERN_ROAD);
+GAME.class = ['Mage', 0, 0];
 
 async function start(char, lantern){
   const A = open(profile(), cloud(), { lantern: true, id: 'dev-a', enabled: false });
@@ -63,20 +63,20 @@ run([
     const A = await start({}, GAME);
     const before = await game(A);
     await A.ev("doRebirth('Bard')");
-    const g = await game(A), s = g.story;
-    check('G1 the story has the class and the rebirth', s.classId === 'Bard' && s.reborn[1] === 'Bard' && s.reborn[0] > 0, s);
-    check('G2 it is this device\'s step', s.at > before.story.at && s.dev !== before.story.dev, [s.at, s.dev]);
-    const same = x => { x = JSON.parse(JSON.stringify(x)); x.saved = 0; for (const k of ['at', 'dev', 'classId', 'reborn']) delete x.story[k]; return L.canonValue ? L.canonValue(x) : JSON.stringify(x); };
+    const g = await game(A), s = g;
+    check('G1 the story has the class and the rebirth', s.class[0] === 'Bard' && s.class[1] > 0, s);
+    check('G2 it is no step of the story', JSON.stringify(lr(s)) === JSON.stringify(lr(before)));
+    const same = x => { x = JSON.parse(JSON.stringify(x)); x.saved = 0; delete x.class; return L.canonValue ? L.canonValue(x) : JSON.stringify(x); };
     check('G3 nothing else of the game changes', same(g) === same(before));
-    const m = L.merge(g, Object.assign(JSON.parse(JSON.stringify(before)), { story: Object.assign({}, before.story, { walked: before.story.walked + 1 }) }), 'SYNC');
-    check('G4 the class holds against another device that walked on', m.story.classId === 'Bard' && m.story.walked === before.story.walked + 1, m.story);
+    const on = JSON.parse(JSON.stringify(before)); lr(on).walked++; const m = L.merge(g, on, 'SYNC');
+    check('G4 the class holds against another device that walked on', m.class[0] === 'Bard' && lr(m).walked === lr(before).walked + 1, m.class);
   }],
   ['no class yet', async () => {
-    const fresh = JSON.parse(JSON.stringify(GAME)); fresh.story.classId = null;
+    const fresh = JSON.parse(JSON.stringify(GAME)); fresh.class = ['', 0, 0];
     const A = await start({}, fresh);
     await A.ev("doRebirth('Bard')");
-    const s = (await game(A)).story;
-    check('N1 the prologue still asks for it', s.classId === null && !('reborn' in s) && char(A).cls === 'Bard' && char(A).lvl === 1, s);
+    const s = await game(A);
+    check('N1 the prologue still asks for it', s.class[0] === '' && char(A).cls === 'Bard' && char(A).lvl === 1, s);
   }],
   ['blocked', async () => {
     const A = await start({}, GAME);
@@ -88,11 +88,11 @@ run([
     A.ev("localStorage.setItem('questa.lantern.on', '1')");
     await A.ev('lanternBook()');
     await A.ev('LanternStore.countNow()');
-    check('B3 the next count brings it to the story', (await game(A)).story.classId === 'Bard', (await game(A)).story);
+    check('B3 the next count brings it to the story', (await game(A)).class[0] === 'Bard', (await game(A)).class);
   }],
   ['pure', async () => {
     const g = JSON.parse(JSON.stringify(GAME)), r = L.rebirth(g, 'Bard', 500);
-    check('L1 the story takes only a later rebirth', r.story.reborn[0] === 500 && L.rebirth(r, 'Mage', 500) === r && L.rebirth(r, 'Mage', 501).story.classId === 'Mage');
+    check('L1 the story takes only a later rebirth', r.class[1] === 500 && L.rebirth(r, 'Mage', 500) === r && L.rebirth(r, 'Mage', 501).class[0] === 'Mage');
     check('L2 the given game stays as it was', JSON.stringify(g) === JSON.stringify(GAME));
     const A = await start({ gold: 900 });
     A.ev("rebirth(S.char, 'Bard'); S.char.reborn += 5000; __first = S.char.reborn; rebirth(S.char, 'Mage')");
@@ -165,13 +165,13 @@ run([
     await wait(5);
     B.ev('gainXp(7); save()');         // and the other device goes on without knowing
     for (const D of [A, B, A, B]) await sync(D);
-    const a = char(A), b = char(B), s = (await game(B)).story;
-    check('T2 level 1 and the new class on both, and in the story', a.lvl === 1 && b.lvl === 1 && a.cls === 'Bard' && b.cls === 'Bard' && s.classId === 'Bard' && s.reborn[0] === a.reborn, [a, b, s]);
+    const a = char(A), b = char(B), s = (await game(B)).class;
+    check('T2 level 1 and the new class on both, and in the story', a.lvl === 1 && b.lvl === 1 && a.cls === 'Bard' && b.cls === 'Bard' && s[0] === 'Bard' && s[1] === a.reborn, [a, b, s]);
     // A rebirth while the game is being uploaded.
     B.ev(`S.char.gold = 500; save(); __up = _lanternDbx.upload; _lanternDbx.upload = async (...x) => { const r = await __up(...x); _lanternDbx.upload = __up; await doRebirth('Ranger'); __after = 1; return r; }`);
-    await B.ev("LanternStore.change(h => { h.game.story.walked++; LanternStore.noteAction(h, Date.now(), 'dev-b'); return h; })");
+    await B.ev("LanternStore.change(h => { h.game.packs[0][1].story.walked++; LanternStore.noteAction(h, Date.now(), 'dev-b'); return h; })");
     await sync(B);
-    check('T3 a rebirth during a sync stays', B.ev('typeof __after') === 'number' && char(B).cls === 'Ranger' && (await game(B)).story.classId === 'Ranger', char(B));
+    check('T3 a rebirth during a sync stays', B.ev('typeof __after') === 'number' && char(B).cls === 'Ranger' && (await game(B)).class[0] === 'Ranger', char(B));
     for (const D of [B, A]) await sync(D);
     check('T4 and reaches the other device', char(A).cls === 'Ranger' && char(A).lvl === 1, char(A));
     // An older state pushed by force: its level and class hold on the other device.
@@ -179,7 +179,7 @@ run([
     await A.ev('syncForcePush()'); await wait(60);
     for (const D of [B, A, B]) await sync(D);
     check('T5 a forced push of an older character holds', char(B).cls === 'Mage' && char(B).lvl === 42 && char(A).cls === 'Mage' && char(A).lvl === 42, [char(A), char(B)]);
-    check('T6 and the story follows', (await game(B)).story.classId === 'Mage', (await game(B)).story);
+    check('T6 and the story follows', (await game(B)).class[0] === 'Mage', (await game(B)).class);
   }],
   ['joined backups', async () => {
     const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'rebirth-'));

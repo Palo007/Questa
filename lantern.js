@@ -420,9 +420,11 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
       days: [], strikeFrom: startOfDay(startDay, zone, zone), strikes: [], finds: [], links: [], taskLinks: [], gear: [], hero: [] };
   }
 
+  const packStarted = p => p.gen > 0 || p.gear.length > 0 || p.story !== null && (p.story.prologueWalked > 0 || p.story.open !== null);
+
   // Not started: no key in a backup and no file in Dropbox.
   const started = game => game.hero.length > 0 || game.packs.some(([id, p]) => id !== LANTERN_ROAD || p.on[0] !== 1 || p.on[1] !== 0 ||
-    p.gen > 0 || p.gear.length > 0 || p.story !== null && (p.story.prologueWalked > 0 || p.story.open !== null));
+    packStarted(p));
 
   // The text of an old "lantern-road-save" file to a game; null when it is not one or is damaged.
   function legacyToGame(saveText, zone, now, dev, gameId){
@@ -523,6 +525,20 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
   function compareProgress(a, b, id = LANTERN_ROAD){
     const x = storyOf(a, id), y = storyOf(b, id);
     return x && y ? compareKeys(reached(x), reached(y)) : (x ? 1 : 0) - (y ? 1 : 0);
+  }
+
+  // Rows [packId, title, stage, scenes walked, scenes in all] of the packs that are on and started, the active one
+  // first. books = {packId: book}; without its book the stage and the scenes in all are 0. After the last scene: the last stage.
+  function progress(game, books){
+    const active = activePack(game);
+    return game.packs.filter(([, p]) => p.on[0] === 1 && packStarted(p))
+      .sort((a, b) => (b[0] === active) - (a[0] === active) || cmp(a[0], b[0]))
+      .map(([id, p]) => {
+        const walked = p.story ? p.story.walked : 0, stages = has(books, id) && books[id] ? books[id].stages : [];
+        let end = 0;
+        const stage = stages.find(s => walked < (end += s.scenes.length)) || stages[stages.length - 1];
+        return [id, p.name[1], stage ? stage.number : 0, walked, sum(stages.map(s => s.scenes.length))];
+      });
   }
 
   // The class of the character's rebirth at that time, when the game does not know of it yet; else
@@ -1054,7 +1070,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
       fell: fell, find: find, fullLantern: lantern !== null, newestAt: Math.max(0, ...used) } };
   }
 
-  return { LANTERN_ROAD, CONTENT, SLOTS, parse, parseFile, canon, same, newGame, started, merge, compareProgress, rebirth, replaceGame, raise,
+  return { LANTERN_ROAD, CONTENT, SLOTS, parse, parseFile, canon, same, newGame, started, merge, compareProgress, progress, rebirth, replaceGame, raise,
     packOf, storyOf, activePack, ref, splitRef, damage: liveDamage, install, uninstall, activate, forget, restartStory,
     count, embersOf, earned, spent, balance, virtues,
     dice, rank, tier, odds, dayOf, dayStamp, missedDays, shadeHealth, legacyToGame };

@@ -8826,18 +8826,25 @@ function lanternFetch(path){
     return r.json();
   });
 }
-// Resolves {full, count} or null. count is what Lantern.count reads.
+// Resolves {full}, the book of The Lantern Road, or null.
 function lanternBook(){
   if(typeof LanternStory==="undefined") return Promise.resolve(null);
   if(!_lanternBookLoad) _lanternBookLoad = LanternStory.load(lanternFetch).then(function(full){
-    _lanternBook = { full: full, count: {
-      stages: full.stages.map(function(s){
-        return { number: s.number, scenes: s.scenes, shade: full.shades.some(function(x){ return x.stage===s.number; }) };
-      }),
-      finds: full.finds.map(function(f){ return f.id; }) } };
+    _lanternBook = { full: full };
     return _lanternBook;
   }).catch(function(e){ console.warn('lantern story', e); _lanternBookLoad = null; return null; });
   return _lanternBookLoad;
+}
+
+// Resolves {packId: book} of the stories on this device, also while the game is switched off.
+function lanternBooks(){
+  const packs = typeof LanternStore==="undefined" ? Promise.resolve({})
+    : LanternStore.packsReady().then(function(){ return LanternStore.books(); });
+  return Promise.all([packs, lanternBook()]).then(function(got){
+    const all = Object.assign({}, got[0]);
+    if(got[1]) all['lantern-road'] = got[1].full;
+    return all;
+  });
 }
 
 // [time, class] of the last rebirth, or null.
@@ -8869,7 +8876,6 @@ async function lanternRebirth(){
       if(next===held.game) return null;
       held.game = next;
       next.saved = Date.now();
-      LanternStore.noteAction(held, Date.now(), syncDeviceId());
       return held;
     });
   }catch(e){ console.warn('lantern', e); }
@@ -8884,7 +8890,7 @@ function lanternHost(){
     book: function(){
       if(!lanternOn()) return null;
       if(!_lanternBook){ lanternBook(); return null; }
-      return _lanternBook.count;
+      return _lanternBook.full;
     },
     now: function(){ return Date.now(); },
     zone: lanternZone,
@@ -8943,8 +8949,8 @@ function lanternQuick(){
   let before = null;
   LanternStore.read().then(function(got){ before = got; return LanternStore.countNow(); }).then(function(r){
     if(!r || !(r.embers>0 || r.strikes>0 || r.fell || r.find)) return;
-    return Promise.all([LanternStore.read(), lanternBook()]).then(function(both){
-      if(lanternOn()) lanternChip(lanternChipText(r, before, both[0], both[1] && both[1].full));
+    return Promise.all([LanternStore.read(), lanternBooks()]).then(function(both){
+      if(lanternOn()) lanternChip(lanternChipText(r, before, both[0], both[1]));
       return lanternBadge();
     });
   }).catch(function(e){ console.warn('lantern count', e); }).then(function(){
@@ -9038,12 +9044,12 @@ function lanternShow(){
 }
 
 // The one short message after a task, as on Android; '' when there is nothing to say.
-function lanternChipText(report, before, after, book){
+function lanternChipText(report, before, after, books){
   const parts = [];
   if(report.embers > 0) parts.push('+' + lanternCount(report.embers, 'ember'));
   const shadeOf = function(got){
-    return got && got.status==='ok' && book && typeof LanternStory!=="undefined"
-      ? LanternStory.view(got.game, book, S.tasks || [], got.notes, Date.now(), lanternZone()).shade : null;
+    return got && got.status==='ok' && books && typeof LanternStory!=="undefined"
+      ? LanternStory.view(got.game, books, S.tasks || [], got.notes, Date.now(), lanternZone()).shade : null;
   };
   const shade = shadeOf(after), was = shadeOf(before);
   const fellBefore = !!(shade && was && was.fallen && was.name===shade.name);
@@ -9131,7 +9137,7 @@ function lanternTake(data){
   const raw = data.lantern;
   delete data.lantern;
   if(typeof Lantern==="undefined") return { status: raw ? 'unloaded' : 'none', game: null };
-  const parsed = Lantern.parse(raw);
+  const parsed = Lantern.parseFile(raw);
   return { status: parsed.result, game: parsed.game };
 }
 function lanternFileOf(data){ return _lanternFiles.get(data) || null; }
@@ -9147,17 +9153,19 @@ function lanternSkipped(status, where, said){
     : file + (status==='newer' ? ' needs a newer Questa' : ' is damaged') + ' and was skipped.', said);
 }
 
-// "stage 2, 7 scenes"; without the story files only the scenes.
-function lanternWhere(game, book){
-  const walked = game.story.walked;
-  let left = walked, stage = null;
-  ((book && book.full.stages) || []).some(function(s){
-    stage = s.number;
-    if(left < s.scenes.length) return true;
-    left -= s.scenes.length;
-    return false;
-  });
-  return (stage===null ? '' : 'stage ' + stage + ', ') + walked + (walked===1 ? ' scene' : ' scenes');
+// "stage 2, 7 scenes"; without the story files only the scenes. With story packages each story has its
+// name: "Moss: stage 1, 2 of 5 scenes; The Lantern Road: stage 2, 7 of 12 scenes".
+function lanternWhere(game, books){
+  const road = Lantern.LANTERN_ROAD, stageOf = function(n){ return n ? 'stage ' + n + ', ' : ''; };
+  const rows = Lantern.progress(game, books || {});
+  if(!rows.length){
+    const pack = Lantern.packOf(game, road), book = books && books[road];
+    return pack && pack.on[0]===1 ? stageOf(book && book.stages[0] ? book.stages[0].number : 0) + '0 scenes' : 'no story';
+  }
+  if(rows.length===1 && rows[0][0]===road) return stageOf(rows[0][2]) + lanternCount(rows[0][3], 'scene');
+  return rows.map(function(r){
+    return (r[1] || r[0]) + ': ' + stageOf(r[2]) + (r[4] ? r[3] + ' of ' + lanternCount(r[4], 'scene') : lanternCount(r[3], 'scene'));
+  }).join('; ');
 }
 
 // Adds what the dialog shows about both games, then opens it.
@@ -9165,14 +9173,14 @@ function lanternShowPicker(data, detected, file){
   _lanternFiles.set(data, file);
   // A game here that can't be read: exportGame throws, so ask what is stored.
   const state = typeof LanternStore==="undefined" ? Promise.resolve(null) : LanternStore.read().catch(function(){ return null; });
-  return Promise.all([lanternForExport().catch(function(){ return null; }), lanternBook(), state]).catch(function(e){ console.warn('lantern import', e); return [null, null, null]; })
+  return Promise.all([lanternForExport().catch(function(){ return null; }), lanternBooks(), state]).catch(function(e){ console.warn('lantern import', e); return [null, null, null]; })
     .then(function(got){
-      const own = got[0], book = got[1], status = got[2] && got[2].status;
+      const own = got[0], books = got[1], status = got[2] && got[2].status;
       const bad = status==='damaged' ? 'a damaged game' : status==='newer' ? 'a game from a newer Questa' : '';
       // A newer game starts unticked, like one that is further.
-      file.ownFurther = status==='newer' || (!!own && Lantern.progress(own, file.game) > 0);
-      file.line = (bad ? 'Here: ' + bad + '. It will be replaced; a safety copy is kept. ' : own ? 'Here: ' + lanternWhere(own, book) + '. ' : '') +
-        'In the file: ' + lanternWhere(file.game, book) + '.';
+      file.ownFurther = status==='newer' || (!!own && Lantern.compareProgress(own, file.game, Lantern.activePack(file.game) || Lantern.LANTERN_ROAD) > 0);
+      file.line = (bad ? 'Here: ' + bad + '. It will be replaced; a safety copy is kept. ' : own ? 'Here: ' + lanternWhere(own, books) + '. ' : '') +
+        'In the file: ' + lanternWhere(file.game, books) + '.';
       showImportSectionPicker(data, detected);
     });
 }
@@ -9200,10 +9208,18 @@ async function lanternReplaced(){
     await LanternStore.countNow({ full: true });
   }
   const held = await LanternStore.read();
-  const story = held.game && held.game.story;
-  if(story && story.classId!==null) lanternSetClass(story.classId, story.reborn ? story.reborn[0] : 0);
+  const cls = held.game && held.game.class;
+  if(cls && cls[0]!=='') lanternSetClass(cls[0], cls[1]);
   if(typeof scheduleSync==="function") scheduleSync();
   await lanternSeen();
+}
+
+// Names the stories that came with a game, but whose files are not on this device.
+async function lanternMissing(said){
+  const missing = await LanternStore.missingPacks();
+  const lines = missing.map(function(p){ return 'Install here: ' + (p.title || p.id); });
+  if(said) lines.forEach(function(line){ said.push(line); });
+  else if(lines.length) lanternTell(lines.join('. '));
 }
 
 // The button of the settings row: back to the game that was replaced last.
@@ -9217,6 +9233,7 @@ async function lanternGoBack(){
     loaded = true;
     await lanternReplaced();
     toast('Game loaded');
+    await lanternMissing();
     await lanternBadge();
   }catch(e){
     // Not "could not be loaded" once it is stored: a second try would swap the games again.
@@ -9236,6 +9253,7 @@ async function lanternImport(game, mode, said){
       return false;
     }
     await lanternReplaced();
+    await lanternMissing(said);
     return true;
   }catch(e){
     lanternTell('The import of the game did not finish: ' + ((e && e.message) || String(e)), said);
@@ -9244,7 +9262,7 @@ async function lanternImport(game, mode, said){
 }
 
 function lanternRestore(text, said){
-  const parsed = typeof Lantern==="undefined" ? { result: 'unloaded' } : Lantern.parse(text);
+  const parsed = typeof Lantern==="undefined" ? { result: 'unloaded' } : Lantern.parseFile(text);
   if(parsed.result!=='ok'){ lanternSkipped(parsed.result, 'this snapshot', said); return Promise.resolve(); }
   return lanternImport(parsed.game, 'replace', said);
 }

@@ -4,9 +4,10 @@ const { open, profile, cloud, wait, task, check, run, DAY } = require('./_app-sa
 const L = require('../lantern.js');
 
 const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'lantern', 'backup-with-game.json'), 'utf8'));
-const GAME = L.parse(fixture.lantern).game;
-const further = () => { const g = L.parse(GAME).game; g.story.walked += 4; g.story.at += 1000; return g; };
-const behind = () => { const g = L.parse(GAME).game; g.story.walked = 0; g.story.choices = g.story.choices.slice(0, 1); return g; };
+const GAME = L.parseFile(fixture.lantern).game;
+const LR = L.LANTERN_ROAD, lr = g => L.storyOf(g, LR);
+const further = () => { const g = L.parse(GAME).game; lr(g).walked += 4; lr(g).at += 1000; return g; };
+const behind = () => { const g = L.parse(GAME).game; lr(g).walked = 0; lr(g).choices = lr(g).choices.slice(0, 1); return g; };
 
 async function start(opt){
   const A = open(profile(), cloud(), Object.assign({ lantern: true, id: 'dev-a', enabled: false }, opt));
@@ -36,14 +37,14 @@ run([
     check('E3 S itself holds no game', !('lantern' in A.S));
     const B = await start();
     await go(B, text, 'replace');
-    check('I1 a full file gives the game', (await held(B)).game.story.walked === GAME.story.walked, B.D);
+    check('I1 a full file gives the game', lr((await held(B)).game).walked === lr(GAME).walked, B.D);
     check('I2 and the tasks, and S holds no game', B.S.tasks.length === 1 && !('lantern' in B.S), B.D);
-    check('I3 the class goes to the character', B.S.char.cls === GAME.story.classId, [B.S.char.cls, GAME.story.classId]);
+    check('I3 the class goes to the character', B.S.char.cls === GAME.class[0], [B.S.char.cls, GAME.class[0]]);
     const only = await A.backup(['lantern']);
     check('E4 a file with only the game is partial', JSON.parse(only)._backup.sections.join() === 'lantern');
     const C = await start();
     await go(C, only, 'merge');
-    check('I4 only the game: imported, tasks untouched', (await held(C)).game.story.walked === GAME.story.walked && C.S.tasks[0].title === 'mine', C.D);
+    check('I4 only the game: imported, tasks untouched', lr((await held(C)).game).walked === lr(GAME).walked && C.S.tasks[0].title === 'mine', C.D);
   }],
   ['no game: the file as before', async () => {
     const A = await start();
@@ -75,11 +76,11 @@ run([
     const file = plainFile({ lantern: behind() });
     const A = await start(); await seed(A, GAME);
     await go(A, file, 'merge');
-    check('M1 merge keeps the further story', (await held(A)).game.story.walked === GAME.story.walked, A.D);
+    check('M1 merge keeps the further story', lr((await held(A)).game).walked === lr(GAME).walked, A.D);
     check('M2 merge writes no safety copy', kv(A, 'safety') === undefined);
     await go(A, file, 'replace');
-    check('R1 replace takes the story of the file', (await held(A)).game.story.walked === 0, A.D);
-    check('R2 with a safety copy of the own game', L.parse(kv(A, 'safety')).game.story.walked === GAME.story.walked);
+    check('R1 replace takes the story of the file', lr((await held(A)).game).walked === 0, A.D);
+    check('R2 with a safety copy of the own game', lr(L.parse(kv(A, 'safety')).game).walked === lr(GAME).walked);
     check('R3 not connected: no pending mark', (await held(A)).local.pending === null);
     const B = await start({ lantern: 'on', enabled: true }); await seed(B, GAME);
     await go(B, file, 'replace');
@@ -87,7 +88,7 @@ run([
     const C = await start({ lantern: 'on', enabled: true });
     await go(C, file, 'merge');
     const h = await held(C);
-    check('R5 no own game: merge takes the file, without pending', h.game.story.walked === 0 && h.local.pending === null, C.D);
+    check('R5 no own game: merge takes the file, without pending', lr(h.game).walked === 0 && h.local.pending === null, C.D);
   }],
   ['the import dialog', async () => {
     for(const [name, other, ticked] of [['own further', behind(), false], ['file further', further(), true]]){
@@ -133,8 +134,8 @@ run([
     check('T1 the snapshot carries the game as text', JSON.parse(rec.payload).lantern === L.canon(GAME));
     await seed(A, further());
     await A.ev('confirmRestore(' + id + ')'); await wait(60);
-    check('T2 restore is a Replace, also with the game off', (await held(A)).game.story.walked === GAME.story.walked, A.D);
-    check('T3 with a safety copy', L.parse(kv(A, 'safety')).game.story.walked === GAME.story.walked + 4);
+    check('T2 restore is a Replace, also with the game off', lr((await held(A)).game).walked === lr(GAME).walked, A.D);
+    check('T3 with a safety copy', lr(L.parse(kv(A, 'safety')).game).walked === lr(GAME).walked + 4);
     const B = await start();
     const bare = await B.ev('writeSnapshot("full")'); await wait(20);
     check('T4 no game: no key in the snapshot', !('lantern' in JSON.parse(B.snapshots().find(r => r.id === bare).payload)));
@@ -154,7 +155,8 @@ run([
     const A = await start({ lantern: 'on' }); await wait(40);
     A.ev('__h = lanternHost()');
     const book = A.ev('__h.book()');
-    check('H1 book: stages with their Shade, finds as ids', !!book && book.stages.some(s => s.shade === true) && book.finds.every(f => typeof f === 'string'), book && book.finds.slice(0, 2));
+    const parts = book && require('../lantern-story.js').countParts(GAME, { [LR]: book });
+    check('H1 book: stages with their Shade, finds as ids', !!parts && parts.stages.some(s => s.shade === true) && parts.finds.every(f => typeof f === 'string'), parts && parts.finds.slice(0, 2));
     check('H2 zone, device, switch, not connected', A.ev('__h.zone()').length > 0 && A.ev('__h.dev()') === 'dev-a' && A.ev('__h.enabled()') && !A.ev('__h.connected()'));
     A.ev("logEvent({kind:'habitTap', dir:1, taskId:'t'})"); await wait(20);
     check('H3 events come from the log', (await A.ev('__h.events({from:0})')).some(e => e.taskId === 't'));
@@ -184,7 +186,7 @@ run([
       set(A, { cls: 'none yet', lvl: 5, gold: 10, updatedAt: old });
       const X = await start(); await seed(X, GAME);
       await go(A, await X.backup(['lantern']), mode, ['lantern']);
-      check('K1 ' + mode + ': the class is set, the stamp stays', A.S.char.cls === GAME.story.classId && A.S.char.updatedAt === old, [A.S.char.cls, A.S.char.updatedAt - old]);
+      check('K1 ' + mode + ': the class is set, the stamp stays', A.S.char.cls === GAME.class[0] && A.S.char.updatedAt === old, [A.S.char.cls, A.S.char.updatedAt - old]);
       A.ev('syncCfgSave({enabled:true,refreshToken:"t"})');
       await A.ev('syncNow()'); await wait(40); await B.ev('syncNow()'); await wait(40);
       check('K2 ' + mode + ': level 30 stays on both devices', A.S.char.lvl === 30 && B.S.char.lvl === 30, [A.S.char.lvl, B.S.char.lvl]);
@@ -278,7 +280,7 @@ run([
     const C = await start({ lantern: 'on' });
     C.ev('__n = []; const __c = LanternStore.countNow; LanternStore.countNow = o => { __n.push(!!(o && o.full)); return __c(o); }; __s = 0; scheduleSync = () => { __s++; }');
     await go(C, text, 'replace', ['lantern']);
-    check('J2 counted in full, class given, sync asked', C.ev('__n').includes(true) && C.S.char.cls === GAME.story.classId && C.ev('__s') > 0, [C.ev('__n'), C.S.char.cls, C.ev('__s')]);
+    check('J2 counted in full, class given, sync asked', C.ev('__n').includes(true) && C.S.char.cls === GAME.class[0] && C.ev('__s') > 0, [C.ev('__n'), C.S.char.cls, C.ev('__s')]);
   }],
   ['connected, strict events, the state before the game is read', async () => {
     const A = await start({ lantern: 'on', enabled: true });
@@ -305,5 +307,47 @@ run([
       check('Q' + (on ? '1 one count after a tap, the fall noted' : '2 game off: nothing is called'),
         A.ev('__n') === (on ? 1 : 0) && A.ev('__f') === (on ? 1 : 0), [A.ev('__n'), A.ev('__f')]);
     }
+  }],
+  ['story packages in a file', async () => {
+    const both = () => { const g = L.install(L.parse(GAME).game, 'moss', 2, 'Moss <b>', 'Ann', 1, GAME.saved + 1), s = L.storyOf(g, 'moss');
+      s.prologueWalked = 1; s.walked = 2; return g; };
+    const A = await start({ lantern: 'on' }); await seed(A, GAME);
+    await A.ev('lanternBooks()');
+    const where = async g => { A.sb.__w = JSON.stringify(g); return A.ev('lanternBooks().then(b => lanternWhere(JSON.parse(__w), b))'); };
+    const road = await where(GAME), n = lr(GAME).walked;
+    check('P1 only The Lantern Road: the text as before', /^stage \d+, \d+ scenes?$/.test(road) && road.endsWith(', ' + n + (n === 1 ? ' scene' : ' scenes')), road);
+    const two = await where(both());
+    check('P2 each story with its name, the active one first', /^The Lantern Road: stage \d+, \d+ of \d+ scenes; Moss <b>: 2 scenes$/.test(two), two);
+    const none = L.uninstall(GAME, LR, GAME.saved + 1);
+    check('P3 no story in the file', await where(none) === 'no story', await where(none));
+    const mossOn = L.activate(both(), 'moss', GAME.saved + 2);
+    // Own is further on The Lantern Road, but the file plays Moss: there it is the file that is further.
+    await seed(A, further());
+    A.sb.__m = plainFile({ lantern: mossOn }); A.sb.__b = plainFile({ lantern: behind() });
+    const ahead = name => A.ev(`(async () => { const d = JSON.parse(${name}); const f = lanternTake(d); const old = showImportSectionPicker; showImportSectionPicker = () => {};
+      try { await lanternShowPicker(d, ['lantern'], f); } finally { showImportSectionPicker = old; } return f.ownFurther; })()`);
+    check('P4 compared on the story the file plays', await ahead('__m') === false && await ahead('__b') === true);
+    A.D.length = 0;
+    await go(A, plainFile({ lantern: mossOn }), 'replace');
+    check('P5 after the import the missing files are named', A.said(/Install here: Moss <b>/), A.D);
+    check('P6 the story came with it', L.storyOf((await held(A)).game, 'moss').walked === 2 && L.activePack((await held(A)).game) === 'moss');
+    const text = await A.backup();
+    const B = await start(); await go(B, text, 'replace');
+    check('P7 a backup carries all packages', L.storyOf((await held(B)).game, 'moss').walked === 2 && lr((await held(B)).game).walked === lr(GAME).walked, B.D);
+  }],
+  ['a backup of version 1', async () => {
+    const A = await start({ lantern: 'on' });
+    check('V1 the fixture is one', fixture.lantern.v === 1);
+    await go(A, plainFile({ lantern: fixture.lantern }), 'merge');
+    check('V2 merge into nothing takes it', (await held(A)).game.v === 2 && lr((await held(A)).game).walked === lr(GAME).walked, A.D);
+    check('V3 no story is called missing', !A.said(/Install here/), A.D);
+    await seed(A, further());
+    await go(A, plainFile({ lantern: fixture.lantern }), 'replace');
+    check('V4 replace too, with a safety copy', lr((await held(A)).game).walked === lr(GAME).walked && lr(L.parse(kv(A, 'safety')).game).walked === lr(GAME).walked + 4);
+    const before = await canon(A);
+    await go(A, plainFile({ tasks: [task('x', 'todo', 'theirs')], lantern: Object.assign(JSON.parse(L.canon(GAME)), { v: 3 }) }), 'replace');
+    check('V5 a newer one is refused, own stays as it was', await canon(A) === before && A.said(/needs a newer Questa/), A.D);
+    await A.ev('lanternGoBack()');
+    check('V6 back to the safety copy', lr((await held(A)).game).walked === lr(GAME).walked + 4, A.D);
   }]
 ]);

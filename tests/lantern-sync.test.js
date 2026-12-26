@@ -1,9 +1,9 @@
 // lantern-sync.test.js -- the sync step of the shared story game: fake devices over one fake Dropbox.
 // Real lantern.js, lantern-store.js and sync.js. Run: node tests/lantern-sync.test.js
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const L = require('../lantern.js');
+const L = require('../lantern.js'), Story = require('../lantern-story.js');
 const source = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
-const makeStore = new Function('Lantern', 'indexedDB', 'localStorage', 'addEventListener', source('lantern-store.js') + '\n;return LanternStore;');
+const makeStore = new Function('Lantern', 'LanternStory', 'indexedDB', 'localStorage', 'addEventListener', source('lantern-store.js') + '\n;return LanternStore;');
 
 let failed = 0;
 function check(name, ok, detail){
@@ -37,9 +37,14 @@ function fakeDatabase(){
 // ---------------------------------------------------------------- the world
 const START = Date.UTC(2026, 11, 20, 8), HOUR = 3600000, DAY = 24 * HOUR;
 const GAME = '/lantern/game.json';
-const BOOK = { finds: ['f1', 'f2', 'f3'], stages: [
-  { number: 1, scenes: ['a1', 'a2'], shade: true }, { number: 2, scenes: ['b1', 'b2'], shade: true },
-  { number: 3, scenes: Array.from({ length: 40 }, (x, i) => 'c' + i), shade: true }] };
+const bookOf = (stages, content) => Story.makeBook([{ finds: ['f1', 'f2', 'f3'].map(id => ({ id: id, text: id })),
+  stages: stages.map(([number, scenes]) => ({ number: number, title: 'Stage ' + number, scenes: scenes })),
+  shades: stages.map(([number]) => ({ stage: number, name: 'Shade ' + number, arrives: 'a', falls: 'f' })),
+  scenes: [].concat(...stages.map(s => s[1])).map(id => ({ id: id, title: id, text: id, choices: [] })) }], content);
+const BOOK = bookOf([
+  [1, ['a1', 'a2']], [2, ['b1', 'b2']],
+  [3, Array.from({ length: 40 }, (x, i) => 'c' + i)]]);
+const LR = L.LANTERN_ROAD, lr = game => L.storyOf(game, LR);
 class Conflict extends Error {}
 
 function world(){
@@ -54,7 +59,7 @@ function device(w, name){
   const disk = fakeDatabase();
   const d = { name, disk, own: [], events: [], offline: false, loseAnswer: false, beforeUpload: null, book: BOOK, enabled: true,
     connected: true, classes: [], asked: 0, eventsFail: false };
-  const S = d.store = makeStore(L, disk.idb, { setItem(){}, getItem: () => null }, () => {});
+  const S = d.store = makeStore(L, Story, disk.idb, { setItem(){}, getItem: () => null }, () => {});
   S.use({ events: async ({ from }) => d.eventsFail ? null : d.events.filter(e => e.ts >= from), tasks: () => [], tags: () => [],
     pause: () => ({ paused: false, pausedDays: [] }), book: () => d.book, now: () => w.now, zone: () => 'UTC', dev: () => name,
     connected: () => d.connected, enabled: () => d.enabled, setClass: c => d.classes.push(c), askSync: () => { d.asked++; } });
@@ -80,11 +85,11 @@ function device(w, name){
   };
   d.sync = async () => { if (!d.connected) return; d.events_(); await S.gameStep(d.dbx); };
   d.create = o => S.change(held => { held.game = Object.assign(L.newGame(START, 'UTC', name, 'own-' + name), o); return held; });
-  d.start = async () => { await d.create(); await d.act(g => { g.story.prologueWalked = 1; }); };
+  d.start = async () => { await d.create(); await d.act(g => { lr(g).prologueWalked = 1; }); };
   d.act = fn => { w.now += 1000; return S.change(held => {
     if (!held.game) return null;
     fn(held.game); S.noteAction(held, w.now, name); return held; }); };
-  d.walk = () => d.act(g => { g.story.walked++; g.story.choices.push({ scene: 's' + g.story.walked, choice: name + w.now, tier: null, dice: null,
+  d.walk = () => d.act(g => { lr(g).walked++; lr(g).choices.push({ scene: 's' + lr(g).walked, choice: name + w.now, tier: null, dice: null,
     bonus: 0, target: 0, skill: false, ally: null, at: w.now }); });
   d.tap = async task => {
     w.now += 1000;
@@ -95,19 +100,20 @@ function device(w, name){
   };
   d.disconnect = async () => { d.connected = false; await S.unlink(); };
   d.read = () => S.read();
-  d.replace = async copy => { w.now += 1000; return S.change(held => { held.game = L.replaceWith(held.game, copy, w.now);
+  d.replace = async copy => { w.now += 1000; return S.change(held => { held.game = L.replaceGame(held.game, copy, w.now);
     if (d.connected) held.local.pending = 'p' + w.now + name; return held; }); };
   return d;
 }
 
-const taps = (game, day, task) => Math.max(0, ...game.strikes.filter(r => r[0] === day && r[1] === task).map(r => r[4]));
-const strikes = (game, day, task) => game.strikes.filter(r => r[0] === day && r[1] === task).reduce((n, r) => n + r[3], 0);
+const hitsOf = (game, day, task) => [].concat(...game.strikes.filter(r => r[0] === day && r[1] === task).map(r => r[2]));
+const taps = (game, day, task) => hitsOf(game, day, task).length;
+const strikes = (game, day, task) => hitsOf(game, day, task).reduce((n, h) => n + h[0], 0);
 const equal = async (...devices) => {
   const games = await Promise.all(devices.map(async d => (await d.read()).game));
   return games.every(g => L.same(g, games[0]));
 };
 const local = async d => (await d.read()).local;
-const story = async d => (await d.read()).game.story;
+const story = async d => lr((await d.read()).game);
 
 // Two devices that have met: same game, walked 0.
 async function pair(){
@@ -122,11 +128,13 @@ const cases = {
     await a.walk(); await a.sync();
     const c = w.device('c');
     await c.start();
-    await c.replace(Object.assign(L.newGame(START, 'UTC', 'c', 'copy'), { story: (await story(c)) }));
+    const copy = L.newGame(START, 'UTC', 'c', 'copy');
+    L.packOf(copy, LR).story = await story(c);
+    await c.replace(copy);
     check('pending is set, no file known', (await local(c)).pending !== null && (await local(c)).known === '');
     await c.tap('t'); await c.sync();
     check('no mark goes into the file', w.file().deviceId === 'c' && w.file().replace === null, [w.file().deviceId, w.file().replace]);
-    check('the further story stays', (await story(c)).walked === 1 && w.file().game.story.walked === 1, (await story(c)).walked);
+    check('the further story stays', (await story(c)).walked === 1 && lr(w.file().game).walked === 1, (await story(c)).walked);
     check('nothing waits', (await local(c)).pending === null);
   },
   async 'played or replaced during an upload'(){
@@ -137,7 +145,7 @@ const cases = {
     let l = await local(a);
     check('what was played meanwhile is not sent yet', l.sentSeq < l.playSeq, [l.sentSeq, l.playSeq]);
     const copy = L.newGame(START, 'UTC', 'a', 'copy');
-    copy.story.prologueWalked = 1;
+    lr(copy).prologueWalked = 1;
     await a.replace(copy);
     const first = (await local(a)).pending;
     a.beforeUpload = () => a.replace(copy);
@@ -153,7 +161,7 @@ const cases = {
     }
     w.files.delete(GAME);
     await a.sync();
-    check('the file is made again, the Shade is as before', w.file().game.story.shades[0].health === health, [health, w.file().game.story.shades]);
+    check('the file is made again, the Shade is as before', lr(w.file().game).shades[0].health === health, [health, lr(w.file().game).shades]);
     const c = w.device('c');
     await c.start();
     c.own.push(...a.own);
@@ -206,7 +214,7 @@ const cases = {
     check('told though the upload failed', (await local(b)).continued && (await local(b)).lastError !== '');
     await b.store.change(held => { held.local.continued = false; return held; });
     const copy = L.newGame(START, 'UTC', 'a', 'copy');
-    copy.story.prologueWalked = 1;
+    lr(copy).prologueWalked = 1;
     await a.replace(copy); await a.sync();
     b.dbx.upload = real;
     await b.sync();
@@ -245,13 +253,13 @@ const cases = {
     check('at most 3 rounds, then an error', tries === 3 && (await local(a)).lastError !== '' && w.uploads === before, tries);
     a.dbx.upload = real;
     await a.sync();
-    check('the next step brings it', w.file().game.story.walked === 2 && (await local(a)).lastError === '');
+    check('the next step brings it', lr(w.file().game).walked === 2 && (await local(a)).lastError === '');
   },
   async 'answer lost after the upload of a replace'(){
     const { w, a, b } = await pair();
     await a.walk(); await a.sync(); await b.sync();
     const copy = L.newGame(START, 'UTC', 'a', 'copy');
-    copy.story.prologueWalked = 1;
+    lr(copy).prologueWalked = 1;
     await a.replace(copy);
     const pending = (await local(a)).pending;
     a.loseAnswer = true;
@@ -268,7 +276,7 @@ const cases = {
     for (let i = 0; i < 3; i++) await a.walk();
     await a.tap('t'); await a.sync(); await b.sync();
     const copy = L.newGame(START, 'UTC', 'a', 'copy');
-    copy.story.prologueWalked = 1;
+    lr(copy).prologueWalked = 1;
     await a.replace(copy); await a.sync(); await b.sync();
     check('b has the replaced story', (await story(b)).walked === 0 && await equal(a, b));
     check('pending is gone', (await local(a)).pending === null);
@@ -281,7 +289,7 @@ const cases = {
     await b.walk(); await b.walk(); await b.sync();
     await a.tap('t');
     await a.store.gameForcePush(a.dbx);
-    check('the story of a is in Dropbox though b was further', w.file().game.story.walked === 0 && (await local(a)).pending === null);
+    check('the story of a is in Dropbox though b was further', lr(w.file().game).walked === 0 && (await local(a)).pending === null);
     await b.sync(); await a.sync();
     check('b takes it', (await story(b)).walked === 0 && await equal(a, b));
     check('days stay', (await b.read()).game.days.length === 1);
@@ -290,7 +298,7 @@ const cases = {
     check('offline: it waits', (await local(a)).pending !== null);
     a.offline = false;
     await b.walk(); await b.sync(); await a.sync();
-    check('and is done by the next step', w.file().game.story.walked === 0);
+    check('and is done by the next step', lr(w.file().game).walked === 0);
     const c = w.device('c');
     await c.start(); await c.tap('t');
     const from = (await c.read()).game.strikeFrom;
@@ -308,11 +316,11 @@ const cases = {
     b.events_();
     await b.store.gameForcePull(b.dbx);
     const r = await b.read();
-    check('own is what Dropbox has', r.game.story.walked === 1 && L.canon(r.game) === L.canon(w.file().game));
+    check('own is what Dropbox has', lr(r.game).walked === 1 && L.canon(r.game) === L.canon(w.file().game));
     check('nothing is uploaded, a safety copy is kept', w.uploads === uploads && b.disk.data.get('safety') === own);
     check('the story counts as sent', r.local.sentSeq === r.local.playSeq && r.local.pending === null && !r.local.continued);
     await b.walk();
-    for (const [name, text] of [['damaged', '{"format":"lantern-road"'], ['newer', JSON.stringify({ format: 'lantern-road', game: { v: 2 } })]]){
+    for (const [name, text] of [['damaged', '{"format":"lantern-road"'], ['newer', JSON.stringify({ format: 'lantern-road', game: { v: 3 } })]]){
       w.put(GAME, text);
       await b.store.gameForcePull(b.dbx);
       check(name + ' file: own stays', (await story(b)).walked === 2 && w.files.get(GAME).text === text);
@@ -329,7 +337,7 @@ const cases = {
     const link = (await local(a)).linkNo;
     await a.sync();
     let r = await a.read();
-    check('nothing is written after the download', r.game.story.walked === 0 && r.local.known === '' && r.local.linkNo === link + 1 && r.local.lastError === '');
+    check('nothing is written after the download', lr(r.game).walked === 0 && r.local.known === '' && r.local.linkNo === link + 1 && r.local.lastError === '');
     a.dbx.download = download; a.connected = true;
     await a.walk(); await a.walk();
     a.beforeUpload = () => a.disconnect();
@@ -346,7 +354,7 @@ const cases = {
     w.put(GAME, '{"format":"lantern-road","game":{"v":1}}');
     a.failText = true;
     await a.sync();
-    check('no copy, no replacing', (await local(a)).lastError !== '' && copies().length === 0 && w.file().game.v === 1 && !w.file().game.story);
+    check('no copy, no replacing', (await local(a)).lastError !== '' && copies().length === 0 && w.file().game.v === 1 && !w.file().game.packs);
     a.failText = false;
     const real = a.dbx.upload;
     a.dbx.upload = async () => { throw new TypeError('Failed to fetch'); };
@@ -366,7 +374,7 @@ const cases = {
     const { w, a } = await pair();
     await a.walk();
     const good = w.files.get(GAME).text;
-    for (const [task, change] of [['t2', g => { g.v = 2; }], ['t3', g => { g.content = 99; }]]){
+    for (const [task, change] of [['t2', g => { g.v = 3; }], ['t3', g => { g.v = 1; g.content = 99; }]]){
       const text = JSON.parse(good); change(text.game);
       w.put(GAME, JSON.stringify(text));
       const uploads = w.uploads, now = w.files.get(GAME).text;
@@ -380,7 +388,7 @@ const cases = {
       await a.sync();
       check('a readable file ends it', !(await local(a)).newer && (await story(a)).walked === 1);
     }
-    const text = JSON.parse(good); text.game.v = 2; w.put(GAME, JSON.stringify(text));
+    const text = JSON.parse(good); text.game.v = 3; w.put(GAME, JSON.stringify(text));
     await a.sync(); await a.disconnect();
     check('a disconnect ends it too', !(await local(a)).newer);
   },
@@ -401,20 +409,20 @@ const cases = {
     a.enabled = false; await a.sync(); await a.store.gameForcePush(a.dbx); await a.store.gameForcePull(a.dbx);
     a.enabled = true; a.book = null; await a.sync();
     check('off or without a book: no request', w.requests === requests);
-    await makeStore(L, fakeDatabase().idb, {}, () => {}).gameStep(a.dbx);
+    await makeStore(L, Story, fakeDatabase().idb, {}, () => {}).gameStep(a.dbx);
     check('no host: no request', w.requests === requests);
     a.book = BOOK; a.eventsFail = true;
     await a.sync();
-    check('no events: an error and no upload', (await local(a)).lastError !== '' && w.file().game.story.walked === 0);
+    check('no events: an error and no upload', (await local(a)).lastError !== '' && lr(w.file().game).walked === 0);
   },
   async 'class and hooks'(){
     const { a, b } = await pair();
-    await a.act(g => { g.story.classId = 'mage'; }); await a.sync(); await b.sync();
+    await a.act(g => { g.class = ['mage', 0, 0]; }); await a.sync(); await b.sync();
     check('the class goes to the character', b.classes.join() === 'mage', b.classes);
-    const before = (await b.read()).game.story.at;
+    const before = lr((await b.read()).game).at;
     await b.store.change(held => { b.store.noteAction(held, 5, 'b'); return held; });
     const r = await b.read();
-    check('noteAction: number, time after the last one, device', r.local.playSeq === 1 && r.game.story.at === before + 1 && r.game.story.dev === 'b');
+    check('noteAction: number, time after the last one, device', r.local.playSeq === 1 && lr(r.game).at === before + 1 && lr(r.game).dev === 'b');
     b.store.askSync();
     check('askSync reaches the host', b.asked === 1);
   },
@@ -442,7 +450,7 @@ const cases = {
     const marks = w.file().replace.split(' ');
     check('the marks, newest first', marks.length === 2 && marks[1] === first, marks);
     await a.sync(); await b.sync();
-    check('the newer push stays', w.file().game.story.walked === 3 && (await story(b)).walked === 3 && (await local(a)).pending === null);
+    check('the newer push stays', lr(w.file().game).walked === 3 && (await story(b)).walked === 3 && (await local(a)).pending === null);
     const kept = w.file().replace;
     await a.walk(); await a.sync();
     check('without pending the marks are passed on', w.file().replace === kept);
@@ -455,7 +463,7 @@ const cases = {
     for (let i = 0; i < 5; i++) await b.walk();
     b.connected = true;
     await b.store.gameForcePull(b.dbx);
-    check('only the normal step: the further story stays', (await story(b)).walked === 5 && w.file().game.story.walked === 5);
+    check('only the normal step: the further story stays', (await story(b)).walked === 5 && lr(w.file().game).walked === 5);
   },
   async 'no game anywhere ends the error'(){
     const w = world(), a = w.device('a');
@@ -467,7 +475,7 @@ const cases = {
   async 'pending without the game connected'(){
     const { w, a } = await pair();
     const copy = L.newGame(START, 'UTC', 'a', 'copy');
-    copy.story.prologueWalked = 1;
+    lr(copy).prologueWalked = 1;
     a.connected = false;   // the game switched off, the file is still known
     w.now += 1000; await a.store.importGame(copy, false);
     check('restore sets pending while the file is known', (await local(a)).pending !== null);
@@ -503,7 +511,7 @@ const cases = {
     a.connected = true; await a.sync(); await b.sync();
     for (const d of [a, b]){
       const rows = (await d.read()).game.strikes.filter(r => r[1] === 't');
-      check('one row on ' + d.name, JSON.stringify(rows) === JSON.stringify([[20261220, 't', 1, 1, 1]]), rows);
+      check('one row on ' + d.name, JSON.stringify(rows) === JSON.stringify([[20261220, 't', [[1, '1', 0]]]]), rows);
     }
   },
   async 'a force push does not lift the strike cap'(){
@@ -568,7 +576,7 @@ const cases = {
     check('counted', ['t', 'u', 'x'].every(k => taps(g, 20261220, k) === 1), g.strikes);
   },
   async 'the Shade measures again only before the first sync'(){
-    const odd = d => d.store.change(held => { held.game.story.shades = [{ stage: 1, health: 999, carried: 0, fellBy: null, vow: null }]; return held; });
+    const odd = d => d.store.change(held => { lr(held.game).shades = [{ stage: 1, health: 999, carried: 0, fellBy: null, vow: null }]; return held; });
     const health = async d => (await story(d)).shades[0].health;
     const w = world(), a = w.device('a');
     await a.start(); await odd(a); await a.store.countNow({ full: true });
@@ -581,18 +589,106 @@ const cases = {
     check('nor in a later step', await health(a) === 999);
     const b = w.device('b');
     await b.start(); await odd(b); await b.walk(); await b.walk(); await odd(b);
-    b.store.change(held => { held.game.story.walked = 0; return held; });
+    b.store.change(held => { lr(held.game).walked = 0; return held; });
     w.put(GAME, w.files.get(GAME).text.replace('"health":999', '"health":998'));
     await b.sync();
     check('nor at a first contact with a file', [998, 999].includes(await health(b)), await health(b));
   },
   async 'quick count while newer'(){
     const { w, a } = await pair();
-    const text = w.file(); text.game.v = 2; w.put(GAME, JSON.stringify(text));
+    const text = w.file(); text.game.v = 3; w.put(GAME, JSON.stringify(text));
     await a.sync();
     const before = a.disk.data.get('game');
     await a.tap('z');
     check('nothing is counted', a.disk.data.get('game') === before);
+  },
+  async 'a file of version 1'(){
+    const w = world(), a = w.device('a'), b = w.device('b');
+    const v1 = JSON.parse(source('tests/fixtures/lantern/backup-with-game.json')).lantern, walked = lr(L.parseFile(v1).game).walked;
+    w.now = v1.saved + DAY;
+    const text = JSON.stringify({ format: 'lantern-road', savedAt: 1, deviceId: 'old', replace: null, game: v1 });
+    w.put(GAME, text);
+    await a.sync();
+    check('it is taken with its story', v1.v === 1 && (await story(a)).walked === walked && (await a.read()).game.v === 2);
+    await a.act(g => { lr(g).prologueWalked = Math.max(1, lr(g).prologueWalked); });
+    await a.tap('t'); await a.sync();
+    check('the file is version 2 after the first change', w.file().game.v === 2 && lr(w.file().game).walked === walked);
+    // The other device still holds version 1 and has played on under it.
+    const own = JSON.parse(JSON.stringify(v1));
+    b.disk.data.set('game', JSON.stringify(own));
+    b.disk.data.set('local', { known: own.gameId, newer: true });   // 1.11 had met the file of version 2
+    await b.tap('u'); await b.sync(); await a.sync();
+    check('both go on together', await equal(a, b) && (await story(b)).walked === walked && !(await local(b)).newer);
+    const all = (await a.read()).game.strikes.map(s => s[1]);
+    check('the strikes of both are there', all.includes('t') && all.includes('u'), all);
+    check('the old text is kept on the device that had it', JSON.parse(b.disk.data.get('v1')).v === 1 && !a.disk.data.has('v1'));
+  },
+  async 'the flag of 1.11 and a file that is really too new'(){
+    const { w, a } = await pair();
+    const newer = JSON.stringify({ format: 'lantern-road', game: { v: 3 } });
+    w.put(GAME, newer);
+    a.disk.data.set('local', Object.assign({}, a.disk.data.get('local'), { newer: true, newerThan: 0 }));
+    a.offline = true;
+    await a.tap('t');
+    check('without a connection the game goes on', taps((await a.read()).game, L.dayOf(w.now, 'UTC'), 't') === 1);
+    a.offline = false;
+    await a.sync();
+    check('then it waits, and the file is untouched', (await local(a)).newer && w.files.get(GAME).text === newer && taps((await a.read()).game, L.dayOf(w.now, 'UTC'), 't') === 1);
+  },
+  async 'a package on two devices'(){
+    const { w, a, b } = await pair();
+    const moss = bookOf([[1, ['m1', 'm2']]], 1), info = { id: 'moss', version: 1, title: 'Moss', author: 'Ann', content: 1 };
+    a.store.usePacks({ books: () => ({ moss: moss }), ready: () => Promise.resolve() });
+    const m = async d => L.packOf((await d.read()).game, 'moss');
+    const walk = d => d.act(g => { const s = L.storyOf(g, 'moss'); s.prologueWalked = 1; s.walked++;
+      s.choices.push({ scene: 'm' + s.walked, choice: d.name, tier: null, dice: null, bonus: 0, target: 0, skill: false, ally: null, at: w.now }); });
+    const asked = a.asked;
+    await a.store.install(info); await a.store.activate('moss');
+    check('each step asks for a sync', a.asked === asked + 2, a.asked - asked);
+    await walk(a); await a.sync(); await b.sync();
+    check('the other device has it and names the missing files', await equal(a, b) && (await b.store.missingPacks()).map(x => x.id).join() === 'moss');
+    check('no "continued" for the device that only received', !(await local(b)).continued);
+    await b.tap('t'); await b.sync(); await a.sync();
+    const day = L.dayOf(w.now, 'UTC');
+    check('without the files it strikes, and nothing is lost', taps((await a.read()).game, day, 't') === 1 && await equal(a, b));
+    // Both walk the package offline: one story wins, and the other device is told.
+    a.offline = b.offline = true;
+    await walk(a); await walk(b); await walk(b);
+    a.offline = b.offline = false;
+    await b.sync(); await a.sync(); await b.sync();
+    check('the further story of the package wins', (await m(a)).story.walked === 3 && await equal(a, b));
+    check('and it is told where one was dropped', (await local(a)).continued && !(await local(b)).continued);
+    check('The Lantern Road is untouched', (await story(a)).walked === 0 && (await story(a)).prologueWalked === 1);
+
+    await a.store.uninstall('moss'); await a.sync(); await b.sync();
+    check('uninstalled on both, the memory stays', (await m(b)).on[0] === 0 && (await m(b)).story.walked === 3 && (await b.store.missingPacks()).length === 0);
+    await a.store.install(info); await a.sync(); await b.sync();
+    check('installed again it goes on', (await m(b)).on[0] === 1 && (await m(b)).story.walked === 3);
+
+    b.offline = true;
+    await a.store.forget('moss'); await a.sync();
+    w.files.delete(GAME);   // somebody removed the file: b makes it again, still with the story
+    b.offline = false;
+    await b.sync();
+    check('the file is made again with the old story', L.packOf(w.file().game, 'moss').story !== null);
+    await a.sync(); await b.sync();
+    check('a forgotten story does not come back', (await m(a)).story === null && (await m(b)).story === null && await equal(a, b));
+    await b.store.install(info); await b.sync(); await a.sync(); await b.sync();
+    check('a new install starts at the beginning', (await m(a)).story.walked === 0 && await equal(a, b));
+    await b.store.gameForcePush(b.dbx); await a.sync(); await b.sync();
+    check('a force push brings all packages', await equal(a, b) && (await m(a)).on[0] === 1);
+  },
+  async 'the files of a package are still being read'(){
+    const { w, a, b } = await pair();
+    await a.store.install({ id: 'moss', version: 1, title: 'Moss', content: 1 }); await a.store.activate('moss'); await a.sync();
+    let shelf = null, asked = 0;
+    a.store.usePacks({ books: () => shelf, ready: async () => { asked++; if (asked > 1) shelf = {}; } });
+    await b.tap('t'); await b.sync();
+    const uploads = w.uploads;
+    await a.sync();
+    check('the step waits and writes nothing', w.uploads === uploads && taps((await a.read()).game, L.dayOf(w.now, 'UTC'), 't') === 0 && !(await local(a)).lastError);
+    await a.sync(); await b.sync();
+    check('the next one brings it', taps((await a.read()).game, L.dayOf(w.now, 'UTC'), 't') === 1 && await equal(a, b));
   },
   random: randomRuns, glue: syncGlue
 };
@@ -632,13 +728,13 @@ async function randomRuns(){
     if (!await equal(...D) || !L.same(game, w.file().game)) bad.diverged.push(run);
     uploads += w.uploads;
     if (replaced) continue;
-    if (game.story.walked < best) bad.progress.push(run);
+    if (lr(game).walked < best) bad.progress.push(run);
     const groups = new Map();
     for (const e of D.flatMap(d => d.own)){ const k = L.dayOf(e.ts, 'UTC') + '|' + e.taskId; groups.set(k, (groups.get(k) || 0) + 1); tapsDone++; }
     for (const [key, n] of groups){
       const [day, task] = key.split('|'), want = Math.min(3, n);
       if (taps(game, +day, task) !== want) bad.lost.push(run);
-      const most = online ? strikes(game, +day, task) : Math.max(...game.strikes.filter(r => r[0] === +day && r[1] === task).map(r => r[3]));
+      const most = online ? strikes(game, +day, task) : strikes(game, +day, task);
       if (online ? most !== want : most > want) bad.twice.push(run);
     }
   }

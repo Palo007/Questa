@@ -5,18 +5,27 @@
 // The app gives everything it knows through use(host); no app globals here.
 //   events({from}) -> promise of log records, null when the read failed
 //   tasks(), tags(), pause() -> {paused, pausedDays, pausedAt?}
-//   book() -> {stages, finds} or null, now(), zone(), dev()
+//   book() -> the book of The Lantern Road (LanternStory.load), or null while it is not loaded or the game is off
+//   now(), zone(), dev()
 //   connected() (optional) -> true while Dropbox is connected with the game on
 //   enabled() (optional) -> false when the game is off
 //   setClass(classId, rebornAt) (optional), called after each good sync step; writes only a new class
 //   reborn() (optional) -> [time, class] of the character's last rebirth, or null
 //   askSync() (optional), asks for a sync round with the usual delay
+// The books of story packages come from usePacks({books, ready}):
+//   books() -> {packId: LanternStory.makeBook([book], manifest.content)} of the packages whose files are here,
+//     or null while they are still being read; a package whose files are gone is left out
+//   ready() -> promise that settles when books() is not null any more
 var LanternStore = (function(){   // var: after a failed load typeof LanternStore is still safe
   const L = typeof Lantern !== "undefined" ? Lantern : require('./lantern.js');
+  const storyModule = () => typeof LanternStory !== "undefined" ? LanternStory : require('./lantern-story.js');   // loads after this file
   const DB_NAME = 'questa-lantern';
+  const DB_VERSION = 2;       // 1.11 asks for 1 and gets nothing, so an old tab can't write over a game of version 2
+  const READS = 2;            // the version of the saved game this build can read
   const STORE = 'kv';
   const TICK = 'questa.lantern.tick';
   const OPEN_MS = 5000;
+  const BLOCKED_MS = 1000;
   const DAY_MS = 86400000;
   const PACE_DAYS = 14;
   const GAME_PATH = '/lantern/game.json';
@@ -25,6 +34,7 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
   const MARKS = 10;
 
   let host = null;
+  let packs = { books: () => ({}), ready: () => Promise.resolve() };
   let opened = null;          // promise of the connection, null when there is none
   const listeners = [];
 
@@ -42,9 +52,11 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
       const finish = db => { if (!done){ done = true; clearTimeout(timer); resolve(db); } };
       const timer = setTimeout(() => finish(null), OPEN_MS);
       try {
-        const request = indexedDB.open(DB_NAME, 1);
-        request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-        request.onblocked = () => finish(null);
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+        request.onupgradeneeded = () => {
+          if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE);
+        };
+        request.onblocked = () => { setTimeout(() => finish(null), BLOCKED_MS); };   // another tab may just be closing it
         request.onerror = () => finish(null);
         request.onsuccess = () => {
           const db = request.result;
@@ -58,16 +70,20 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
 
   // ---------------------------------------------------------------- held values
 
+  // newer: the file in Dropbox is too new for a build that reads game version newerThan.
   const emptyLocal = () => ({ known: '', pending: null, linkNo: 0, playSeq: 0, sentSeq: 0, continued: false,
-    newer: false, lastError: '', badRev: '', deathNoted: false, comebackOpen: null, pausedFrom: 0, pausedTo: 0 });
+    newer: false, newerThan: 0, lastError: '', badRev: '', deathNoted: false, comebackOpen: null, pausedFrom: 0, pausedTo: 0 });
 
   const blocked = () => ({ status: 'blocked', game: null, local: emptyLocal(), notes: [] });
 
   // A fresh copy of what is stored, safe for the caller to change.
   function unpack(got){
     const parsed = got.game === undefined ? { result: 'none', game: null } : L.parse(got.game);
-    return { status: parsed.result, game: parsed.game,
-      local: Object.assign(emptyLocal(), structuredClone(got.local)),
+    const local = Object.assign(emptyLocal(), structuredClone(got.local));
+    // Set by an older build: this one may be able to read the file. The next sync step looks again.
+    const wasNewer = local.newer && local.newerThan < READS;
+    if (wasNewer) local.newer = false;
+    return { status: parsed.result, game: parsed.game, local: local, wasNewer: wasNewer,
       notes: structuredClone(got.notes || []), copy: got.safety };
   }
 
@@ -82,19 +98,24 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
       wrote = true;
     };
     if (next.keepSafety && got.game !== undefined) set('safety', got.game);
-    if (next.dropSafety) set('safety', null);
+    if (next.dropSafety) for (const key of ['safety', 'v1']) set(key, null);
     if (!broken || next.replaceBroken){
       const text = next.game ? L.canon(next.game) : null;
       const before = broken ? got.game : old.game && L.canon(old.game);
-      if (text !== before) set('game', text);
+      if (text !== before){
+        // The step up from version 1: its text is kept once, apart from the user's safety copy.
+        if (!broken && old.game && text !== null && got.v1 === undefined && JSON.parse(got.game).v === 1) set('v1', got.game);
+        set('game', text);
+      }
     }
     for (const key of ['local', 'notes']){
-      if (next[key] && JSON.stringify(next[key]) !== JSON.stringify(old[key])) set(key, next[key]);
+      const stale = key === 'local' && old.wasNewer;
+      if (next[key] && (stale || JSON.stringify(next[key]) !== JSON.stringify(old[key]))) set(key, next[key]);
     }
     return wrote;
   }
 
-  // One transaction: get the three keys, then fn(held) without waiting, then put.
+  // One transaction: get the keys, then fn(held) without waiting, then put.
   function transact(db, mode, fn){
     return new Promise((resolve, reject) => {
       let tx;
@@ -112,7 +133,7 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
           tx.abort();
         }
       };
-      for (const key of ['game', 'local', 'safety', 'notes']){
+      for (const key of ['game', 'local', 'safety', 'v1', 'notes']){
         const request = store.get(key);
         request.onsuccess = () => {
           got[key] = request.result;
@@ -156,8 +177,47 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
 
   const onChange = cb => { listeners.push(cb); };
   const use = h => { host = h; };
-  // Gear can be bought before the story begins.
-  const started = game => !!game && (game.story.prologueWalked > 0 || game.story.open !== null || !!game.gear || !!game.hero);
+  const started = game => !!game && L.started(game);
+
+  // ---------------------------------------------------------------- books
+
+  const usePacks = p => { packs = p; };
+
+  // The books on this device, {packId: book}.
+  function books(){
+    const road = host && host.book();
+    return Object.assign({}, packs.books(), road ? { [L.LANTERN_ROAD]: road } : {});
+  }
+
+  // Waits for the packages, but not for ever.
+  async function packsReady(){
+    if (packs.books() !== null) return;
+    let timer;
+    const late = new Promise(resolve => { timer = setTimeout(resolve, OPEN_MS); });
+    try { await Promise.race([packs.ready(), late]); }
+    catch (e) { console.warn('lantern packages', e); }
+    finally { clearTimeout(timer); }
+  }
+
+  // What Lantern.count needs of the active story's book; stages and finds are null without its files.
+  // Null while that book is still being loaded: a count now would send the strikes past the Shade.
+  function countParts(game){
+    const id = L.activePack(game);
+    if (id !== '' && !(id === L.LANTERN_ROAD ? host.book() : packs.books())) return null;
+    return storyModule().countParts(game, books());
+  }
+
+  const isOff = () => !host || !!host.enabled && !host.enabled();
+
+  // The packages that are on in the game but have no files here: [{id, version, title, author}].
+  async function missingPacks(){
+    await packsReady();
+    const held = await read();
+    if (held.status !== 'ok' || packs.books() === null) return [];
+    const here = books();
+    return held.game.packs.filter(([id, p]) => id !== L.LANTERN_ROAD && p.on[0] === 1 && !here[id])
+      .map(([id, p]) => ({ id: id, version: p.name[0], title: p.name[1], author: p.name[2] }));
+  }
 
   // ---------------------------------------------------------------- days
 
@@ -230,8 +290,6 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
 
   // ---------------------------------------------------------------- strike notes
 
-  const tapsOf = (rows, day, task) => Math.max(0, ...rows.filter(r => r[0] === day && r[1] === task).map(r => r[4]));
-
   // The events that struck as taps from..to of a task on a day, chosen as Lantern.count does.
   function struckBy(events, game, day, task, from, to){
     const seen = new Set();
@@ -262,20 +320,20 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
   // The older notes of today, plus what struck now.
   function strikeNotes(notes, before, after, events, today){
     const out = notes.filter(n => n.day >= today);
-    for (const row of after.strikes){
-      const [day, task, stage, strikes, taps] = row;
-      const old = before.strikes.find(r => r[0] === day && r[1] === task && r[2] === stage);
-      if (day !== today || old && old[3] === strikes) continue;
+    const id = L.activePack(after), shades = id ? L.storyOf(after, id).shades : [];
+    for (const [day, task, hits] of after.strikes){
+      const old = before.strikes.find(r => r[0] === day && r[1] === task);
+      const from = old ? old[2].length : 0;
+      if (day !== today || hits.length <= from) continue;
       let note = out.find(n => n.day === day && n.task === task);
       if (!note){
         note = { day: day, task: task, title: task === '' ? 'Every daily of the day' : 'A task', bonus: [] };
         out.push(note);
       }
       if (task === '') continue;
-      const from = tapsOf(before.strikes, day, task);
-      const shade = after.story.shades.find(s => s.stage === stage);
+      const shade = shades.find(s => L.ref(id, s.stage) === hits[from][1]);
       const vow = shade && shade.vow ? shade.vow[0] : null;
-      struckBy(events, after, day, task, from, taps).forEach((e, i) => {
+      struckBy(events, after, day, task, from, hits.length).forEach((e, i) => {
         if (e.title.trim()) note.title = e.title;
         note.bonus = [...new Set(note.bonus.concat(bonusNames(e, from + i, vow)))];
       });
@@ -295,9 +353,11 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
   const historyFrom = () => host.now() - (PACE_DAYS + 2) * DAY_MS;
   const fullFrom = startDay => Math.min(historyFrom(), dayNumberToUtc(startDay) - 2 * DAY_MS);
 
-  // Counts into held; returns the report of Lantern.count.
-  function countInto(held, records, book, opts){
+  // Counts into held; returns the report of Lantern.count, or null (nothing changed) while the book is not loaded.
+  function countInto(held, records, opts){
     const { full, step, fitShade } = opts;
+    const parts = countParts(held.game);
+    if (!parts) return null;
     const born = host.reborn && host.reborn();
     if (born) held.game = L.rebirth(held.game, born[1], born[0]);   // it may have been on another device
     const game = held.game, local = held.local;
@@ -317,7 +377,7 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
     const out = L.count(game, {
       events: events, history: history, now: now, zone: device,
       pausedDays: pausedDays(local, pause.pausedDays, today), pausedNow: !!pause.paused,
-      virtueOf: virtueByTask(game, tasks, host.tags()), stages: book.stages, finds: book.finds,
+      virtueOf: virtueByTask(game, tasks, host.tags()), stages: parts.stages, finds: parts.finds,
       random: randomTexts(), fullLantern: fullLantern(events, tasks, now, device), fitShade: fitShade });
     held.notes = strikeNotes(held.notes, game, out.game, events, today);
     held.game = out.game;
@@ -327,32 +387,85 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
   // full: from startDay, else from the day before yesterday. step: called by the sync step.
   // Returns the report, or null when nothing was counted.
   async function countNow(opts){
-    const full = !!(opts && opts.full), step = !!(opts && opts.step);
+    if (isOff()) return null;
+    await packsReady();
     const seen = await read();
-    const book = host.book();
-    if (seen.status !== 'ok' || seen.local.newer || !book) return null;
+    // After a time in which nothing was counted, everything is.
+    const full = !!(opts && opts.full) || seen.wasNewer, step = !!(opts && opts.step);
+    if (seen.status !== 'ok' || seen.local.newer || !countParts(seen.game)) return null;
     const records = await readEvents(full ? fullFrom(seen.game.startDay) : historyFrom());
     if (!records) return null;
     let report = null;
     const after = await change(held => {
       if (held.status !== 'ok' || held.local.newer) return null;
-      report = countInto(held, records, book, { full: full, step: step, fitShade: !held.local.known });
-      return held;
+      report = countInto(held, records, { full: full, step: step, fitShade: !held.local.known });
+      return report && held;
     });
     return after.status === 'ok' ? report : null;
   }
 
   // ---------------------------------------------------------------- actions of the user
 
-  // Every step of the story calls this inside its change(), and askSync() after it.
+  // Every step of the active story calls this inside its change(), and askSync() after it. Not for gear,
+  // looks and links, which only set saved, and not for the steps of packages below.
   function noteAction(held, now, dev){
-    const story = held.game.story;
+    const id = L.activePack(held.game);
+    if (!id) return;
+    const story = L.storyOf(held.game, id);
     held.local.playSeq++;
     story.at = Math.max(now, story.at + 1);
     story.dev = dev;
   }
 
   function askSync(){ if (host && host.askSync) host.askSync(); }
+
+  // One step with a package: make(game, now) gives the new game, or null to refuse. False when nothing was stored.
+  async function packStep(make, opts){
+    let done = false;
+    const after = await change(held => {
+      done = false;
+      if (held.local.newer) return null;
+      const empty = held.status === 'none' && !!opts && !!opts.create;
+      if (held.status !== 'ok' && !empty) return null;
+      const next = make(empty ? L.newGame(host.now(), host.zone(), host.dev(), newId()) : held.game, host.now());
+      // A wrong value from the caller would make the whole game unreadable.
+      if (!next || L.parse(L.canon(next)).result !== 'ok') return null;
+      held.game = next;
+      if (opts && opts.keepSafety) held.keepSafety = true;
+      done = true;
+      return held;
+    });
+    if (!done || after.status !== 'ok') return false;
+    askSync();
+    return true;
+  }
+
+  // Call after the files are stored; also for an update and for the files on a second device.
+  // info: {id, version, title, author, content} from the manifest. Begins a game when there is none.
+  const install = info => packStep((game, now) =>
+    L.install(game, info.id, info.version, info.title, info.author || '', info.content, now), { create: true });
+
+  // The memory stays. The caller deletes the files after it.
+  const uninstall = id => packStep((game, now) => L.packOf(game, id) && L.uninstall(game, id, now));
+
+  // id '' = no story.
+  const activate = id => packStep((game, now) => {
+    const pack = L.packOf(game, id);
+    return id === '' || pack && pack.on[0] === 1 ? L.activate(game, id, now) : null;
+  });
+
+  // The whole game becomes the safety copy first. Refused when there is nothing to forget,
+  // so a second tap does not replace that copy.
+  const forget = id => packStep((game, now) => {
+    const pack = L.packOf(game, id);
+    return pack && (pack.on[0] === 1 || pack.story || pack.gear.length || pack.finds.length) ? L.forget(game, id, now) : null;
+  }, { keepSafety: true });
+
+  // Refused without a story, and at the last run.
+  const restart = id => packStep((game, now) => {
+    const next = L.restartStory(game, id, now);
+    return L.same(game, next) ? null : next;
+  });
 
   // ---------------------------------------------------------------- sync step
   // dbx: download(path) -> null or {text, rev}; upload(path, text, rev) replaces that rev, without
@@ -372,16 +485,16 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
     return after;
   }
 
-  // Runs work({book, linkNo}). Nothing happens while the game is off; an error goes to local.lastError.
+  // Runs work({linkNo}). Nothing happens while the game is off; an error goes to local.lastError.
   async function guarded(dbx, work){
     let linkNo = null;
     try {
-      const book = host && host.book();
-      if (!book || host.enabled && !host.enabled()) return;
+      if (isOff()) return;
+      await packsReady();
       const seen = await read();
-      if (seen.status === 'blocked') return;
+      if (seen.status === 'blocked' || !(seen.game ? countParts(seen.game) : host.book())) return;
       linkNo = seen.local.linkNo;
-      await work({ book: book, linkNo: linkNo });
+      await work({ linkNo: linkNo });
     } catch (e) {
       if (e instanceof Stop || linkNo === null) return;
       const text = dbx.errorText ? dbx.errorText(e) : String(e && e.message || e);
@@ -401,7 +514,10 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
       replace: parsed.game && typeof wrapper.replace === 'string' ? wrapper.replace : null };
   }
 
-  const setNewer = (job, value) => changeLinked(job.linkNo, held => { held.local.newer = value; return held; });
+  const setNewer = (job, value) => changeLinked(job.linkNo, held => {
+    Object.assign(held.local, { newer: value, newerThan: value ? READS : 0 });
+    return held;
+  });
 
   // A copy in Dropbox before a damaged file is replaced, once per rev.
   async function keepDamaged(dbx, job, remote){
@@ -426,20 +542,23 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
 
   // Merges the remote game into held.
   function join(held, remote){
-    const own = held.game, local = held.local;
-    // The file was made again while a push waits: no first contact, the push still goes over it.
-    const remade = !!own && local.known !== '' && local.known !== remote.gameId && local.pending !== null;
-    const first = local.known !== remote.gameId && !remade;
+    const local = held.local;
+    let own = held.game;
+    // First contact only while no file is known. With another gameId the file was deleted and made again:
+    // a normal merge, or a forgotten story would come back.
+    const first = local.known === '';
     // Its mark is in the file: that upload had arrived, only its answer was lost.
-    if (first || !remade && marksOf(remote.replace).includes(local.pending)) local.pending = null;
+    if (first || marksOf(remote.replace).includes(local.pending)) local.pending = null;
     local.known = remote.gameId;
     if (!own){ held.game = remote.game; return; }
-    if (remade) own.gameId = remote.gameId;
-    if (local.pending) own.epoch = Math.max(own.epoch, remote.game.epoch) + 1;
+    if (!first) own.gameId = remote.gameId;
+    if (local.pending) own = L.raise(own, remote.game);
     held.game = L.merge(own, remote.game, first ? 'FIRST' : 'SYNC');
-    const story = held.game.story;
-    if (local.playSeq > local.sentSeq && !isPrefix(own.story.choices, story.choices)) local.continued = true;
-    if (!L.same(own, Object.assign({}, own, { story: story }))) local.sentSeq = local.playSeq;
+    const storyAfter = id => L.storyOf(held.game, id);
+    const dropped = own.packs.some(([id, p]) => p.story && !isPrefix(p.story.choices, (storyAfter(id) || { choices: [] }).choices));
+    if (local.playSeq > local.sentSeq && dropped) local.continued = true;
+    const stories = own.packs.map(([id, p]) => [id, Object.assign({}, p, { story: storyAfter(id) })]);
+    if (!L.same(own, Object.assign({}, own, { packs: stories }))) local.sentSeq = local.playSeq;
   }
 
   // Merge, count and store in one transaction. Returns what to upload, or null.
@@ -455,7 +574,7 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
       if (remote.game) join(held, { game: remote.game, gameId: remote.game.gameId, replace: remote.replace });
       else if (send) local.known = held.game.gameId = newId();
       else local.lastError = '';
-      countInto(held, records, job.book, { full: true, step: true, fitShade: fitShade });
+      if (!countInto(held, records, { full: true, step: true, fitShade: fitShade })) throw new Stop();   // the next step does it
       if (send) out = { game: held.game, pending: local.pending, playSeq: local.playSeq };
       return held;
     });
@@ -481,17 +600,17 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
   }
 
   async function confirmSent(job, out){
-    let story = out.game.story;
+    let cls = out.game.class;
     await changeLinked(job.linkNo, held => {
       const local = held.local;
-      if (held.game) story = held.game.story;   // it may have gone on during the upload
+      if (held.game) cls = held.game.class;   // it may have gone on during the upload
       local.sentSeq = out.playSeq;
       if (local.pending === out.pending) local.pending = null;
       local.lastError = '';
       local.newer = false;
       return held;
     });
-    if (story.classId !== null && host.setClass) host.setClass(story.classId, story.reborn ? story.reborn[0] : 0);
+    if (cls[0] !== '' && host.setClass) host.setClass(cls[0], cls[1]);
   }
 
   async function syncRounds(dbx, job){
@@ -534,7 +653,7 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
       const local = held.local;
       Object.assign(held, { game: remote.game, keepSafety: true, replaceBroken: true });
       Object.assign(local, { known: remote.game.gameId, pending: null, sentSeq: local.playSeq, lastError: '' });
-      countInto(held, records, job.book, { full: true, step: true, fitShade: false });
+      if (!countInto(held, records, { full: true, step: true, fitShade: false })) throw new Stop();
       return held;
     });
   });
@@ -568,14 +687,14 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
 
   // The Replace rule: the other devices follow, and the present game becomes the safety copy.
   function replaceOwn(held, file){
-    held.game = L.replaceWith(held.status === 'ok' ? held.game : null, file, host.now());
+    held.game = L.replaceGame(held.status === 'ok' ? held.game : null, file, host.now(), newId());
     if (held.local.known || host.connected && host.connected()) held.local.pending = newId();
     held.keepSafety = held.status !== 'none';   // also the raw text of a game we can't read
     held.replaceBroken = true;
   }
 
   const safetyGame = held => {
-    const parsed = held.copy === undefined ? null : L.parse(held.copy);
+    const parsed = held.copy === undefined ? null : L.parseFile(held.copy);
     return parsed && parsed.result === 'ok' ? parsed.game : null;
   };
   // When the game in the safety copy was last saved; 0 without a readable copy.
@@ -604,7 +723,7 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
       const own = held.status === 'ok' ? held.game : null;
       if (own && merge) held.game = L.merge(own, file, 'IMPORT');
       else if (merge){   // no readable own game: take the file, without pending
-        held.game = L.replaceWith(own, file, host.now());
+        held.game = L.replaceGame(null, file, host.now(), newId());
         held.keepSafety = held.status !== 'none';   // also the raw text of a game we can't read
       } else replaceOwn(held, file);
       held.replaceBroken = true;
@@ -616,21 +735,22 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
 
   // The hero of this device fell: the next scene can be the comeback.
   const noteFall = () => change(held => {
-    if (held.status !== 'ok' || held.game.story.classId === null) return null;
+    if (held.status !== 'ok' || held.game.class[0] === '') return null;
     // Past the last played fall, so that a slow clock does not swallow it (LanternStory.noteDeath).
     held.game.comeback = [Math.max(host.now(), held.game.comeback[0] + 1, held.game.comeback[1] + 1), held.game.comeback[1]];
     held.game.saved = Math.max(held.game.saved, host.now());
     return held;
   });
 
-  // Removes the game, the local notes and the safety copy. linkNo still counts up.
+  // Removes the game, the local notes, the safety copy and the kept text of version 1. linkNo still counts up.
   const reset = () => change(held => {
     const linkNo = held.local.linkNo + 1;
     return { game: null, local: Object.assign(emptyLocal(), { linkNo: linkNo }), notes: [],
       replaceBroken: true, dropSafety: true };
   });
 
-  return { use, read, change, onChange, countNow, started, noteAction, askSync, gameStep, gameForcePush, gameForcePull, unlink,
+  return { use, usePacks, books, packsReady, missingPacks, install, uninstall, activate, forget, restart,
+    read, change, onChange, countNow, started, noteAction, askSync, gameStep, gameForcePush, gameForcePull, unlink,
     exportGame, snapshotText, importGame, safetySaved, restoreSafety, noteFall, reset, newId };
 })();
 if(typeof module!=="undefined") module.exports=LanternStore;

@@ -380,28 +380,43 @@ def merge_an_subarray(inputs, subkey, conflicts):
 # --- the shared story game ("lantern"), a port of lantern.js -----------------
 # Parse, canonical text and merge must give the same text as the apps do
 # (tests/fixtures/lantern). Text is ordered by UTF-16 units, as in JavaScript.
-LANTERN_VERSION = 1
-LANTERN_CONTENT = 1
+LANTERN_VERSION = 2      # of the object; version 1 is read and stepped up
+LANTERN_CONTENT = 1      # of The Lantern Road's text
+_LANTERN_ROAD = "lantern-road"      # the pack that is built in
+_STEP = 1000000          # the runs of a story start at gen * _STEP
+_FILE_LIMIT = 900000     # of the counters in a game from a file
+_PACK_ID = "[a-z0-9][a-z0-9-]{1,38}[a-z0-9]"
 _SAFE_INT = 2 ** 53 - 1
 _MAX_TIME = 8640000000000000
 # A game nested deeper than this is damaged, so that no code here runs out of stack.
 _MAX_NEST = 1000
 
 
-def _shape(keys=(), child=None, each=None):
-    return {"keys": keys, "child": child or {}, "each": each}
+def _shape(keys=(), child=None, each=None, row=None):
+    return {"keys": keys, "child": child or {}, "each": each, "row": row}
 
+
+_GAME_KEYS = ("v", "gameId", "epoch", "saved", "zone", "startDay", "comeback", "class", "active",
+              "days", "strikeFrom", "strikes", "links", "taskLinks", "packs", "hero")
+_PACK_KEYS = ("gen", "burnt", "on", "name", "gear", "finds", "story")
+_STORY_KEYS = ("epoch", "run", "content", "at", "dev", "prologueWalked", "walked", "spent",
+               "burnt", "skillUsedStage", "allyUsedStage", "welcome", "open", "choices", "shades",
+               "memories", "items", "words")
+_OLD_GAME_KEYS = ("v", "content", "gameId", "epoch", "saved", "zone", "startDay", "comeback",
+                  "story", "days", "strikeFrom", "strikes", "finds", "links", "taskLinks",
+                  "gear", "hero")
+_OLD_STORY_KEYS = ("at", "dev", "classId", "reborn", "prologueWalked", "walked", "spent",
+                   "skillUsedStage", "allyUsedStage", "welcome", "open", "choices", "shades",
+                   "memories", "items", "words")
 
 _STORY_SHAPE = _shape(
-    ("at", "dev", "classId", "reborn", "prologueWalked", "walked", "spent", "skillUsedStage",
-     "allyUsedStage", "welcome", "open", "choices", "shades", "memories", "items", "words"),
+    _STORY_KEYS,
     {"open": _shape(("scene", "kind", "seed", "answered")),
      "choices": _shape(each=_shape(("scene", "choice", "tier", "dice", "bonus", "target",
                                     "skill", "ally", "at"))),
      "shades": _shape(each=_shape(("stage", "health", "carried", "vow", "fellBy")))})
-_GAME_KEYS = ("v", "content", "gameId", "epoch", "saved", "zone", "startDay", "comeback",
-              "story", "days", "strikeFrom", "strikes", "finds", "links", "taskLinks", "gear", "hero")
-_GAME_SHAPE = _shape(_GAME_KEYS, {"story": _STORY_SHAPE})
+_PACK_SHAPE = _shape(_PACK_KEYS, {"story": _STORY_SHAPE})
+_GAME_SHAPE = _shape(_GAME_KEYS, {"packs": _shape(each=_shape(row=(None, _PACK_SHAPE)))})
 
 
 def _u16(s):
@@ -456,8 +471,10 @@ def _write(v, shape=None):
     if isinstance(v, str):
         return _js_string(v)
     if isinstance(v, list):
-        each = shape and shape["each"]
-        return "[" + ",".join(_write(x, each) for x in v) + "]"
+        each, row = (shape["each"], shape["row"]) if shape else (None, None)
+        return "[" + ",".join(
+            _write(x, each or (row[i] if row and i < len(row) else None))
+            for i, x in enumerate(v)) + "]"
     if not isinstance(v, dict):
         return _js_number(v)
     known = [k for k in (shape["keys"] if shape else ()) if k in v]
@@ -467,6 +484,8 @@ def _write(v, shape=None):
 
 
 def lantern_canon(game):
+    if "hero" in game and not game["hero"]:     # an empty list is left out
+        game = {k: v for k, v in game.items() if k != "hero"}
     return _write(game, _GAME_SHAPE)
 
 
@@ -564,13 +583,12 @@ def _shade_ok(v):
                    vow=lambda w: w is None or _tuple(_text, _text)(w), fellBy=_text_or_null)
 
 
-def _check_story(s):
-    _record(s, at=_time, dev=_text, classId=_text_or_null, prologueWalked=_int, walked=_int,
-            spent=_int, skillUsedStage=_int, allyUsedStage=_int, welcome=_bool, open=_open_ok,
+def _check_story(s, **more):
+    """What both versions check in a story."""
+    _record(s, at=_time, dev=_text, prologueWalked=_int, walked=_int, spent=_int,
+            skillUsedStage=_int, allyUsedStage=_int, welcome=_bool, open=_open_ok,
             choices=_list_of(_choice_ok), shades=_list_of(_shade_ok), memories=_list_of(_text),
-            items=_list_of(_text), words=_list_of(_tuple(_text, _text)))
-    if "reborn" in s:   # only there after a rebirth
-        _need(_tuple(_time, _text)(s["reborn"]))
+            items=_list_of(_text), words=_list_of(_tuple(_text, _text)), **more)
     _sort_unique(s["shades"], lambda x: [x["stage"]])
     _sort_unique(s["words"], lambda x: [x[0]])
     s["memories"] = list(dict.fromkeys(s["memories"]))
@@ -578,30 +596,135 @@ def _check_story(s):
     return True
 
 
-def _check_game(g):
-    day_row = _tuple(_day, lambda v: type(v) is int and v in (0, 1), _list_of(_tuple(_text, _text)))
-    link_row = _tuple(_text, _text, _time)
-    _record(g, v=lambda x: type(x) is int and x == LANTERN_VERSION, content=_int, gameId=_text,
-            epoch=_int, saved=_time, zone=_text, startDay=_day, comeback=_tuple(_time, _time),
-            story=_check_story, days=_list_of(day_row), strikeFrom=_time,
-            strikes=_list_of(_tuple(_day, _text, _int, _int, _int)),
-            finds=_list_of(_tuple(_day, _text)), links=_list_of(link_row),
-            taskLinks=_list_of(link_row))
-    # Only there once there is gear or a look; an empty list is left out.
-    checks = {"gear": _tuple(_text, _text, lambda v: _int(v) and v >= 1, _time, _int),
-              "hero": link_row}
-    for name, check in checks.items():
-        if name in g:
-            _need(_list_of(check)(g[name]))
-            _sort_unique(g[name], lambda x: [x[0]])
-            if not g[name]:
-                del g[name]
+def _old_story_ok(s):
+    _check_story(s, classId=_text_or_null)
+    if "reborn" in s:   # only there after a rebirth
+        _need(_tuple(_time, _text)(s["reborn"]))
+    return True
+
+
+_DAY_ROW = _tuple(_day, lambda v: type(v) is int and v in (0, 1), _list_of(_tuple(_text, _text)))
+_LINK_ROW = _tuple(_text, _text, _time)
+_GEAR_ROW = _tuple(_text, _text, lambda v: _int(v) and v >= 1, _time, _int)  # item, virtue, level, at, stage
+_FIND_ROW = _tuple(_day, _text)
+_HIT = _tuple(_int, _text, lambda v: type(v) is int and (v == -1 or _int(v)))   # strikes, ref, run
+
+
+def _check_common(g, **more):
+    _record(g, gameId=_text, epoch=_int, saved=_time, zone=_text, startDay=_day,
+            comeback=_tuple(_time, _time), days=_list_of(_DAY_ROW), strikeFrom=_time,
+            links=_list_of(_LINK_ROW), taskLinks=_list_of(_LINK_ROW), **more)
     _sort_unique(g["days"], lambda x: [x[0]])
     for row in g["days"]:
         _sort_unique(row[2], lambda x: [x[0]])
+    _sort_unique(g["links"], lambda x: [x[0]])
+    _sort_unique(g["taskLinks"], lambda x: [x[0]])
+
+
+def _check_old_game(g):
+    """Version 1. A list that may be missing is there afterwards."""
+    for name in ("gear", "hero"):
+        g.setdefault(name, [])
+    _check_common(g, content=_int, story=_old_story_ok,
+                  strikes=_list_of(_tuple(_day, _text, _int, _int, _int)),
+                  finds=_list_of(_FIND_ROW), gear=_list_of(_GEAR_ROW), hero=_list_of(_LINK_ROW))
     _sort_unique(g["strikes"], lambda x: x[:3])
-    for name in ("finds", "links", "taskLinks"):
+    for name in ("finds", "gear", "hero"):
         _sort_unique(g[name], lambda x: [x[0]])
+
+
+def _pack_ok(p):
+    _record(p, gen=lambda v: _int(v) and v <= _STEP, burnt=_int,
+            on=_tuple(lambda v: type(v) is int and v in (0, 1), _time),
+            name=_tuple(_int, _text, _text), gear=_list_of(_GEAR_ROW), finds=_list_of(_FIND_ROW),
+            story=lambda s: s is None or _check_story(s, epoch=_int, run=_int, content=_int,
+                                                      burnt=_int))
+    _sort_unique(p["gear"], lambda x: [x[0]])
+    _sort_unique(p["finds"], lambda x: [x[0]])
+    return p["story"] is None or p["story"]["run"] // _STEP == p["gen"]
+
+
+def _check_game(g):
+    g.setdefault("hero", [])
+    _check_common(
+        g, v=lambda x: type(x) is int and x == LANTERN_VERSION,
+        **{"class": _tuple(_text, _time, _int)}, active=_tuple(_text, _time),
+        strikes=_list_of(_tuple(_day, _text, lambda v: _list_of(_HIT)(v) and len(v) <= 3)),
+        packs=_list_of(_tuple(lambda v: _text(v) and re.fullmatch(_PACK_ID, v) is not None,
+                              _pack_ok)),
+        hero=_list_of(_LINK_ROW))
+    _sort_unique(g["strikes"], lambda x: x[:2])
+    _sort_unique(g["packs"], lambda x: [x[0]])
+    _sort_unique(g["hero"], lambda x: [x[0]])
+
+
+def _check_counters(g):
+    """A made-up file must not push the counters to their end."""
+    _need(g["epoch"] <= _FILE_LIMIT)
+    for _, p in g["packs"]:
+        _need(p["gen"] <= _FILE_LIMIT)
+        story = p["story"]
+        if story is not None:
+            _need(story["epoch"] <= _FILE_LIMIT and story["run"] % _STEP <= _FILE_LIMIT)
+
+
+def _merge_unknown(out, known, objects):
+    """The keys of the objects that are not in known; in two of them: the greater text."""
+    for o in objects:
+        for k, v in o.items():
+            if k not in known and (k not in out or _u16(_write(v)) > _u16(_write(out[k]))):
+                out[k] = v
+
+
+def _hits_from_rows(rows, shades):
+    """Rows [day, task, stage, strikes, taps] to [day, task, hits]. What finds no free tap
+    goes to the Shade's carried."""
+    groups = {}
+    for r in rows:
+        groups.setdefault((r[0], r[1]), []).append(r)
+    out = []
+    for (day, task), group in groups.items():
+        hits = []
+        for _, _, stage, strikes, taps in sorted(group, key=lambda r: [r[4], r[2]]):
+            shade = next((x for x in shades if x["stage"] == stage), None)
+            free = min(taps, 3) - len(hits)
+            if free <= 0:
+                if shade is not None:
+                    shade["carried"] += strikes
+                continue
+            vow = shade["vow"] if shade is not None else None
+            each = 2 if task != "" and vow and vow[0] == task else 1
+            if strikes < each * (free - 1):
+                each = 1
+            if strikes < free - 1:
+                each = 0
+            hits.append([strikes - each * (free - 1), str(stage), 0])
+            hits.extend([each, str(stage), 0] for _ in range(1, free))
+        out.append([day, task, hits])
+    return out
+
+
+def _up(g):
+    """A checked game of version 1 as version 2: no clock, the same result on every device.
+    g is used up."""
+    s = g["story"]
+    strikes = _hits_from_rows(g["strikes"], s["shades"])
+    story = {"epoch": g["epoch"], "run": 0, "content": g["content"], "burnt": 0}
+    for k in _STORY_KEYS:
+        if k not in story:
+            story[k] = s[k]
+    pack = {"gen": 0, "burnt": 0, "on": [1, 0], "name": [1, "The Lantern Road", ""],
+            "gear": g["gear"], "finds": g["finds"], "story": story}
+    out = {"v": LANTERN_VERSION,
+           "class": [s["classId"] or "", s["reborn"][0] if "reborn" in s else 0, s["walked"]],
+           "active": [_LANTERN_ROAD, 0], "strikes": strikes, "packs": [[_LANTERN_ROAD, pack]]}
+    for k in _GAME_KEYS:
+        if k not in out:
+            out[k] = g[k]
+    # Unknown keys stay where they are; one with a name version 2 uses itself is dropped.
+    _merge_unknown(story, _OLD_STORY_KEYS + _STORY_KEYS, [s])
+    _merge_unknown(out, _OLD_GAME_KEYS + _GAME_KEYS, [g])
+    return out
 
 
 def _no_constant(name):
@@ -619,8 +742,9 @@ def _too_deep(v):
     return False
 
 
-def lantern_parse(value):
-    """Takes the text or an object. Returns (ok | newer | damaged, game or None)."""
+def lantern_parse(value, from_file=False):
+    """Takes the text or an object of version 1 or 2. Returns (ok | newer | damaged, game in
+    version 2 or None). from_file: a game from a file, whose counters have a lower limit."""
     try:
         if isinstance(value, str):
             value = json.loads(value, parse_constant=_no_constant, parse_int=_parse_int)
@@ -628,39 +752,43 @@ def lantern_parse(value):
         game = _whole(value)
         if not isinstance(game, dict):
             return "damaged", None
-        for key, known in (("v", LANTERN_VERSION), ("content", LANTERN_CONTENT)):
-            above = game.get(key)
-            if type(above) in (int, float) and above > known:
-                return "newer", None
-        _check_game(game)
+
+        def above(key, known):
+            return type(game.get(key)) in (int, float) and game[key] > known
+
+        old = type(game.get("v")) is int and game["v"] == 1
+        if above("v", LANTERN_VERSION) or old and above("content", LANTERN_CONTENT):
+            return "newer", None
+        if old:
+            _check_old_game(game)
+            game = _up(game)
+        _check_game(game)   # after up too: added numbers can get too large
+        if from_file:
+            _check_counters(game)
     except (_Damaged, ValueError, RecursionError):
         return "damaged", None
     return "ok", game
 
 
+def _scene_rank(story):
+    open_scene = story["open"]
+    return 1 if open_scene is None else 0 if open_scene["answered"] else 2
+
+
 def _reached(story):
     """How far a story is, up to the scene rank."""
-    open_scene = story["open"]
-    rank = 1 if open_scene is None else 0 if open_scene["answered"] else 2
     fallen = sum(1 for x in story["shades"] if x["fellBy"] is not None)
-    return [story["walked"], fallen, story["prologueWalked"],
-            0 if story["classId"] is None else 1, len(story["choices"]), rank]
+    return [story["walked"], fallen, story["prologueWalked"], len(story["choices"]),
+            _scene_rank(story)]
 
 
-def _greater_story(a, b):
-    def key(s):
-        return _order(_reached(s) + [s["at"], s["dev"], _write(s, _STORY_SHAPE)])
-    return a if key(a) >= key(b) else b
+def _tail(story):
+    return [story["at"], story["dev"], _write(story, _STORY_SHAPE)]
 
 
-def _joined_story(a, b):
-    """The greater story with the class of the last rebirth, whichever of the two had it."""
-    story = _greater_story(a, b)
-    births = [s["reborn"] for s in (a, b) if "reborn" in s]
-    if not births:
-        return story
-    last = max(births, key=_order)
-    return {**story, "classId": last[1], "reborn": last}
+def _greatest(key_of, values):
+    """The value with the greatest key; of equal ones the first."""
+    return max(values, key=lambda v: _order(key_of(v)))
 
 
 def _union(a, b, key_of, both):
@@ -673,12 +801,12 @@ def _union(a, b, key_of, both):
 
 
 def _later(x, y):
-    return x if _order([x[2], x[1]]) >= _order([y[2], y[1]]) else y
+    return _greatest(lambda r: [r[2], r[1]], [x, y])
 
 
 def _join_gear(x, y):
     """Rows are [item, virtue, level, at, stage]: the later virtue, the greater level and stage."""
-    last = x if _order([x[3], x[1]]) >= _order([y[3], y[1]]) else y
+    last = _greatest(lambda r: [r[3], r[1]], [x, y])
     return [x[0], last[1], max(x[2], y[2]), last[3], max(x[4], y[4])]
 
 
@@ -687,12 +815,91 @@ def _merge_day(x, y):
     return [x[0], max(x[1], y[1]), tasks]
 
 
-def _merge_strike(x, y):
-    return x[:3] + [max(x[3], y[3]), max(x[4], y[4])]
+def _merge_find(x, y):
+    return x if _u16(x[1]) <= _u16(y[1]) else y
+
+
+def _join_hits(a, b):
+    """Each tap alone: the greater [strikes, ref, run]."""
+    longer = a if len(a) >= len(b) else b
+    return [_greatest(lambda h: h, [x[i] for x in (a, b) if i < len(x)])
+            for i in range(len(longer))]
+
+
+def _fold(game, pack_id, story):
+    """The story with the live damage of its game inside its Shades, for a new run."""
+    run = dict(game["packs"])[pack_id]["story"]["run"]
+    shades = []
+    for shade in story["shades"]:
+        stage = shade["stage"]
+        name = str(stage) if pack_id == _LANTERN_ROAD else "%s:%d" % (pack_id, stage)
+        damage = shade["carried"] + sum(
+            h[0] for row in game["strikes"] for h in row[2]
+            if h[1] == name and h[2] == run)
+        shades.append({**shade, "carried": damage})
+    return {**story, "shades": shades}
+
+
+def _merge_pack(pack_id, a, b, own, other, mode):
+    """a and b are the pack in own and in other."""
+    same_game = own["gameId"] == other["gameId"]
+    sync = mode == "SYNC" or mode == "FIRST" and same_game
+    related = sync or same_game
+    gen = max(a["gen"], b["gen"])
+    # Of one game: what was forgotten on one side does not count on the other.
+    sides = [p for p in (a, b) if not related or p["gen"] == gen]
+
+    def both(name, combine):
+        rows = sides[0][name]
+        for p in sides[1:]:
+            rows = _union(rows, p[name], lambda r: r[:1], combine)
+        return rows
+
+    out = {
+        "gen": gen,
+        "burnt": max(p["burnt"] for p in sides),
+        "on": _greatest(lambda x: [x[1], x[0]], [p["on"] for p in sides]),
+        "name": _greatest(lambda x: x, [p["name"] for p in sides]),
+        "gear": both("gear", _join_gear),
+        "finds": both("finds", _merge_find),
+        "story": _merge_story(pack_id, sides, gen, own, other, sync, related, a),
+    }
+    _merge_unknown(out, _PACK_KEYS, sides)
+    return out
+
+
+def _merge_story(pack_id, sides, gen, own, other, sync, related, own_pack):
+    having = [p for p in sides if p["story"] is not None]
+    if not having:
+        return None
+
+    def key(p):
+        s = p["story"]
+        if sync:
+            return [s["epoch"], s["run"]] + _reached(s) + _tail(s)
+        if related:
+            return [s["run"]] + _reached(s) + [s["epoch"]] + _tail(s)
+        return _reached(s) + [s["epoch"], s["run"]] + _tail(s)
+
+    winner = _greatest(key, having)
+    if sync:
+        return winner["story"]
+    story = winner["story"]
+    run = max([gen * _STEP] + [p["story"]["run"] for p in having])
+    if not related and story["run"] < run:
+        story = {**_fold(own if winner is own_pack else other, pack_id, story), "run": run + 1}
+    return {**story, "epoch": max(p["story"]["epoch"] for p in having)}
+
+
+def _merge_packs(own, other, mode):
+    a, b = dict(own["packs"]), dict(other["packs"])
+    return [[i, _merge_pack(i, a[i], b[i], own, other, mode) if i in a and i in b
+             else a[i] if i in a else b[i]]
+            for i in sorted(set(a) | set(b), key=_u16)]
 
 
 def lantern_merge(own, other, mode):
-    """CONTRACT section 3. mode: SYNC, FIRST or IMPORT. Both games must be parsed."""
+    """CONTRACT-PACKAGES 2.3. mode: SYNC, FIRST or IMPORT. Both games must be parsed."""
     higher = None
     if mode == "SYNC" and own["epoch"] != other["epoch"]:
         higher = own if own["epoch"] > other["epoch"] else other
@@ -702,31 +909,26 @@ def lantern_merge(own, other, mode):
     epoch = {"SYNC": max(own["epoch"], other["epoch"]), "FIRST": other["epoch"]}
     out = {
         "v": LANTERN_VERSION,
-        "content": max(own["content"], other["content"]),
         "gameId": (own if mode == "IMPORT" else other)["gameId"],
         "epoch": epoch.get(mode, own["epoch"]),
         "saved": max(own["saved"], other["saved"]),
         "zone": start["zone"],
         "startDay": start["startDay"],
         "comeback": [max(a, b) for a, b in zip(own["comeback"], other["comeback"])],
-        "story": higher["story"] if higher else _joined_story(own["story"], other["story"]),
+        "class": higher["class"] if higher else _greatest(
+            lambda x: [x[1], x[2], x[0]], [own["class"], other["class"]]),
+        "active": _greatest(lambda x: [x[1], x[0]], [own["active"], other["active"]]),
         "days": _union(own["days"], other["days"], lambda d: d[:1], _merge_day),
         "strikeFrom": higher["strikeFrom"] if higher else min(own["strikeFrom"], other["strikeFrom"]),
         "strikes": higher["strikes"] if higher else _union(
-            own["strikes"], other["strikes"], lambda r: r[:3], _merge_strike),
-        "finds": _union(own["finds"], other["finds"], lambda f: f[:1],
-                        lambda x, y: x if _u16(x[1]) <= _u16(y[1]) else y),
+            own["strikes"], other["strikes"], lambda r: r[:2],
+            lambda x, y: [x[0], x[1], _join_hits(x[2], y[2])]),
         "links": _union(own["links"], other["links"], lambda r: r[:1], _later),
         "taskLinks": _union(own["taskLinks"], other["taskLinks"], lambda r: r[:1], _later),
+        "packs": _merge_packs(own, other, mode),
+        "hero": _union(own.get("hero", []), other.get("hero", []), lambda r: r[:1], _later),
     }
-    for name, better in (("gear", _join_gear), ("hero", _later)):
-        rows = _union(own.get(name, []), other.get(name, []), lambda r: r[:1], better)
-        if rows:
-            out[name] = rows
-    for game in (own, other):
-        for k, v in game.items():
-            if k not in _GAME_KEYS and (k not in out or _u16(_write(v)) > _u16(_write(out[k]))):
-                out[k] = v
+    _merge_unknown(out, _GAME_KEYS, [own, other])
     return out
 
 
@@ -739,7 +941,7 @@ def join_lantern(inputs):
     for (fn, d) in inputs:
         if "lantern" not in d:
             continue
-        result, game = lantern_parse(d["lantern"])
+        result, game = lantern_parse(d["lantern"], from_file=True)
         if result != "ok":
             reason = "is damaged" if result == "damaged" else "needs a newer Questa"
             print("%s: The Lantern Road in this file %s and was skipped." % (fn, reason))

@@ -68,9 +68,17 @@ An output that is also an input is refused. An output that already exists is ref
 The games of all inputs are merged as the apps merge an imported file
 (`lantern_merge` in the script, a port of `lantern.js`), from the oldest to the
 newest `__savedAt`. So `gameId` and `epoch` are those of the oldest file with a
-game. The result stands directly before `events`. A damaged game, or one from a
-newer Questa, is left out with a message that names the file; the rest of that
-file is joined. With no readable game the output has no `lantern` key.
+game. The result stands directly before `events`.
+
+Inputs may hold a game of version 1 or 2 (story packages). Version 1 is stepped
+up first, and the output is always version 2, also for a single input. Such a
+file needs a Questa that knows version 2; an older one skips the game on import.
+The game holds no package files: install those in the app.
+
+A damaged game, or one from a newer Questa (version above 2, or a version 1 game
+with a newer story text), is left out with a message that names the file; the
+rest of that file is joined. A game with a counter above 900,000 counts as
+damaged, as in the apps. With no readable game the output has no `lantern` key.
 
 ## Reading the result
 

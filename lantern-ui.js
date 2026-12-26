@@ -512,7 +512,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
 
   // What a story is here: its status line and the steps it offers.
   const STORY_STATES = {
-    playing: ['You are playing this story.', ['restart', 'uninstall', 'forget']],
+    playing: ['You are playing this story.', ['play', 'restart', 'uninstall', 'forget']],
     ready: ['Installed.', ['play', 'restart', 'uninstall', 'forget']],
     noFiles: ['Its files are not on this device.', ['here', 'uninstall', 'forget']],
     update: ['You have already read on with a newer version of this story.', ['newer', 'uninstall', 'forget']],
@@ -545,11 +545,12 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     return why === 'update' && id === ROAD ? 'oldApp' : why;
   }
 
-  function storySteps(game, id){
+  function begun(game, id){
     const story = game && L.storyOf(game, id);
-    const begun = !!story && (story.open !== null || story.choices.length > 0 || story.prologueWalked > 0 || story.walked > 0);
-    return STORY_STATES[storyState(game, id)][1].filter(step => step !== 'restart' || begun);
+    return !!story && (story.open !== null || story.choices.length > 0 || story.prologueWalked > 0 || story.walked > 0);
   }
+
+  const storySteps = (game, id) => STORY_STATES[storyState(game, id)][1].filter(step => step !== 'restart' || begun(game, id));
 
   // The active one first, then the installed ones, then those that are only remembered, each by title.
   function listed(game){
@@ -569,7 +570,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const off = () => ui.running ? ' disabled' : '';   // one step at a time
 
   function stepButton(step, id, title){
-    const label = STEP_LABEL[step], means = STEP_MEANS[step];
+    const label = step === 'play' && begun(held.game, id) ? 'Continue this story' : STEP_LABEL[step], means = STEP_MEANS[step];
     const act = !INSTALLS.includes(step) ? step : id === ROAD ? 'installRoad' : 'file';
     const spoken = ' aria-label="' + esc(step === 'uninstall' ? label + ' ' + title : label + ': ' + title) + '"' + off();
     if (!means) return button(label, act, { pack: id }, spoken);
@@ -803,9 +804,10 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   }
 
   // Another story, or the same one from its beginning (also by a sync): what named its scenes and items goes.
+  const runOf = game => { const id = L.activePack(game); return id && id + ' ' + L.storyOf(game, id).run; };
+
   function keepPage(got){
-    const id = got.status === 'ok' ? L.activePack(got.game) : '';
-    const now = got.status !== 'ok' ? null : id && id + ' ' + L.storyOf(got.game, id).run;
+    const now = got.status !== 'ok' ? null : runOf(got.game);
     if (ui.story !== null && now !== null && ui.story !== now){
       Object.assign(ui, { boosts: {}, picked: null, vowOpen: false, vowPick: null, forge: null, shownAlly: null });
       if (ui.page === 'story') ui.page = 'road';
@@ -943,7 +945,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
 
   // id: the story the button was drawn for. Another one is not opened: it could cost an ember.
-  const openStep = id => actWithHistory((game, input) => L.activePack(game) !== id ? { game: game }
+  // free: also not when the next scene costs one.
+  const openStep = (id, free) => actWithHistory((game, input) => L.activePack(game) !== id ||
+    free && Story.nextStep(game, books()).type === 'road' ? { game: game }
     : Story.openNext(game, books(), Object.assign(input, { seed: String(crypto.getRandomValues(new Uint32Array(1))[0]) })));
 
   async function begin(){
@@ -995,13 +999,19 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     if (!now || markOf(now, id) !== markOf(before, id) || !await act(id)) host.toast(NOTHING);
   };
 
+  // Into the story: to what is on the table, else to the road, where the next scene costs an ember.
   async function play(el){
     if ((await Store.read()).status === 'none') return begin();
-    const id = el.getAttribute('data-pack');
+    const id = el.getAttribute('data-pack'), mine = ui;
     if (!await offered(id, 'play')) return;
     await Store.countNow();   // the strikes so far belong to the old story
-    if (await offered(id, 'play') && await Store.activate(id)) go('road');
-    else host.toast(NOTHING);
+    const now = await offered(id, 'play');
+    if (!now || L.activePack(now) !== id && !await Store.activate(id)) return host.toast(NOTHING);
+    await openStep(id, true);
+    const got = await Store.read();
+    if (ui !== mine || ui.page !== 'stories' || got.status !== 'ok' || L.activePack(got.game) !== id) return;   // left meanwhile
+    keepPage(got);   // now, or the new story would lead to the road
+    go(storyNow(got.game).open || Story.nextStep(got.game, books()).type === 'chooseClass' ? 'story' : 'road');
   }
 
   async function installRoad(){

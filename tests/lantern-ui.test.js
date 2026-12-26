@@ -269,7 +269,7 @@ async function storyScreens(){
 
   await press('stories');
   check('the story that is played', shows('You are playing this story.') &&
-    steps(ROAD).join() === ['Start again: ' + LR, 'Uninstall ' + LR, 'Forget this story: ' + LR].join(), steps(ROAD));
+    steps(ROAD).join() === ['Continue this story: ' + LR, 'Start again: ' + LR, 'Uninstall ' + LR, 'Forget this story: ' + LR].join(), steps(ROAD));
   check('Stories comes after Chronicle', at('Chronicle') < at('Stories') && !!find('road', e => e.getAttribute('data-from') === 'top'));
 
   // ---- a file
@@ -322,8 +322,23 @@ async function storyScreens(){
   h.toasts.length = 0;
   const syncs = h.synced;
   tap('play', of('moss')); tap('play', of('moss')); await idle();
-  check('Play asks nothing and goes to the road', L.activePack(stored()) === 'moss' && h.toasts.length === 0 && h.synced > syncs &&
-    /<h2[^>]*>The Moss Stair</.test(dialog().html) && !!find('open'), text());
+  check('Play asks nothing and opens the text of the story', L.activePack(stored()) === 'moss' && h.toasts.length === 0 && h.synced > syncs &&
+    /<h2[^>]*>The Moss Stair</.test(dialog().html) && tale().open.scene === 'p1' && !!find('choose') && !!typed(), text());
+  await press('stories');
+  tap('play', of('moss')); tap('hero'); await idle();
+  check('who leaves the page meanwhile is not called back', dialog().html.includes('class="lt-hero"') && !find('choose'), text());
+  await press('stories');
+  await press('play', of('moss'));
+  check('Continue goes back to the same scene', tale().open.scene === 'p1' && !!find('choose') && h.toasts.length === 0, text());
+  await change(g => { tale(g).prologueWalked = 1; tale(g).open = null; });
+  await press('stories'); await press('play', of('moss'));
+  check('then to the class', shows('Who sets out?') && !find('open') && tale().open === null, text());
+  await change(g => { g.class = ['wanderer', 0, 0]; });
+  const purse = L.balance(stored());
+  await press('stories'); await press('play', of('moss'));
+  check('a scene that costs one is never opened by Continue', purse > 0 && L.balance(stored()) === purse && tale().open === null &&
+    !!find('open') && !find('choose'), text());
+  await change(g => { g.class = ['', 0, 0]; tale(g).prologueWalked = 0; tale(g).shades = []; });
   check('the words of the package', shows('Your tasks light this stair') && shows('Every stage has a sleeper in the way.') &&
     shows('They also give spores, and a spore opens the next scene.') && /\d+ spores?\n/.test(text()) &&
     !/ember|lantern|Shade|road/i.test(text()), text());
@@ -338,12 +353,10 @@ async function storyScreens(){
   check('typed words of the package stay', typed().getAttribute('value') === 'a button');
   await press('stories');
   await press('play', of(ROAD));
-  await press('story');
   check('and so do those of the other story', typed().getAttribute('value') === 'for the road', dialog().html);
   await press('stories');
   await add('good-html-text');
   await press('play', of('moss-html'));
-  await press('open');
   check('a scene with the same id has its own words', tale().open.scene === 'p1' && typed().getAttribute('value') !== 'a button');
   check('hostile text is shown as text', !/<img src=x/.test(dialog().html), dialog().html);
   type('html word');
@@ -360,7 +373,6 @@ async function storyScreens(){
 
   // A button of a story that is not played any more.
   await press('play', of('moss'));
-  await press('story');
   check('the first words are still there', typed().getAttribute('value') === 'a button');
   const old = find('choose', e => !e.disabled);
   await Store.activate('moss-html');
@@ -370,7 +382,6 @@ async function storyScreens(){
   check('another story by a sync leaves the scene', !find('choose') && !!find('stories'), text());
   await press('stories');
   await press('play', of('moss'));
-  await press('story');
   await press('choose', e => !e.disabled);
   check('the word is stored with its own story', L.storyOf(stored(), 'moss').words.some(w => w[1] === 'a button') &&
     L.storyOf(stored(), 'moss-html').words.length === 0 && L.storyOf(stored(), 'moss').dev === 'me', JSON.stringify(tale().words));
@@ -563,7 +574,6 @@ async function storyScreens(){
   await add('good-odd-ids');
   check('a package called constructor', steps('constructor').length === 3, text());
   await press('play', of('constructor'));
-  await press('open');
   await press('choose', e => !e.disabled);
   check('it can be played', L.storyOf(stored(), 'constructor').choices.length === 1, text());
   await change(fell);

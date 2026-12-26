@@ -215,7 +215,7 @@ var LanternStore = (function(){   // var: after a failed load typeof LanternStor
     const held = await read();
     if (held.status !== 'ok' || packs.books() === null) return [];
     const here = books();
-    return held.game.packs.filter(([id, p]) => id !== L.LANTERN_ROAD && p.on[0] === 1 && !here[id])
+    return held.game.packs.filter(([id, p]) => id !== L.LANTERN_ROAD && p.on[0] === 1 && !Object.prototype.hasOwnProperty.call(here, id))
       .map(([id, p]) => ({ id: id, version: p.name[0], title: p.name[1], author: p.name[2] }));
   }
 

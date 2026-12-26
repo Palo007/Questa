@@ -29,7 +29,7 @@ function answerOf(url){
   if(m === 404) return Promise.resolve(new Res('404 page', { status: 404 }));
   const b = typeof m === 'number' ? m : server.build;
   server.served++;
-  const stamp = /^(index\.html|sync\.js|lantern(-\w+)?\.js)$/.test(f) ? 'build: v' + b + ' ' : '';
+  const stamp = /^(index\.html|sync\.js|lantern(-\w+)*\.js)$/.test(f) ? 'build: v' + b + ' ' : '';
   return Promise.resolve(new Res(f === 'app.js' ? 'const APP_VERSION = "v' + b + '"; b' + b : stamp + f + ' b' + b, { redirected: m === 'redirected' }));
 }
 function browser(){

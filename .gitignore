@@ -35,6 +35,7 @@
 !/lantern-story.js
 !/lantern-ui.js
 !/lantern-pack.js
+!/lantern-pack-store.js
 !/story/
 # === Digital Asset Links (Android TWA trust file) ===
 # Serves at https://palo007.github.io/Questa/.well-known/assetlinks.json.

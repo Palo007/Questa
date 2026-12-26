@@ -8928,6 +8928,7 @@ function lanternHave(){ return _lanternStarted; }
 function lanternStart(){
   if(typeof LanternStore==="undefined") return;
   LanternStore.use(lanternHost());
+  if(typeof LanternPackStore!=="undefined") LanternPackStore.start();
   if(typeof LanternUI!=="undefined") LanternUI.use(lanternHost());
   LanternStore.onChange(lanternSeen);
   LanternStore.onChange(lanternBadge);
@@ -8974,7 +8975,10 @@ function lanternReset(){
   try{ localStorage.removeItem('questa.lantern.on'); }catch(e){}
   _lanternStarted = false;
   if(typeof LanternStore==="undefined") return Promise.resolve();
-  return LanternStore.reset().then(function(after){ if(after.status==='blocked') throw new Error('blocked'); }).catch(function(e){
+  return LanternStore.reset().then(function(after){
+    if(after.status==='blocked') throw new Error('blocked');
+    if(typeof LanternPackStore!=="undefined") return LanternPackStore.clear();   // the files of the packages
+  }).catch(function(e){
     console.warn('lantern reset', e);
     alertDialog('The Lantern Road', 'The Lantern Road could not be erased on this device. Restart the app and reset again.');
   });

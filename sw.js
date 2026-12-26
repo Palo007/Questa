@@ -8,7 +8,8 @@
 const VERSION = "v2026.12.26-0044";
 const CACHE = "questa-" + VERSION;
 /* These belong together: they are always answered from one build. */
-const SHELL = ["./index.html", "./app.js", "./sync.js", "./lantern.js", "./lantern-store.js", "./lantern-story.js", "./lantern-ui.js"];
+const SHELL = ["./index.html", "./app.js", "./sync.js", "./lantern.js", "./lantern-store.js", "./lantern-story.js",
+  "./lantern-pack.js", "./lantern-pack-store.js", "./lantern-ui.js"];
 const ASSETS = SHELL.concat(["./manifest.json", "./icon.svg", "./icon-192.png", "./icon-512.png"],
   ["files", "hero-art", "en/book", "en/extras", "en/gear", "en/prologue", "en/shades", "en/stage1", "en/stage2", "en/stage3", "en/stage4", "en/stage5"].map(n => "./story/" + n + ".json"));
 const SCOPE = self.registration.scope;
@@ -62,7 +63,8 @@ self.addEventListener("activate", e => {
   /* 2026-09-26 (D4, F-D4b): only delete Questa's OWN old caches. This worker
      shares the palo007.github.io origin with other apps; deleting every cache
      that is not CACHE used to wipe their offline caches on every Questa
-     update too. */
+     update too. "lantern-pack-..." are the files of story packages:
+     lantern-pack-store.js alone writes and deletes them. */
   e.waitUntil(
     caches.keys()
       .then(keys => {

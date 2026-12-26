@@ -324,6 +324,9 @@ async function counting(){
   const whole = L.canon((await Store.read()).game);
   check('forget: with the whole game as safety copy', await Store.forget('moss') && disk.data.get('safety') === whole && (await pack('moss')).story === null);
   check('a second tap does not replace the safety copy', !(await Store.forget('moss')) && disk.data.get('safety') === whole);
+  await Store.install(Object.assign({}, info, { id: 'constructor' }));
+  check('a missing package with an inherited name is named too', (await Store.missingPacks()).map(p => p.id).join() === 'constructor');
+  await Store.uninstall('constructor');
   check('no story at all', await Store.activate('') && await active() === '');
   h.events.push(event('t5', NOW + 3));
   await Store.countNow({ full: false });

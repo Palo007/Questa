@@ -21,7 +21,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   let root = null, picker = null, opener = null, listening = false;
   let drafts = {};   // typed words outlive closing the game; by ref(pack, 'scene/input')
   let held = null, ui = freshUi();
-  let busy = false, turn = 0, work = Promise.resolve();
+  const SLOW = ['file', 'installFile'];   // a big file takes a while: a tap meanwhile gets an answer
+  let busy = false, slow = false, turn = 0, work = Promise.resolve();
 
   function freshUi(){
     return { page: 'road', drafts: drafts, boosts: {}, picked: null, vowOpen: false, vowPick: null, openTask: null,
@@ -384,7 +385,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   }
 
   function resultPart(v, r){
-    let out = note('You chose: ' + r.choiceText);
+    let out = r.choiceText ? note('You chose: ' + r.choiceText) : '';
     if (r.tier !== null){
       const total = r.die1 + r.die2 + r.bonus;
       out += '<div class="lt-dice">' + die(r.die1) + die(r.die2) + '</div>' +
@@ -1023,6 +1024,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       Packs.freePictures();   // a repair brings back pictures that were not there
       ui.html = '';
     } else if (ui === mine) ui.said = got;
+    else host.toast(NOTHING);
   }
 
   // These are the buttons of the stories page that are off while one of them runs.
@@ -1131,19 +1133,23 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   // One action at a time: a double tap acts once. failure: the text for a step with a story, whose buttons are off
   // meanwhile.
   function run(name, key, job, failure){
-    if (busy) return;
+    if (busy){
+      if (slow) host.toast('One moment, a story file is being read.');
+      return;
+    }
     busy = true;
+    slow = SLOW.includes(name);
     const mine = ui;
     if (failure){ ui.running = true; render(); }
     work = (async () => {
       try {
-        try { await job(); } finally { mine.running = false; }
+        try { await job(); } finally { mine.running = ui.running = false; }   // ui: closed and opened again meanwhile
         await refresh();
       } catch (e) {
         console.warn('lantern ' + name, e);
         host.toast(failure || 'That did not work. Try again.');
         await refresh().catch(() => { ui.failed = true; render(); });
-      } finally { busy = false; }
+      } finally { busy = slow = false; }
       // The button was off, or a question was on top: neither keeps the focus.
       if (failure && root && !root.contains(document.activeElement)) refocus(key);
     })();
@@ -1196,8 +1202,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
 
   const CSS = [
     '.lt-root{position:fixed;inset:0;z-index:49;overflow-y:auto;background:var(--bg);color:var(--ink);overscroll-behavior:contain}',
-    '.lt-page{max-width:var(--appw);margin:0 auto;display:flex;flex-direction:column;gap:12px;padding:calc(8px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom))}',
-    '.lt-top,.lt-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.lt-top h2{flex:1;font-size:18px;margin:0}',
+    '.lt-page{overflow-wrap:anywhere;max-width:var(--appw);margin:0 auto;display:flex;flex-direction:column;gap:12px;padding:calc(8px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom))}',
+    '.lt-top,.lt-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.lt-top h2{flex:1 1 8em;min-width:0;font-size:18px;margin:0}',
     '.lt-page p,.lt-h{margin:0;overflow-wrap:anywhere}.lt-h{font-size:17px}.lt-body{white-space:pre-line;line-height:1.45}',
     'body.lt-open #missedReminders{z-index:48}',
     '.lt-top{position:sticky;top:0;z-index:1;background:var(--bg)}.lt-btn,.lt-choice,.lt-check{overflow-wrap:anywhere}.lt-check span{min-width:0}',
@@ -1286,6 +1292,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     opener = document.activeElement;
     ui = freshUi();
     ui.page = page || 'road';
+    ui.running = slow;
     held = null;
     loadFailed = false;
     root = document.createElement('div');
@@ -1327,6 +1334,6 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const isOpen = () => root !== null;
   const settled = () => work;   // for tests: the work started by the last open or tap
 
-  return { use, open, close, isOpen, loadBook, book: () => roadBook, settled, hasDrafts, emberCount };
+  return { use, open, close, isOpen, wordsOf, count, loadBook, book: () => roadBook, settled, hasDrafts, emberCount };
 })();
 if(typeof module!=="undefined") module.exports=LanternUI;

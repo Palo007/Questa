@@ -80,6 +80,13 @@ function views(books){
   v = see();
   check('view: the result, the memory, the chronicle', v.scene.result.choiceId === 'a' && v.memories.join() === 'LAMP' &&
     v.chronicle.length === 4 && v.shade.health === 15 && v.shade.damage === 0 && !v.shade.fallen);
+  // A new version of the story rolls dice where the picked choice had a plain result.
+  const newer = JSON.parse(JSON.stringify(books[LR])), lamp = newer.scenes.find(x => x.id === 's1_lamp').choices.find(c => c.id === 'a');
+  Object.assign(lamp, { roll: { virtue: 'wit', target: 7 }, triumph: lamp.result, cost: lamp.result, setback: lamp.result });
+  delete lamp.result;
+  const kept = S.view(game, { [LR]: newer }, tasks, [], now).scene.result;
+  check('view: a result the new version no longer has can still be left', !!kept && kept.outcome.text === '' && kept.tier === null &&
+    S.view(S.finish(game, { [LR]: newer }, { now: now, history: [] }).game, { [LR]: newer }, tasks, [], now).scene === null);
   game.strikes = [[20260105, 't1', [[20, '1', 0]]]];
   L.storyOf(game, LR).shades[0].fellBy = 'Run {x}';
   v = S.view(game, books, tasks, [{ day: 20260105, task: 't1', title: 'Ran', bonus: ['streak'] }], now);

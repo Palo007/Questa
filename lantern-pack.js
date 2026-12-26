@@ -489,6 +489,9 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
     for (const g of book.gear) bad(SLOTS.has(g.slot) && VIRTUES.has(g.virtue), g);
   }
 
+  // Lists and fields whose texts the apps do not fill in.
+  const AS_IS = new Set(['stages', 'gear', 'finds', 'inputs', 'skill', 'pictureAlt']);
+
   function checkPlay(book, fileOf, singleFile){
     const bad = (ok, path) => need(ok, 'E_PLAY', path);
     const keys = new Set();
@@ -505,7 +508,10 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
       }
     }
     // Every "{" starts "{key}" of an input of this story; a Shade's falls may also say {task}.
-    function braces(v, task, path){
+    // The apps show some texts as they are: no "{" there.
+    const nothing = new Set(), withTask = new Set(keys).add('task');
+    const keysIn = (k, above) => AS_IS.has(k) ? nothing : k === 'falls' ? withTask : above;
+    function braces(v, allowed, path){
       if (typeof v === 'string'){
         let from = v.indexOf('{');
         while (from >= 0){
@@ -514,19 +520,19 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
           while (to < v.length && to - from <= 41 && v[to] !== '}') to++;
           bad(v[to] === '}', path);
           const key = v.slice(from + 1, to);
-          bad(keys.has(key) || (task && key === 'task'), path);
+          bad(allowed.has(key), path);
           from = v.indexOf('{', to);
         }
       } else if (Array.isArray(v)){
-        for (const x of v) braces(x, task, path);
+        for (const x of v) braces(x, allowed, path);
       } else if (isObject(v)){
-        for (const k of Object.keys(v)) braces(v[k], task || k === 'falls', path);
+        for (const k of Object.keys(v)) braces(v[k], keysIn(k, allowed), path);
       }
     }
     for (const k of Object.keys(book)){
       const v = book[k];
-      if (Array.isArray(v)) for (const row of v) braces(row, false, isObject(row) ? fileOf(row) : '');
-      else braces(v, false, singleFile.get(k) || '');
+      if (Array.isArray(v)) for (const row of v) braces(row, keysIn(k, keys), isObject(row) ? fileOf(row) : '');
+      else braces(v, nothing, singleFile.get(k) || '');
     }
   }
 

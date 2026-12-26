@@ -423,7 +423,8 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
   // What a ref names, also an item the book does not know: {id, pack, item, row}; null when the pack is not usable.
   function find(game, books, itemRef){
     const [id, itemId] = L.splitRef(itemRef);
-    const at = usable(game, books).find(x => x.id === id);
+    // One item has one ref: "lantern-road:cap" is not "cap".
+    const at = L.ref(id, itemId) === itemRef && usable(game, books).find(x => x.id === id);
     return at ? { id: id, pack: at.pack, item: itemOf(at.book, itemId), row: gearRow(at.pack, itemId) } : null;
   }
 
@@ -750,9 +751,11 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
   function lastResult(story, scene){
     const r = story.choices.filter(c => c.scene === scene.id).pop();
     const choice = r && scene.choices.find(c => c.id === r.choice);
-    const outcome = choice && outcomeOf(choice, r.tier);
-    if (!outcome) return null;
-    return { choiceId: choice.id, choiceText: choice.text, outcome: outcome, tier: r.tier,
+    // Another version of the story may not have this result any more: an empty one, so the player can go on.
+    const outcome = choice && outcomeOf(choice, r.tier) || { text: '', memories: [], items: [] };
+    if (!r) return { choiceId: '', choiceText: '', outcome: outcome, tier: null,
+      die1: 0, die2: 0, bonus: 0, target: 0, skillUsed: false, ally: null };
+    return { choiceId: r.choice, choiceText: choice ? choice.text : '', outcome: outcome, tier: r.tier,
       die1: r.dice ? r.dice[0] : 0, die2: r.dice ? r.dice[1] : 0, bonus: r.bonus, target: r.target,
       skillUsed: r.skill, ally: r.ally };
   }

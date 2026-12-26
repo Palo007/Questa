@@ -520,6 +520,15 @@
    "why": "{nobody} is no input key"
   },
   {
+   "name": "play-key-in-gear",
+   "file": "play-key-in-gear.questapack",
+   "row": 16,
+   "rowText": "play",
+   "expect": "E_PLAY",
+   "after": [],
+   "why": "a gear name has {keepsake}: the apps show it as it is"
+  },
+  {
    "name": "good-odd-ids",
    "file": "good-odd-ids.questapack",
    "row": 17,

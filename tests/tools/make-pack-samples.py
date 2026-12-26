@@ -427,6 +427,9 @@ def build():
         lambda p: [c.update(requires={'virtue': 'might', 'min': 1}, lockedHint='Too heavy.') for c in scene(p, 3)['choices']])
     mod(16, 'play-unknown-key', 'E_PLAY', '{nobody} is no input key', lambda p: scene(p, 2).update(text='The well waits for {nobody}.'))
 
+    mod(16, 'play-key-in-gear', 'E_PLAY', 'a gear name has {keepsake}: the apps show it as it is',
+        lambda p: p['gear']['gear'][0].update(name='The {keepsake}'))
+
     def odd_ids(p):
         p['manifest']['id'] = 'constructor'
         b = p['book']

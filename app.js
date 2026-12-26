@@ -8985,7 +8985,7 @@ function lanternReset(){
 }
 
 // ---- The Lantern Road in the app: header entry, chip and settings row ----
-var _lanternEmbers = 0, _lanternChipTimer = null, _lanternSaid = false, _lanternFromSheet = false;
+var _lanternEmbers = 0, _lanternEmberWord = 'ember', _lanternChipTimer = null, _lanternSaid = false, _lanternFromSheet = false;
 var _lanternState = { error: '', newer: false, continued: false, copy: 0 };
 const LANTERN_TIP = 'Finished tasks light embers, and embers open new scenes. The game never changes your tasks, gold or HP. A Questa backup contains the game too.';
 
@@ -8993,9 +8993,10 @@ const LANTERN_TIP = 'Finished tasks light embers, and embers open new scenes. Th
 function lanternBadge(){
   if(typeof LanternStore==="undefined" || typeof Lantern==="undefined") return Promise.resolve();
   if(!lanternOn()){ lanternDraw(); return Promise.resolve(); }
-  return LanternStore.read().then(function(got){
+  return LanternStore.packsReady().catch(function(){}).then(function(){ return LanternStore.read(); }).then(function(got){
     const local = got.local || {};
     _lanternEmbers = got.status==='ok' ? Lantern.balance(got.game) : 0;
+    _lanternEmberWord = lanternWords(got).ember;
     _lanternState = { error: local.lastError || '', newer: got.status==='newer' || !!local.newer, continued: !!local.continued, copy: LanternStore.safetySaved(got) };
     lanternDraw();
   }).catch(function(e){ console.warn('lantern', e); });
@@ -9019,7 +9020,7 @@ function lanternHeader(){
   a.setAttribute('onclick', 'lanternShow()');
   a.setAttribute('role', 'button');
   a.setAttribute('tabindex', '0');
-  a.setAttribute('aria-label', 'Open The Lantern Road' + (n>0 ? ', ' + lanternCount(n, 'ember') + ' waiting' : ''));
+  a.setAttribute('aria-label', 'Open The Lantern Road' + (n>0 ? ', ' + lanternCount(n, _lanternEmberWord) + ' waiting' : ''));
   a.style.position = 'relative'; a.style.cursor = 'pointer';
   if(n>0){
     const b = document.createElement('span');
@@ -9029,7 +9030,12 @@ function lanternHeader(){
     a.appendChild(b);
   }
 }
-function lanternCount(n, word){ return n + ' ' + word + (n===1 ? '' : 's'); }
+// Counts and names in the words of the story that is played, as inside the game.
+function lanternCount(n, word){ return typeof LanternUI==="undefined" ? n + ' ' + word + (n===1 ? '' : 's') : LanternUI.count(n, word); }
+function lanternWords(got){
+  return typeof LanternUI==="undefined" || !got || got.status!=='ok' ? { ember: 'ember', opponent: 'Shade', road: 'road' }
+    : LanternUI.wordsOf(Lantern.activePack(got.game));
+}
 
 // Opens the game. A window of the app is closed first: its step back would shut the game.
 function lanternShow(){
@@ -9049,8 +9055,8 @@ function lanternShow(){
 
 // The one short message after a task, as on Android; '' when there is nothing to say.
 function lanternChipText(report, before, after, books){
-  const parts = [];
-  if(report.embers > 0) parts.push('+' + lanternCount(report.embers, 'ember'));
+  const parts = [], say = lanternWords(after);
+  if(report.embers > 0) parts.push('+' + lanternCount(report.embers, say.ember));
   const shadeOf = function(got){
     return got && got.status==='ok' && books && typeof LanternStory!=="undefined"
       ? LanternStory.view(got.game, books, S.tasks || [], got.notes, Date.now(), lanternZone()).shade : null;
@@ -9061,8 +9067,8 @@ function lanternChipText(report, before, after, books){
   if(shade && report.fell) parts.push(shade.name + ' has fallen!');
   else if(shade && report.strikes > 0 && (!fellBefore || forNext))
     parts.push((report.fullLantern ? 'All dailies done! ' : '') + lanternCount(report.strikes, 'strike') +
-      (forNext ? ' for the next Shade' : ', ' + shade.name + ' ' + shade.damage + '/' + shade.health));
-  if(report.find) parts.push('A find on the road');
+      (forNext ? ' for the next ' + say.opponent : ', ' + shade.name + ' ' + shade.damage + '/' + shade.health));
+  if(report.find) parts.push('A find on the ' + say.road);
   return parts.join('\n');
 }
 // Above the toasts, so it never covers Undo. A newer message replaces the old one.

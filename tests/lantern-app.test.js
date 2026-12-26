@@ -19,7 +19,9 @@ function real(el){
 async function start(opt){
   const A = open(profile(), cloud(), Object.assign({ lantern: true, id: 'dev-a', enabled: false }, opt));
   A.ui = { host: null, opened: 0, drafts: false, isUp: false };
-  A.sb.LanternUI = { use: h => { A.ui.host = h; }, open: () => { A.ui.opened++; }, isOpen: () => A.ui.isUp, hasDrafts: () => A.ui.drafts };
+  A.sb.LanternUI = { use: h => { A.ui.host = h; }, open: () => { A.ui.opened++; }, isOpen: () => A.ui.isUp, hasDrafts: () => A.ui.drafts,
+    count: (n, one) => n + ' ' + one + (n === 1 ? '' : 's'),
+    wordsOf: id => id === 'moss' ? { ember: 'spore', opponent: 'sleeper', road: 'stair' } : { ember: 'ember', opponent: 'Shade', road: 'road' } };
   A.avatar = real(A.el('avatarFace'));
   A.ev('lanternStart()');
   await wait(30);
@@ -124,9 +126,11 @@ run([
     A.ev('LanternStore.usePacks({ books: () => __moss, ready: async () => {} })');
     const named = await text({ embers: 0, strikes: 2 }, true);
     check('C6 the Shade of the active package', named.includes('The Moss Shade'), named);
+    const words = await text({ embers: 2, strikes: 0, find: true }, true);
+    check('C8 in the words of that story', words === '+2 spores\nA find on the stair', words);
     A.sb.__moss = {};
     const bare = await text({ embers: 3, strikes: 2 }, true);
-    check('C7 without its files only the embers', bare === '+3 embers', bare);
+    check('C7 without its files only the embers', bare === '+3 spores', bare);
     A.ev('LanternStore.usePacks({ books: () => ({}), ready: async () => {} })');
     await seed(A, GAME);
     A.ev('LanternStore.countNow = async () => ({ embers: 1, strikes: 0 }); lanternQuick()');

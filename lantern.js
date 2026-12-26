@@ -545,7 +545,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
   // the same game. The stories go on. Without a class it is chosen at the end of the prologue.
   function rebirth(game, classId, at){
     if (game.class[0] === '' || game.class[1] >= at) return game;
-    return Object.assign({}, game, { class: [classId, at, 0] });
+    return Object.assign(clone(game), { class: [classId, at, 0] });
   }
 
   // Union of two row lists, sorted by key; two rows with one key are combined.
@@ -583,8 +583,8 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
   }
 
   // The story with the live damage of its game inside its Shades, for a new run.
-  const fold = (game, id, story) => Object.assign({}, story,
-    { shades: story.shades.map(x => Object.assign({}, x, { carried: liveDamage(game, id, x.stage) })) });
+  const fold = (game, id, story) => Object.assign(clone(story),
+    { shades: story.shades.map(x => Object.assign(clone(x), { carried: liveDamage(game, id, x.stage) })) });
 
   // a and b are the pack in own and in other.
   function mergePack(id, a, b, own, other, mode){
@@ -618,7 +618,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     let story = winner.story;
     const run = Math.max(gen * STEP, ...stories.map(s => s.run));
     if (!related && story.run < run) story = Object.assign(fold(winner === ownPack ? own : other, id, story), { run: run + 1 });
-    return Object.assign({}, story, { epoch: Math.max(...stories.map(s => s.epoch)) });
+    return Object.assign(clone(story), { epoch: Math.max(...stories.map(s => s.epoch)) });
   }
 
   function mergePacks(own, other, mode){
@@ -782,9 +782,9 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
 
   // The game with the gens of the other one where those are greater, so a merge unites also what one side has forgotten.
   function lifted(game, other){
-    return Object.assign({}, game, { packs: game.packs.map(([id, p]) => {
+    return Object.assign(clone(game), { packs: game.packs.map(([id, p]) => {
       const theirs = packOf(other, id);
-      return [id, theirs && theirs.gen > p.gen ? Object.assign({}, p, { gen: theirs.gen }) : p];
+      return [id, theirs && theirs.gen > p.gen ? Object.assign(clone(p), { gen: theirs.gen }) : p];
     }) });
   }
 

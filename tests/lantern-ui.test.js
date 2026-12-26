@@ -147,6 +147,7 @@ const dialog = () => body.children[0];
 const text = () => unescape(dialog().html.replace(/<[^>]*>/g, '\n'));
 const shows = s => text().includes(s);
 const find = (act, match) => parse(dialog()).find(e => e.getAttribute('data-act') === act && (!match || match(e)));
+const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setImmediate(r)); };   // while a step still runs
 const idle = async () => { for (let i = 0; i < 8; i++){ await UI.settled(); await queue; await new Promise(r => setImmediate(r)); } };
 function tap(act, match){
   const el = find(act, match);
@@ -469,6 +470,26 @@ async function storyScreens(){
   await pickFile('good-moss-v3');
   disk.failWrite = true; await press('installFile'); disk.failWrite = false;
   check('a failed install says so', !!parse(dialog()).length && /role="alert"/.test(dialog().html) && !find('installFile') && was() === kept, text());
+
+  // ---- a big file takes a while: taps get an answer, and a failure is told after closing and opening again
+  h.toasts.length = 0;
+  let done;
+  Packs.check = () => new Promise(resolve => { done = () => resolve({ ok: false, code: 'E_ZIP', path: '' }); });
+  offer('good-moss'); await flush();
+  tap('road'); tap('open');
+  check('a tap during the check is answered', h.toasts.join() === 'One moment, a story file is being read.', h.toasts);
+  done(); await idle();
+  Packs.check = realCheck;
+  await press('stories'); await pickFile('good-moss-v3');
+  const realInstall = Packs.install;
+  Packs.install = () => new Promise(resolve => { done = () => resolve({ ok: false, code: 'E_SPACE', path: '' }); });
+  h.toasts.length = 0;
+  tap('installFile'); await flush();
+  UI.close(); UI.open('stories'); await flush();
+  const off = !find('file') || find('file').disabled;
+  done(); await idle(); await flush();
+  Packs.install = realInstall;
+  check('an install that fails after reopening is told', off && h.toasts.join() === FAILED && !find('file').disabled, [off, h.toasts]);
 
   // ---- steps that fail, and a sync in between
   h.toasts.length = 0;

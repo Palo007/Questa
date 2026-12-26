@@ -27,7 +27,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   function freshUi(){
     return { page: 'road', drafts: drafts, boosts: {}, picked: null, vowOpen: false, vowPick: null, openTask: null,
       openTag: null, lookOpen: false, shopOpen: false, forge: null, continued: false, shownAlly: null, key: '', html: '',
-      story: null, about: null, running: false, checking: false, asked: null, cover: null, said: null };
+      story: null, fold: null, running: false, checking: false, asked: null, cover: null, said: null };
   }
 
   // ---------------------------------------------------------------- stories
@@ -526,6 +526,14 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const STEP_LABEL = { play: 'Play this story', restart: 'Start again', uninstall: 'Uninstall', forget: 'Forget this story',
     here: 'Install here', newer: 'Install the newer version', again: 'Install again', install: 'Install', retry: 'Try again' };
   const INSTALLS = ['here', 'newer', 'again', 'install'];
+  // The steps that take something away wait under "Manage", each with what it means.
+  const STEP_MEANS = {
+    restart: 'Read the story from the beginning. Your gear and finds stay.',
+    uninstall: 'Put the story away on all your devices, with its gear. Your place, gear and finds are remembered: ' +
+      'install it again and you go on where you stopped.',
+    forget: 'Delete the story with your place, gear and finds on all your devices. If you install it again, it starts as new.',
+  };
+  const ALWAYS_STAYS = 'Your tasks, gold, level and other stories always stay as they are.';
 
   function storyState(game, id){
     if (!game) return 'fresh';
@@ -561,28 +569,40 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const off = () => ui.running ? ' disabled' : '';   // one step at a time
 
   function stepButton(step, id, title){
-    const label = STEP_LABEL[step];
+    const label = STEP_LABEL[step], means = STEP_MEANS[step];
     const act = !INSTALLS.includes(step) ? step : id === ROAD ? 'installRoad' : 'file';
-    return button(label, act, { pack: id }, ' aria-label="' + esc(step === 'uninstall' ? label + ' ' + title : label + ': ' + title) +
-      '"' + off());
+    const spoken = ' aria-label="' + esc(step === 'uninstall' ? label + ' ' + title : label + ': ' + title) + '"' + off();
+    if (!means) return button(label, act, { pack: id }, spoken);
+    return '<button type="button" class="lt-choice lt-step-' + step + '" data-act="' + act + '"' + attrs({ pack: id, key: act + ':' + id }) +
+      ' aria-describedby="lt-means-' + step + '"' + spoken + '><span class="lt-strong">' + esc(label) + '</span><span class="lt-facts" id="lt-means-' +
+      step + '">' + esc(means) + '</span></button>';
   }
+
+  // Only one part of one card is open at a time.
+  const foldButton = (label, part, id, spoken) => button(label, 'fold', { pack: id, part: part },
+    ' aria-expanded="' + (ui.fold === part + ':' + id) + '" aria-label="' + esc(spoken) + '"');
 
   // What the package says about itself, on its card and in the question.
   const facts = m => note('For ages ' + m.age + ' and up') + note('Licence: ' + m.licence) + note('Size: ' + sizeText(m.size));
 
   function storyCard(game, id){
-    const title = titleOf(game, id), info = Packs.info(id), row = game && L.packOf(game, id);
+    const title = titleOf(game, id), info = Packs.info(id), row = game && L.packOf(game, id), state = storyState(game, id);
     const author = info ? info.manifest.author : row ? row.name[2] : '';
-    let out = (info ? picture(info.manifest.cover.slice(4, -5), '', 'cover', id) : '') + strong(title) +
-      (id !== ROAD && author ? note('by ' + author) : '') + note(STORY_STATES[storyState(game, id)][0]);
-    if (info){
-      const m = info.manifest, open = ui.about === id;
-      out += button('About this story', 'about', { pack: id }, ' aria-expanded="' + open + '" aria-label="' +
-        esc('About this story: ' + title) + '"');
-      if (open) out += body(m.summary) + note('Version ' + m.version) +
+    const steps = storySteps(game, id), kept = steps.filter(step => STEP_MEANS[step]);
+    const cover = info ? info.manifest.cover.slice(4, -5) : id === ROAD && roadBook ? 'art_scene_waking_road' : '';
+    let out = picture(cover, '', 'banner', id) + '<p class="lt-strong lt-name">' + esc(title) + '</p>' +
+      (id !== ROAD && author ? note('by ' + author) : '') +
+      '<p class="' + (state === 'playing' ? 'lt-embers' : 'lt-note') + '">' + esc(STORY_STATES[state][0]) + '</p>' +
+      steps.filter(step => !STEP_MEANS[step]).map(step => '<div class="lt-main">' + stepButton(step, id, title) + '</div>').join('');
+    if (info || kept.length) out += '<div class="lt-pair">' +
+      (info ? foldButton('About', 'about', id, 'About this story: ' + title) : '') +
+      (kept.length ? foldButton('Manage', 'manage', id, 'Manage: ' + title) : '') + '</div>';
+    if (info && ui.fold === 'about:' + id){
+      const m = info.manifest;
+      out += body(m.summary) + note('Version ' + m.version) +
         facts({ age: m.age, licence: m.licence, size: info.size }) + (info.credits ? body(info.credits) : '');
     }
-    out += '<div class="lt-row">' + storySteps(game, id).map(step => stepButton(step, id, title)).join('') + '</div>';
+    if (kept.length && ui.fold === 'manage:' + id) out += kept.map(step => stepButton(step, id, title)).join('') + note(ALWAYS_STAYS);
     const accent = info && info.manifest.accent;
     return '<div class="lt-card"' + (accent ? ' style="border-color:' + esc(accent) + '"' : '') + '>' + out + '</div>';
   }
@@ -607,9 +627,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   function installQuestion(p){
     const yes = p.kind === 'UPDATE' ? 'Update to version ' + p.version : p.kind === 'REPAIR' ? 'Install again' : 'Install';
     return card((p.otherAuthor ? strong('Careful: the story you had under this name was by ' + p.otherAuthor + '. This one is by ' +
-      p.author + '.') : '') + '<img class="lt-pic lt-cover" width="512" height="512" src="' + esc(ui.cover) + '" alt="">' +
+      p.author + '.') : '') + '<img class="lt-pic lt-banner" width="512" height="512" src="' + esc(ui.cover) + '" alt="">' +
       heading(p.title) + note('by ' + p.author) + body(p.summary) + facts(p) +
-      '<div class="lt-row">' + button(yes, 'installFile', {}, off()) + button('Cancel', 'cancelFile', {}, off()) + '</div>');
+      '<div class="lt-main">' + button(yes, 'installFile', {}, off()) + '</div>' + button('Cancel', 'cancelFile', {}, off()));
   }
 
   // game: null before the first Begin.
@@ -714,7 +734,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     catch (e) { console.warn('lantern page', e); c = { key: 'failed', embers: null, html: MESSAGES.failed() }; }
     const title = book && book.title ? book.title : pack === ROAD ? ROAD_TITLE : 'Stories';
     const bar = c.embers === null ? '' : '<div class="lt-row"><span class="lt-embers" aria-label="' +
-      esc(count(c.embers, say.ember) + (pack === ROAD ? ' in your lantern' : '')) + '">' + esc(count(c.embers, say.ember)) + '</span>' +
+      esc(count(c.embers, say.ember) + (pack === ROAD ? ' in your lantern' : '')) + '">' + esc(count(c.embers, say.ember)) + '</span></div><div class="lt-nav">' +
       button('Hero', 'hero') + button('Gear', 'gear') + button('Chronicle', 'chronicle') + button('Stories', 'stories') + '</div>';
     return { key: c.key, html: '<div class="lt-page"><div class="lt-top">' +
       (c.back ? button('Back', ui.asked ? 'cancelFile' : 'road', { from: 'top' }) : '') +
@@ -1032,11 +1052,13 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     play: play,
     restart: askedStep('restart', title => [['Start ' + title + ' again from the beginning?',
       'Gear and finds stay. Embers you spent stay spent. This can\'t be undone.', 'Start again']], id => Store.restart(id)),
-    uninstall: askedStep('uninstall', title => [['Uninstall ' + title + '?', 'It goes from all your devices, with its gear. ' +
-      'Your place and gear are remembered and come back when you install it again.', 'Uninstall']], id => Packs.uninstall(id)),
-    forget: askedStep('forget', title => [['Forget ' + title + '?', 'Your place, gear and finds in this story are deleted on all ' +
-      'your devices. Embers you spent stay spent. A copy of the present game is kept first.', 'Forget'],
-    ['Really forget ' + title + '?', '', 'Yes, forget it']], id => Packs.forget(id)),
+    uninstall: askedStep('uninstall', title => [['Uninstall ' + title + '?', 'The story and its gear go from all your devices.\n\n' +
+      'Your place, gear and finds are remembered. They come back when you install it again.', 'Uninstall']], id => Packs.uninstall(id)),
+    forget: askedStep('forget', title => [['Forget ' + title + '?', 'This deletes the story, your place, its gear and your finds on ' +
+      'all your devices. If you install it again, it starts as new.\n\nYour tasks, gold, level and other stories stay. ' +
+      'Embers you spent stay spent. A copy of the present game is kept first.', 'Forget'],
+    ['Really forget ' + title + '?', 'Installing it again will not bring your place, gear or finds back.', 'Yes, forget it']],
+    id => Packs.forget(id)),
     installRoad: installRoad,
     installFile: installFile,
   };
@@ -1116,7 +1138,10 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     chronicle: () => go('chronicle'),
     gear: () => go('gear'),
     stories: () => go('stories'),
-    about: el => { ui.about = ui.about === el.getAttribute('data-pack') ? null : el.getAttribute('data-pack'); },
+    fold: el => {
+      const fold = el.getAttribute('data-part') + ':' + el.getAttribute('data-pack');
+      ui.fold = ui.fold === fold ? null : fold;
+    },
     cancelFile: () => dropQuestion(),
     lookOpen: () => { ui.lookOpen = !ui.lookOpen; },
     shopOpen: () => { ui.shopOpen = !ui.shopOpen; },
@@ -1223,7 +1248,12 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     '.lt-item{width:72px;height:72px;flex:none;align-self:center}',
     '.lt-swatch{display:inline-block;width:18px;height:18px;border-radius:50%;border:1px solid var(--ink);vertical-align:middle}',
     '.lt-pic[hidden]{display:none}',
-    '.lt-pic.lt-cover,.lt-pic.lt-shade{max-width:180px}',   // two classes: .lt-pic alone would win
+    '.lt-pic.lt-banner{width:100%;aspect-ratio:16/9;object-fit:cover}.lt-name{font-size:18px}',
+    '.lt-main .lt-btn{width:100%;background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:700}',
+    '.lt-pair,.lt-nav{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.lt-nav .lt-btn{padding:8px 2px;font-size:14px}',
+    '.lt-btn[aria-expanded]::after{content:" ▾"}.lt-btn[aria-expanded=true]::after{content:" ▴"}.lt-step-forget .lt-strong{color:var(--orange)}',
+    'body.lt-open #confirmText{white-space:pre-line}',
+    '.lt-pic.lt-shade{max-width:180px}',   // two classes: .lt-pic alone would win
     '.lt-bar{width:100%;height:12px;accent-color:var(--hp)}',
     '.lt-road{width:100%;height:24px;flex:none}.lt-road path{fill:none;stroke-width:4;stroke-linecap:round}',
     '.lt-way{stroke:var(--line)}.lt-walked{stroke:var(--gold)}.lt-on{fill:var(--gold)}.lt-off{fill:var(--line)}.lt-here{fill:var(--gold);opacity:.35}',

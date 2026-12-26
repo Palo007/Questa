@@ -149,7 +149,17 @@ const shows = s => text().includes(s);
 const find = (act, match) => parse(dialog()).find(e => e.getAttribute('data-act') === act && (!match || match(e)));
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setImmediate(r)); };   // while a step still runs
 const idle = async () => { for (let i = 0; i < 8; i++){ await UI.settled(); await queue; await new Promise(r => setImmediate(r)); } };
+const MANAGED = ['restart', 'uninstall', 'forget'];   // the steps under "Manage"
+const managing = id => parse(dialog()).find(e => e.getAttribute('data-part') === 'manage' && e.getAttribute('data-pack') === id);
+function manage(id){
+  const e = managing(id);
+  if (e && e.getAttribute('aria-expanded') === 'false') dialog().listeners.click({ target: e });
+}
 function tap(act, match){
+  if (MANAGED.includes(act) && match && !find(act, match)){
+    const of = parse(dialog()).find(e => e.getAttribute('data-part') === 'manage' && match(e));
+    if (of) manage(of.getAttribute('data-pack'));
+  }
   const el = find(act, match);
   if (!el) throw new Error('no button ' + act + ' in: ' + text().replace(/\n+/g, ' | '));
   dialog().listeners.click({ target: el });
@@ -229,9 +239,12 @@ function offer(name){ picker().files = [file(name)]; picker().listeners.change()
 const pickFile = async name => { offer(name); await idle(); };
 const add = async name => { await pickFile(name); await press('installFile'); };
 const of = id => e => e.getAttribute('data-pack') === id;
-// The steps a story offers: its buttons without the fold, in their order.
-const steps = id => parse(dialog()).filter(e => e.tag === 'button' && of(id)(e) && e.getAttribute('data-act') !== 'about')
-  .map(e => e.getAttribute('aria-label'));
+// The steps a story offers: its buttons without the folds, in their order. Opens "Manage".
+const steps = id => {
+  manage(id);
+  return parse(dialog()).filter(e => e.tag === 'button' && of(id)(e) && e.getAttribute('data-act') !== 'fold').map(e => e.getAttribute('aria-label'));
+};
+const about = id => e => of(id)(e) && e.getAttribute('data-part') === 'about';
 const at = s => text().indexOf(s);
 const change = async patch => { await Store.change(x => { patch(x.game, x.local); return x; }); await idle(); };
 const pictures = async () => { await new Promise(r => setTimeout(r, 30)); await idle(); };   // they come later than the text
@@ -286,11 +299,19 @@ async function storyScreens(){
   await pictures();
   check('its cover and its accent', !!parse(dialog()).find(e => e.tag === 'img' && e.getAttribute('data-art') === 'cover' && of('moss')(e) &&
     /^blob:/.test(e.src)) && dialog().html.split('border-color:').length === 2 && dialog().html.includes('border-color:#5a7f3c'), dialog().html);
-  await press('about', of('moss'));
-  check('About this story', find('about').getAttribute('aria-expanded') === 'true' && shows('A short climb up a mossy stair.') &&
+  await press('fold', about('moss'));
+  check('About this story', find('fold', about('moss')).getAttribute('aria-expanded') === 'true' && shows('A short climb up a mossy stair.') &&
     shows('Version 1') && shows('Licence: CC0') && shows('For ages 0 and up') && shows('Size: 0.1 MB'), text());
-  await press('about', of('moss'));
+  await press('fold', about('moss'));
   check('the fold closes', !shows('Version 1'));
+  tap('fold', e => of('moss')(e) && e.getAttribute('data-part') === 'manage');
+  check('Manage says what each step means', !!find('uninstall', of('moss')) && shows('install it again and you go on where you stopped.') &&
+    shows('If you install it again, it starts as new.') && shows('Your tasks, gold, level and other stories always stay as they are.'), text());
+  tap('fold', e => of(ROAD)(e) && e.getAttribute('data-part') === 'manage');
+  check('one part is open at a time', !find('uninstall', of('moss')) && !!find('uninstall', of(ROAD)) &&
+    dialog().html.split('id="lt-means-uninstall"').length === 2, text());
+  tap('fold', e => of(ROAD)(e) && e.getAttribute('data-part') === 'manage');
+  check('closed again', !find('uninstall') && !shows('starts as new'));
 
   // ---- two stories, the words of a package, typed lines
   await press('road');
@@ -328,7 +349,7 @@ async function storyScreens(){
   type('html word');
   await press('stories');
   check('also on the stories page', !/<img src=x/.test(dialog().html));
-  await press('about', of('moss-html'));
+  await press('fold', about('moss-html'));
   check('and in the fold', shows('<img src=x onerror=alert(1)>') && !/<img src=x/.test(dialog().html), dialog().html);
   await pickFile('good-html-text');
   check('and in the question to install again', shows('<img src=x onerror=alert(1)>') && !/<img src=x/.test(dialog().html) &&
@@ -403,8 +424,8 @@ async function storyScreens(){
     shows('You are playing this story.'), JSON.stringify(tale()));
   kept = was();
   await answer([false], 'uninstall', of('moss'));
-  check('Uninstall asks', h.questions.join('|') === 'Uninstall ' + MOSS + '?,It goes from all your devices, with its gear. Your place and ' +
-    'gear are remembered and come back when you install it again.,Uninstall' && was() === kept, h.questions);
+  check('Uninstall asks', h.questions.join('|') === 'Uninstall ' + MOSS + '?,The story and its gear go from all your devices.\n\nYour place, ' +
+    'gear and finds are remembered. They come back when you install it again.,Uninstall' && was() === kept, h.questions);
   tap('uninstall', of('moss')); tap('uninstall', of('moss')); await idle();
   check('uninstalled and remembered', L.packOf(stored(), 'moss').on[0] === 0 && shows('Uninstalled. Your place and gear are remembered.') &&
     steps('moss').join() === ['Install again: ' + MOSS, 'Forget this story: ' + MOSS].join() && Packs.info('moss') === null, text());
@@ -427,7 +448,7 @@ async function storyScreens(){
   await pickFile('good-moss-v2');
   check('the question about an update', dialog().html.includes('>Update to version 2</button>'), text());
   await press('installFile');
-  await press('about', of('moss'));
+  await press('fold', about('moss'));
   check('updated', shows('Version 2') && L.activePack(stored()) === 'moss', text());
   const says = async (name, words, code) => {
     await pickFile(name);
@@ -503,11 +524,13 @@ async function storyScreens(){
   // ---- forget
   kept = was();
   await answer([false], 'forget', of('moss'));
-  check('the first No keeps the story', h.questions.length === 1 && h.questions[0].join('|') === 'Forget ' + MOSS + '?|Your place, gear and ' +
-    'finds in this story are deleted on all your devices. Embers you spent stay spent. A copy of the present game is kept first.|Forget' &&
+  check('the first No keeps the story', h.questions.length === 1 && h.questions[0].join('|') === 'Forget ' + MOSS + '?|This deletes the story, your ' +
+    'place, its gear and your finds on all your devices. If you install it again, it starts as new.\n\nYour tasks, gold, level and other ' +
+    'stories stay. Embers you spent stay spent. A copy of the present game is kept first.|Forget' &&
     was() === kept, h.questions);
   await answer([true, false], 'forget', of('moss'));
-  check('the second No too', h.questions.length === 2 && h.questions[1].join('|') === 'Really forget ' + MOSS + '?||Yes, forget it' &&
+  check('the second No too', h.questions.length === 2 && h.questions[1].join('|') === 'Really forget ' + MOSS + '?|Installing it again will not bring your place, gear or ' +
+    'finds back.|Yes, forget it' &&
     was() === kept, h.questions);
   await answer([true, true], 'forget', of('moss'));
   check('a forgotten package is not listed', !parse(dialog()).some(of('moss')) && L.packOf(stored(), 'moss').story === null && !find('forget', of('moss')), text());
@@ -584,7 +607,7 @@ async function storyScreens(){
   const realPicture = Packs.picture;
   Packs.picture = async () => null;
   await reopen(); await press('stories');
-  check('a picture that can\'t be read leaves no gap', parse(dialog()).filter(e => e.tag === 'img').every(e => e.hidden) &&
+  check('a picture that can\'t be read leaves no gap', parse(dialog()).filter(e => e.tag === 'img' && !of(ROAD)(e)).every(e => e.hidden) &&
     /\.lt-pic\[hidden\]\{display:none\}/.test(head.children[0].textContent));
   Packs.picture = realPicture;
   await reopen(); await press('stories'); await pictures();
@@ -925,7 +948,7 @@ async function storyScreens(){
   check('another story does not need it', shows(MOSS) && !find('retry'), text());
   await press('stories');
   check('the card of the story that does not load', shows('The story could not be loaded.') && !!find('retry') &&
-    steps(ROAD)[0] === 'Try again: ' + LR && !!find('restart', of('moss-html')), text());
+    steps(ROAD)[0] === 'Try again: ' + LR && steps('moss-html').some(s => s.startsWith('Start again: ')), text());
 
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.log('[FAIL] crash -- ' + e.stack); process.exit(1); });

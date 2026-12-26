@@ -23,6 +23,8 @@ async function start(opt){
     count: (n, one) => n + ' ' + one + (n === 1 ? '' : 's'),
     wordsOf: id => id === 'moss' ? { ember: 'spore', opponent: 'sleeper', road: 'stair' } : { ember: 'ember', opponent: 'Shade', road: 'road' } };
   A.avatar = real(A.el('avatarFace'));
+  A.packs = [];
+  if (opt && opt.packStore) A.sb.LanternPackStore = { start(){}, onChange: f => { A.packs.push(f); } };
   A.ev('lanternStart()');
   await wait(30);
   return A;
@@ -54,6 +56,39 @@ run([
     A.ev('lanternShow()');
     check('O4 the game cannot be opened', A.ui.opened === 0);
     check('O5 the row shows only the switch', A.ev('lanternMore()') === '' && !/ checked /.test(A.ev('lanternRow()')));
+  }],
+  ['hero', async () => {
+    const A = await start({ lantern: 'on', packStore: true });
+    const face = () => A.avatar._hero ? A.avatar.innerHTML : A.avatar.textContent;
+    let answer = async g => '<svg>' + (g.hero.find(r => r[0] === 'face') || ['', '1'])[1] + '</svg>';
+    A.sb.LanternUI.portrait = g => answer(g);
+    A.ev("S.char.faceImg = ''; S.char.face = 'WIZ'; renderStats()");
+    check('F1 without a game the emoji is shown', face() === 'WIZ', face());
+    await seed(A, GAME);
+    check('F2 the hero takes its place', face() === '<svg>1</svg>', face());
+    await seed(A, Object.assign({}, GAME, { hero: [['face', '6', 1000]] }));
+    check('F3 a new look is drawn at once', face() === '<svg>6</svg>', face());
+    A.ev('renderStats()');
+    check('F4 it stays when the numbers are drawn again', face() === '<svg>6</svg>', face());
+    A.ev("S.char.faceImg = 'data:image/png;base64,AA=='; renderStats(); lanternDraw()");
+    check('F5 an uploaded picture goes first', face() === '' && /AA==/.test(A.avatar.style.backgroundImage), face());
+    A.ev("S.char.faceImg = ''; renderStats()");
+    check('F6 without the picture the hero is back', face() === '<svg>6</svg>' && A.avatar.style.backgroundImage === '', face());
+    answer = async () => '<svg>hat</svg>';
+    A.packs.forEach(f => f());
+    await wait(30);
+    check('F10 new files of a package draw the hero again', face() === '<svg>hat</svg>', face());
+    const ends = [];
+    answer = () => new Promise(done => ends.push(done));
+    A.ev('lanternBadge(); lanternBadge()');
+    await wait(30);
+    ends[1]('<svg>new</svg>'); ends[0]('<svg>old</svg>');
+    await wait(10);
+    check('F7 an older drawing that ends later is dropped', ends.length === 2 && face() === '<svg>new</svg>', face());
+    A.ev('var __on = lanternOn; lanternOn = function(){ return false; }; lanternDraw()');
+    check('F8 with the game off the emoji is back', face() === 'WIZ', face());
+    A.ev('lanternOn = __on; lanternDraw()');
+    check('F9 and the hero with the game on', face() === '<svg>new</svg>', face());
   }],
   ['header', async () => {
     const A = await start({ lantern: 'on' });

@@ -110,7 +110,8 @@ const art = () => ({ v: 1, size: [200, 250],
     virtue: Object.assign(table(['might', 'wit', 'grit', 'heart']), { grit: ['#aa0000', '#bb0000', '#cc0000'] }) },
   layers: { body: { front: [shape(1, 'skin0')] }, face1: { front: [shape(2)] }, face2: { front: [shape(3)] },
     hair1: { back: [shape(4, 'hair1')], front: [shape(5, 'hair0')] },
-    outfit_none: { front: [shape(6)] }, outfit_Mage: { front: [shape(7)] },
+    hand_l_open: { front: [shape(50)] }, hand_l_fist: { front: [shape(51)] }, hand_r_open: { front: [shape(52)] },
+    hand_r_fist: { front: [shape(53)] }, outfit_none: { front: [shape(6)] }, outfit_Mage: { front: [shape(7)] },
     kettle_hammer: layer(10), barn_door_shield: layer(20), star_hat: layer(30),
     dusk_cloak: { back: [shape(40, 'v0')], front: [shape(41, 'v2')], trim: [{ d: 'M42 0', s: 'gold', w: 3, o: 0.5 }], box: [0, 0, 10, 10] } } });
 
@@ -123,14 +124,21 @@ check('the drawing has the order of section 5, each trim after its own front', (
   const worn = { cloak: item('dusk_cloak', 2, 'grit'), hand: item('kettle_hammer', 1), off: item('barn_door_shield', 2),
     head: item('star_hat', 1), };
   const svg = S.heroSvg(S.checkHeroArt(art()), who(worn, 'Mage'), 'Hero "<x>"', 'lt-hero');
-  return same(marks(svg), [40, 4, 20, 10, 30, 1, 7, 41, 42, 2, 5, 31, 21, 22, 11]) ||
+  return same(marks(svg), [40, 4, 20, 10, 30, 1, 51, 53, 7, 41, 42, 2, 5, 31, 21, 22, 11]) ||
     (svg.startsWith('<svg class="lt-hero" viewBox="0 0 200 250" role="img" aria-label="Hero &quot;&lt;x&gt;&quot;"')
       ? '' : svg.slice(0, 200)) ||
     (svg.includes('fill="#aa0000"') && svg.includes('fill="#cc0000"') && svg.includes('stroke="gold" stroke-width="3"') &&
       svg.includes('opacity="0.5"') && !svg.includes('v0') && !svg.includes('skin0') && !svg.includes('hair0') ? '' : svg);
 });
 check('no class and no hair', () => same(marks(S.heroSvg(S.checkHeroArt(art()), who({}, null, { hair: 0, face: 2 }), 'a', 'c')),
-  [1, 6, 3]));
+  [1, 50, 52, 6, 3]));
+check('a hand closes only round what is drawn in it', () => same(
+  [{ hand: item('kettle_hammer', 1) }, { off: item('barn_door_shield', 1) }, { hand: item('moon_mirror', 1) }]
+    .map(worn => marks(S.heroSvg(S.checkHeroArt(art()), who(worn, null), 'a', 'c')).filter(m => m >= 50)), [[50, 53], [51, 52], [50, 52]]));
+check('the head alone is cut out for the header', () => {
+  const svg = S.heroSvg(S.checkHeroArt(art()), who({}, null), '', 'c', S.FACE_BOX);
+  return svg.startsWith('<svg class="c" viewBox="44 6 112 112" aria-hidden="true"') ? '' : svg.slice(0, 200);
+});
 check('an item alone is cut to its box and hidden from a screen reader', () => {
   const svg = S.itemSvg(S.checkHeroArt(art()), item('kettle_hammer', 2), 'lt-item');
   return same(marks(svg), [10, 11, 12]) || (svg.includes('viewBox="1 2 3 4" aria-hidden="true"') ? '' : svg);
@@ -151,6 +159,8 @@ check('art with a bad path, colour, number or table is not used', () => {
   check('the art file may be missing', () => same([none, there !== null], [null, true]));
   if (fs.existsSync(path.join(root, 'story/hero-art.json'))){
     check('the real hero-art.json is accepted', () => S.checkHeroArt(json('story/hero-art.json')) ? '' : 'refused');
+    check('it has every face and hand', () => same([1, 2, 3, 4, 5, 6].map(n => 'face' + n).concat(['hand_l_open', 'hand_l_fist',
+      'hand_r_open', 'hand_r_fist']).filter(n => !json('story/hero-art.json').layers[n]).concat(S.LOOKS.face.max), [6]));
   }
   console.log(failed ? failed + ' FAILED' : 'all passed');
   process.exit(failed ? 1 : 0);

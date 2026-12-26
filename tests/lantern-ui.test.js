@@ -224,6 +224,16 @@ async function gearScreens(){
   check('not enough gold asks nothing', h.toasts[h.toasts.length - 1] === 'Not enough gold' && h.asked.length === 5, h.asked);
   await press('hero');
   check('the Hero page shows the drawn hero', dialog().html.includes('class="lt-hero"'));
+  const file = require.resolve('../lantern-ui.js'), kept = require.cache[file], load = global.fetch;
+  delete require.cache[file];
+  const fresh = require('../lantern-ui.js');
+  require.cache[file] = kept;
+  global.fetch = async url => url === 'story/hero-art.json' ? { ok: false } : load(url);
+  const without = await fresh.portrait(stored());
+  global.fetch = load;
+  check('a drawing that did not load is asked for again', without === '' && (await fresh.portrait(stored())).startsWith('<svg'), without);
+  const head = await UI.portrait(stored());
+  check('the header gets the head alone', head.startsWith('<svg class="heroFace" viewBox="44 6 112 112" aria-hidden="true"') && head.includes('M0 0L1 1'), head);
   UI.close(); await idle();
   disk.data.set('game', before);
 }

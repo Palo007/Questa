@@ -3624,9 +3624,9 @@ function checklistBlock(t){
 function renderStats(){
   const c=S.char;
   (function(){ var a=document.getElementById('avatarFace');
-    if(c.faceImg){ a.textContent=''; a.style.backgroundImage='url("'+c.faceImg+'")';
+    if(c.faceImg){ a.textContent=''; a._hero=''; a.style.backgroundImage='url("'+c.faceImg+'")';
       a.style.backgroundSize='cover'; a.style.backgroundPosition='center'; }
-    else { a.style.backgroundImage=''; a.textContent=c.face; }
+    else { a.style.backgroundImage=''; if(typeof lanternFace!=="function" || !lanternFace(a)){ a.textContent=c.face; a._hero=''; } }
     // Pause indicator: sleeping avatar
     const avatarContainer = a.closest('.avatar');
     if(avatarContainer){
@@ -8932,6 +8932,7 @@ function lanternStart(){
   if(typeof LanternUI!=="undefined") LanternUI.use(lanternHost());
   LanternStore.onChange(lanternSeen);
   LanternStore.onChange(lanternBadge);
+  if(typeof LanternPackStore!=="undefined" && LanternPackStore.onChange) LanternPackStore.onChange(lanternBadge);   // new files may draw the hero anew
   lanternSeen();
   lanternBadge();
   if(lanternOn()) lanternBook().then(lanternSoon);
@@ -8985,6 +8986,7 @@ function lanternReset(){
 }
 
 // ---- The Lantern Road in the app: header entry, chip and settings row ----
+var _lanternHero = '', _lanternHeroTurn = 0;   // the drawn head of the hero, as svg
 var _lanternEmbers = 0, _lanternEmberWord = 'ember', _lanternChipTimer = null, _lanternSaid = false, _lanternFromSheet = false;
 var _lanternState = { error: '', newer: false, continued: false, copy: 0 };
 const LANTERN_TIP = 'Finished tasks light embers, and embers open new scenes. The game never changes your tasks, gold or HP. A Questa backup contains the game too.';
@@ -8999,9 +9001,27 @@ function lanternBadge(){
     _lanternEmberWord = lanternWords(got).ember;
     _lanternState = { error: local.lastError || '', newer: got.status==='newer' || !!local.newer, continued: !!local.continued, copy: LanternStore.safetySaved(got) };
     lanternDraw();
+    return lanternPortrait(got);
   }).catch(function(e){ console.warn('lantern', e); });
 }
 function lanternDraw(){ lanternHeader(); lanternRowDraw(); }
+
+// Draws the hero for the header again. The last call wins: an older one may end later.
+function lanternPortrait(got){
+  if(typeof LanternUI==="undefined" || !LanternUI.portrait) return;
+  const mine = ++_lanternHeroTurn;
+  return Promise.resolve(got.status==='ok' ? LanternUI.portrait(got.game) : '').then(function(svg){
+    if(mine!==_lanternHeroTurn || svg===_lanternHero) return;
+    _lanternHero = svg;
+    lanternHeader();
+  });
+}
+// Puts the hero in the place of the emoji; false when there is none to show.
+function lanternFace(a){
+  if(!_lanternHero || !lanternOn()) return false;
+  if(a._hero!==_lanternHero){ a.innerHTML = _lanternHero; a._hero = _lanternHero; }
+  return true;
+}
 
 // The avatar is the way in, with a small lantern while embers wait. Off: the header as it was.
 function lanternHeader(){
@@ -9009,6 +9029,8 @@ function lanternHeader(){
   if(!a || !a.setAttribute) return;
   const old = document.getElementById('lanternBadge');
   if(old && old.remove) old.remove();
+  // An uploaded picture stays; without a hero the emoji comes back.
+  if(!S.char.faceImg && !lanternFace(a) && a._hero){ a.textContent = S.char.face; a._hero = ''; }
   if(typeof LanternUI==="undefined" || !lanternOn()){
     if(a.getAttribute && a.getAttribute('onclick')==='lanternShow()'){
       ['onclick','role','tabindex','aria-label'].forEach(function(n){ a.removeAttribute(n); });

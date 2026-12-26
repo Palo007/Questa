@@ -14,7 +14,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const TARGET = { 7: 'Easy', 9: 'Fair', 11: 'Hard', 13: 'Perilous' };
   const DAY_MS = 86400000, PACE_DAYS = 14;
 
-  let host = null, roadBook = null, heroArt = null, loadFailed = false, loadingBook = null;
+  let host = null, roadBook = null, heroArt = null, artLoad = null, loadFailed = false, loadingBook = null;
   // What is on the screen: the id of the active story ('' = none), its book (null when it can't be played), its
   // words and the drawing with the gear of all packages. Set by viewNow().
   let pack = ROAD, book = null, say = wordsOf(ROAD), art = null;
@@ -777,21 +777,35 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
 
   // ---------------------------------------------------------------- reading
 
+  const fetchJson = async path => {
+    const answer = await fetch(path);
+    if (!answer.ok) throw new Error('story: ' + path);
+    return answer.json();
+  };
+
+  // A failed load is tried again the next time.
+  function loadArt(){
+    if (!heroArt && !artLoad) artLoad = Story.loadHeroArt(fetchJson).then(got => { heroArt = got; artLoad = null; if (got) render(); });
+    return artLoad;
+  }
+
   function loadBook(){
-    if (roadBook) return Promise.resolve(roadBook);
+    if (roadBook){ loadArt(); return Promise.resolve(roadBook); }
     if (!loadingBook){
-      const fetchJson = async path => {
-        const answer = await fetch(path);
-        if (!answer.ok) throw new Error('story: ' + path);
-        return answer.json();
-      };
       loadingBook = Story.load(fetchJson).then(b => {
         roadBook = b; loadFailed = false;
-        Story.loadHeroArt(fetchJson).then(got => { heroArt = got; render(); });
+        loadArt();
         return b;
       }, () => { loadFailed = true; return null; }).finally(() => { loadingBook = null; });
     }
     return loadingBook;
+  }
+
+  // The hero's head for the header of the app, as svg; '' when it can't be drawn.
+  async function portrait(game){
+    await loadBook();
+    await loadArt();
+    return roadBook && heroArt ? Story.heroSvg(drawing(), Story.heroOf(game, books()), '', 'heroFace', Story.FACE_BOX) : '';
   }
 
   // Typed words stay while their scene is open, also in a story that rests. The gameId can't tell: the first sync
@@ -1374,6 +1388,6 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const isOpen = () => root !== null;
   const settled = () => work;   // for tests: the work started by the last open or tap
 
-  return { use, open, close, isOpen, wordsOf, count, loadBook, book: () => roadBook, settled, hasDrafts, emberCount };
+  return { use, open, close, isOpen, wordsOf, count, loadBook, portrait, book: () => roadBook, settled, hasDrafts, emberCount };
 })();
 if(typeof module!=="undefined") module.exports=LanternUI;

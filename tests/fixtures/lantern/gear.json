@@ -87,6 +87,8 @@
   {"name":"look: no hair","gameId":"g1","shades":[],"gear":[],"hero":[["hair","3",100]],"op":"look","args":["hair","0"],"now":1000,"expect":{"gear":[],"hero":[["hair","0",1000]]}},
   {"name":"look: hair colour with the clock behind","gameId":"g1","shades":[],"gear":[],"hero":[["haircolor","4",9000]],"op":"look","args":["haircolor","1"],"now":1000,"expect":{"gear":[],"hero":[["haircolor","1",9001]]}},
   {"name":"look: face","gameId":"g1","shades":[],"gear":[],"hero":[],"op":"look","args":["face","3"],"now":1000,"expect":{"gear":[],"hero":[["face","3",1000]]}},
+  {"name":"look: the last face","gameId":"g1","shades":[],"gear":[],"hero":[],"op":"look","args":["face","6"],"now":1000,"expect":{"gear":[],"hero":[["face","6",1000]]}},
+  {"name":"look: face 7 is refused","gameId":"g1","shades":[],"gear":[],"hero":[],"op":"look","args":["face","7"],"now":1000,"expect":null},
   {"name":"look: out of range is refused","gameId":"g1","shades":[],"gear":[],"hero":[],"op":"look","args":["skin","7"],"now":1000,"expect":null},
   {"name":"look: face 0 is refused","gameId":"g1","shades":[],"gear":[],"hero":[],"op":"look","args":["face","0"],"now":1000,"expect":null},
   {"name":"look: not a plain number is refused","gameId":"g1","shades":[],"gear":[],"hero":[],"op":"look","args":["skin","02"],"now":1000,"expect":null},

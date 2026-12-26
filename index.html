@@ -38,6 +38,7 @@
     display:flex;align-items:center;justify-content:center;font-size:24px;flex:none;
     border:1px solid var(--line);transition:transform .15s, box-shadow .3s}
   .avatar.bump{transform:scale(1.12)}
+  .avatar .heroFace{position:absolute;inset:0;width:100%;height:100%;border-radius:9px}
   .avatar.paused::after{content:' Zzz';font-size:10px;color:var(--muted);margin-left:2px;animation:zzz 1.5s ease-in-out infinite}
   @keyframes zzz{0%,100%{opacity:.4;transform:translateY(0)}50%{opacity:1;transform:translateY(-2px)}}
   .pauseBadge{font-size:10px;color:var(--muted);margin-left:8px;white-space:nowrap;opacity:.8}

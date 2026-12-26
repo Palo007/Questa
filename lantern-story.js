@@ -178,9 +178,13 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
   const svgOpen = (box, cls, label) => '<svg class="' + cls + '" viewBox="' + box.join(' ') + '" ' +
     (label ? 'role="img" aria-label="' + xml(label) + '"' : 'aria-hidden="true"') + ' focusable="false">';
 
+  // Head and shoulders in the drawing, for the header. The Android app cuts out the same part.
+  const FACE_BOX = [44, 6, 112, 112];
+
   // The hero with what is worn, as one inline svg; '' without the art. look: {skin, hair, haircolor, face},
   // cls: a class id or null, worn: {slot: {id, virtue, level}}.
-  function heroSvg(art, who, label, cssClass){
+  // box: only this part of it.
+  function heroSvg(art, who, label, cssClass, box){
     if (!art) return '';
     const look = who.look, out = [];
     const colorsOf = item => paints(art, look.skin, look.haircolor, item && item.virtue);
@@ -201,6 +205,10 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     worn('hand', 'back');
     worn('head', 'back');
     part('body', 'front');
+    // A hand closes round what is drawn in it.
+    const hand = (side, slot) => part('hand_' + side + '_' + (who.worn[slot] && layerOf(art, who.worn[slot].id) ? 'fist' : 'open'), 'front');
+    hand('l', 'off');
+    hand('r', 'hand');
     part(who.cls !== null && layerOf(art, 'outfit_' + who.cls) ? 'outfit_' + who.cls : 'outfit_none', 'front');
     worn('cloak', 'front');
     part('face' + look.face, 'front');
@@ -208,7 +216,7 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     worn('head', 'front');
     worn('off', 'front');
     worn('hand', 'front');
-    return svgOpen([0, 0, art.size[0], art.size[1]], cssClass, label) + out.join('') + '</svg>';
+    return svgOpen(box || [0, 0, art.size[0], art.size[1]], cssClass, label) + out.join('') + '</svg>';
   }
 
   // An item alone, cut to its box; '' when there is no drawing of it.
@@ -404,7 +412,7 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
   const SLOTS = L.SLOTS;
   const GEAR_MAX = 2, PRICE = 40, ATTUNE = 20, TEMPER = 80;
   const LOOKS = { skin: { min: 1, max: 6, def: 2 }, hair: { min: 0, max: 5, def: 1 }, haircolor: { min: 1, max: 6, def: 2 },
-    face: { min: 1, max: 3, def: 1 } };
+    face: { min: 1, max: 6, def: 1 } };
   const PRICES = { buy: PRICE, attune: ATTUNE, temper: TEMPER };
   const price = op => PRICES[op] || 0;
 
@@ -578,6 +586,12 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
       shop: all.filter(x => !x.item.rare && !x.row).map(one),
       pick: next ? { pack: next.pack, stage: next.stage, name: shade ? fillName(shade.name) : 'The Shade',
         items: next.offer.map(id => { const ref = L.ref(next.pack, id); return one(Object.assign({ ref: ref }, find(game, books, ref))); }) } : null };
+  }
+
+  // What heroSvg draws, without the rest of the view.
+  function heroOf(game, books){
+    const gear = gearView(game, books, null);
+    return { look: gear.look, cls: chosenClass(game), worn: gear.worn };
   }
 
   // The dice bonus without the skill and the chances of a choice; null odds without a roll.
@@ -890,6 +904,6 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
   return { load, makeBook, CLASSES, art, view, canPlay, countParts, nextStep, openNext, choose, finish, chooseClass, setVow, canVow, setWord,
     linkTag, linkTask, noteDeath, startShade, ally, skillReady, odds, meets, fill,
     SLOTS, GEAR_MAX, PRICE, ATTUNE, TEMPER, LOOKS, price, owned, worn, gearBonus, look, offer, waitingPick, pick, buy, attune, temper,
-    wear, setLook, gearView, loadHeroArt, checkHeroArt, heroSvg, itemSvg };
+    wear, setLook, gearView, loadHeroArt, checkHeroArt, heroSvg, heroOf, FACE_BOX, itemSvg };
 })();
 if(typeof module!=="undefined") module.exports=LanternStory;

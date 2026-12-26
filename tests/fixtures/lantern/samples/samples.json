@@ -1,0 +1,613 @@
+{
+ "about": "Sample packages of CONTRACT-PACKAGES.md 6.2; see README.md",
+ "samples": [
+  {
+   "name": "good-moss",
+   "file": "good-moss.questapack",
+   "row": 1,
+   "rowText": "good-moss",
+   "expect": "installs",
+   "after": [],
+   "why": "prologue, one stage of 4 scenes, one opponent, 4 gear, cover; no finds, comeback or classes"
+  },
+  {
+   "name": "good-moss-v2",
+   "file": "good-moss-v2.questapack",
+   "row": 2,
+   "rowText": "good-moss-v2; good-moss-v3",
+   "expect": "update",
+   "after": [
+    "good-moss.questapack"
+   ],
+   "why": "version 2, content 2, one stage more, old stage and prologue unchanged"
+  },
+  {
+   "name": "good-moss-v3",
+   "file": "good-moss-v3.questapack",
+   "row": 2,
+   "rowText": "good-moss-v2; good-moss-v3",
+   "expect": "update",
+   "after": [
+    "good-moss-v2.questapack"
+   ],
+   "why": "version 3, content still 2: only pictures (and so the file list) changed"
+  },
+  {
+   "name": "moss-again",
+   "file": "good-moss.questapack",
+   "row": 3,
+   "rowText": "moss again; v1 over v2; other bytes; v3 gear id; v3 new scene",
+   "expect": "repair",
+   "after": [
+    "good-moss.questapack"
+   ],
+   "why": "the same file over itself: same version, same manifest"
+  },
+  {
+   "name": "moss-v1-over-v2",
+   "file": "good-moss.questapack",
+   "row": 3,
+   "rowText": "moss again; v1 over v2; other bytes; v3 gear id; v3 new scene",
+   "expect": "E_OLDER",
+   "after": [
+    "good-moss-v2.questapack"
+   ],
+   "why": "version 1 while version 2 is installed"
+  },
+  {
+   "name": "moss-v1-other-bytes",
+   "file": "moss-v1-other-bytes.questapack",
+   "row": 3,
+   "rowText": "moss again; v1 over v2; other bytes; v3 gear id; v3 new scene",
+   "expect": "E_SAME",
+   "after": [
+    "good-moss.questapack"
+   ],
+   "why": "version 1 with another summary: manifest sha256 differs"
+  },
+  {
+   "name": "moss-v3-gear-gone",
+   "file": "moss-v3-gear-gone.questapack",
+   "row": 3,
+   "rowText": "moss again; v1 over v2; other bytes; v3 gear id; v3 new scene",
+   "expect": "E_REMOVED",
+   "after": [
+    "good-moss-v2.questapack"
+   ],
+   "why": "gear id trowel of the installed v2 is now spade (still 4 gear, as fewer is not allowed)"
+  },
+  {
+   "name": "moss-v3-new-scene",
+   "file": "moss-v3-new-scene.questapack",
+   "row": 3,
+   "rowText": "moss again; v1 over v2; other bytes; v3 gear id; v3 new scene",
+   "expect": "E_REMOVED",
+   "after": [
+    "good-moss-v2.questapack"
+   ],
+   "why": "the scene list of old stage 1 is not exactly the same"
+  },
+  {
+   "name": "zip-cut",
+   "file": "zip-cut.questapack",
+   "row": 4,
+   "rowText": "broken zip",
+   "expect": "E_ZIP",
+   "after": [],
+   "why": "good-moss cut in half: no end record"
+  },
+  {
+   "name": "zip-prefix",
+   "file": "zip-prefix.questapack",
+   "row": 4,
+   "rowText": "broken zip",
+   "expect": "E_ZIP",
+   "after": [],
+   "why": "64 bytes before the zip, offsets not adjusted"
+  },
+  {
+   "name": "zip-comment",
+   "file": "zip-comment.questapack",
+   "row": 4,
+   "rowText": "broken zip",
+   "expect": "E_ZIP",
+   "after": [],
+   "why": "end record with a comment"
+  },
+  {
+   "name": "zip-zip64",
+   "file": "zip-zip64.questapack",
+   "row": 4,
+   "rowText": "broken zip",
+   "expect": "E_ZIP",
+   "after": [],
+   "why": "one entry has sizes 0xFFFFFFFF and a zip64 extra field"
+  },
+  {
+   "name": "zip-local-name",
+   "file": "zip-local-name.questapack",
+   "row": 4,
+   "rowText": "broken zip",
+   "expect": "E_ZIP",
+   "after": [],
+   "why": "local header says en/bouk.json, directory says en/book.json"
+  },
+  {
+   "name": "zip-overlap",
+   "file": "zip-overlap.questapack",
+   "row": 4,
+   "rowText": "broken zip",
+   "expect": "E_ZIP",
+   "after": [],
+   "why": "the local entry of art/moss_gate.webp lies inside the data of art/cover.webp"
+  },
+  {
+   "name": "zip-encrypted",
+   "file": "zip-encrypted.questapack",
+   "row": 4,
+   "rowText": "broken zip",
+   "expect": "E_ZIP",
+   "after": [],
+   "why": "flag bit 0 (encrypted) on one entry, local and central"
+  },
+  {
+   "name": "zip-deflated",
+   "file": "zip-deflated.questapack",
+   "row": 5,
+   "rowText": "deflated by a normal zip tool",
+   "expect": "E_ZIP_PACKED",
+   "after": [],
+   "why": "good-moss written by Python zipfile with deflate"
+  },
+  {
+   "name": "path-dotdot",
+   "file": "path-dotdot.questapack",
+   "row": 6,
+   "rowText": "paths",
+   "expect": "E_PATH",
+   "after": [],
+   "why": "one more entry named \"../x.json\", listed in files"
+  },
+  {
+   "name": "path-absolute",
+   "file": "path-absolute.questapack",
+   "row": 6,
+   "rowText": "paths",
+   "expect": "E_PATH",
+   "after": [],
+   "why": "one more entry named \"/x.json\", listed in files"
+  },
+  {
+   "name": "path-backslash",
+   "file": "path-backslash.questapack",
+   "row": 6,
+   "rowText": "paths",
+   "expect": "E_PATH",
+   "after": [],
+   "why": "one more entry named \"art\\\\x.webp\", listed in files"
+  },
+  {
+   "name": "path-case",
+   "file": "path-case.questapack",
+   "row": 6,
+   "rowText": "paths",
+   "expect": "E_PATH",
+   "after": [],
+   "why": "one more entry named \"Art/x.webp\", listed in files"
+  },
+  {
+   "name": "path-folder",
+   "file": "path-folder.questapack",
+   "row": 6,
+   "rowText": "paths",
+   "expect": "E_PATH",
+   "after": [],
+   "why": "one more entry named \"art/\", not listed (size 0 cannot be)"
+  },
+  {
+   "name": "path-html",
+   "file": "path-html.questapack",
+   "row": 6,
+   "rowText": "paths",
+   "expect": "E_PATH",
+   "after": [],
+   "why": "one more entry named \"x.html\", listed in files"
+  },
+  {
+   "name": "path-svg",
+   "file": "path-svg.questapack",
+   "row": 6,
+   "rowText": "paths",
+   "expect": "E_PATH",
+   "after": [],
+   "why": "one more entry named \"art/x.svg\", listed in files"
+  },
+  {
+   "name": "duplicate-book",
+   "file": "duplicate-book.questapack",
+   "row": 7,
+   "rowText": "two en/book.json",
+   "expect": "E_DUPLICATE",
+   "after": [],
+   "why": "en/book.json is in the zip twice"
+  },
+  {
+   "name": "limit-json-1mb",
+   "file": null,
+   "row": 8,
+   "rowText": "size limits",
+   "expect": "E_LIMIT",
+   "after": [],
+   "why": "one JSON file of 1,048,577 bytes",
+   "make": {
+    "base": "good-moss.questapack",
+    "padWithSpaces": {
+     "en/book.json": 1048577
+    }
+   }
+  },
+  {
+   "name": "limit-json-total",
+   "file": null,
+   "row": 8,
+   "rowText": "size limits",
+   "expect": "E_LIMIT",
+   "after": [],
+   "why": "five story files of 921,600 bytes: 4,608,000 together, each under 1 MB",
+   "make": {
+    "base": "good-moss.questapack",
+    "add": {
+     "en/pad1.json": "{}",
+     "en/pad2.json": "{}",
+     "en/pad3.json": "{}"
+    },
+    "padWithSpaces": {
+     "en/book.json": 921600,
+     "en/gear.json": 921600,
+     "en/pad1.json": 921600,
+     "en/pad2.json": 921600,
+     "en/pad3.json": 921600
+    }
+   }
+  },
+  {
+   "name": "limit-picture",
+   "file": null,
+   "row": 8,
+   "rowText": "size limits",
+   "expect": "E_LIMIT",
+   "after": [],
+   "why": "a picture of 512,001 bytes (500 KB + 1)",
+   "make": {
+    "base": "good-moss.questapack",
+    "growWebp": {
+     "art/cover.webp": 512001
+    }
+   }
+  },
+  {
+   "name": "no-manifest",
+   "file": "no-manifest.questapack",
+   "row": 9,
+   "rowText": "manifest: missing, BOM, key twice, depth",
+   "expect": "E_NO_MANIFEST",
+   "after": [],
+   "why": "manifest.json left out"
+  },
+  {
+   "name": "manifest-bom",
+   "file": "manifest-bom.questapack",
+   "row": 9,
+   "rowText": "manifest: missing, BOM, key twice, depth",
+   "expect": "E_JSON",
+   "after": [],
+   "why": "manifest starts with a UTF-8 BOM"
+  },
+  {
+   "name": "manifest-key-twice",
+   "file": "manifest-key-twice.questapack",
+   "row": 9,
+   "rowText": "manifest: missing, BOM, key twice, depth",
+   "expect": "E_JSON",
+   "after": [],
+   "why": "the key title stands twice"
+  },
+  {
+   "name": "manifest-depth-33",
+   "file": "manifest-depth-33.questapack",
+   "row": 9,
+   "rowText": "manifest: missing, BOM, key twice, depth",
+   "expect": "E_JSON",
+   "after": [],
+   "why": "an unknown (so ignored) key holds 32 nested arrays: depth 33 with the outer object"
+  },
+  {
+   "name": "newer-format",
+   "file": "newer-format.questapack",
+   "row": 10,
+   "rowText": "format 2; engine 2",
+   "expect": "E_NEWER",
+   "after": [],
+   "why": "format 2"
+  },
+  {
+   "name": "newer-engine",
+   "file": "newer-engine.questapack",
+   "row": 10,
+   "rowText": "format 2; engine 2",
+   "expect": "E_NEWER",
+   "after": [],
+   "why": "engine 2"
+  },
+  {
+   "name": "id-lantern-road",
+   "file": "id-lantern-road.questapack",
+   "row": 11,
+   "rowText": "bad id",
+   "expect": "E_ID",
+   "after": [],
+   "why": "the built-in id"
+  },
+  {
+   "name": "id-capital",
+   "file": "id-capital.questapack",
+   "row": 11,
+   "rowText": "bad id",
+   "expect": "E_ID",
+   "after": [],
+   "why": "capital letter"
+  },
+  {
+   "name": "id-short",
+   "file": "id-short.questapack",
+   "row": 11,
+   "rowText": "bad id",
+   "expect": "E_ID",
+   "after": [],
+   "why": "only 2 characters"
+  },
+  {
+   "name": "licence-unknown",
+   "file": "licence-unknown.questapack",
+   "row": 12,
+   "rowText": "licence; accent",
+   "expect": "E_MANIFEST",
+   "after": [],
+   "why": "licence not in the list"
+  },
+  {
+   "name": "accent-word",
+   "file": "accent-word.questapack",
+   "row": 12,
+   "rowText": "licence; accent",
+   "expect": "E_MANIFEST",
+   "after": [],
+   "why": "accent is not #rrggbb"
+  },
+  {
+   "name": "files-extra",
+   "file": "files-extra.questapack",
+   "row": 13,
+   "rowText": "files list and hashes",
+   "expect": "E_FILES",
+   "after": [],
+   "why": "en/extra.json is in the zip but not listed"
+  },
+  {
+   "name": "files-missing",
+   "file": "files-missing.questapack",
+   "row": 13,
+   "rowText": "files list and hashes",
+   "expect": "E_FILES",
+   "after": [],
+   "why": "CREDITS.md is listed but not in the zip"
+  },
+  {
+   "name": "files-size",
+   "file": "files-size.questapack",
+   "row": 13,
+   "rowText": "files list and hashes",
+   "expect": "E_FILES",
+   "after": [],
+   "why": "listed size of CREDITS.md is one too big"
+  },
+  {
+   "name": "hash-byte",
+   "file": "hash-byte.questapack",
+   "row": 13,
+   "rowText": "files list and hashes",
+   "expect": "E_HASH",
+   "after": [],
+   "why": "one byte of en/book.json changed after hashing"
+  },
+  {
+   "name": "shape-target",
+   "file": "shape-target.questapack",
+   "row": 14,
+   "rowText": "shape",
+   "expect": "E_SHAPE",
+   "after": [],
+   "why": "roll target 13"
+  },
+  {
+   "name": "shape-long-text",
+   "file": "shape-long-text.questapack",
+   "row": 14,
+   "rowText": "shape",
+   "expect": "E_SHAPE",
+   "after": [],
+   "why": "scene text of 1201 characters"
+  },
+  {
+   "name": "shape-unknown-field",
+   "file": "shape-unknown-field.questapack",
+   "row": 14,
+   "rowText": "shape",
+   "expect": "E_SHAPE",
+   "after": [],
+   "why": "scene has a field mood"
+  },
+  {
+   "name": "shape-bidi",
+   "file": "shape-bidi.questapack",
+   "row": 14,
+   "rowText": "shape",
+   "expect": "E_SHAPE",
+   "after": [],
+   "why": "U+202E in a scene text"
+  },
+  {
+   "name": "shape-proto-id",
+   "file": "shape-proto-id.questapack",
+   "row": 14,
+   "rowText": "shape",
+   "expect": "E_SHAPE",
+   "after": [],
+   "why": "a choice id is __proto__"
+  },
+  {
+   "name": "ref-unknown-scene",
+   "file": "ref-unknown-scene.questapack",
+   "row": 15,
+   "rowText": "references",
+   "expect": "E_REF",
+   "after": [],
+   "why": "stage 1 names a scene that does not exist"
+  },
+  {
+   "name": "ref-gear-twice",
+   "file": "ref-gear-twice.questapack",
+   "row": 15,
+   "rowText": "references",
+   "expect": "E_REF",
+   "after": [],
+   "why": "a fifth gear repeats the id trowel"
+  },
+  {
+   "name": "ref-scene-twice",
+   "file": "ref-scene-twice.questapack",
+   "row": 15,
+   "rowText": "references",
+   "expect": "E_REF",
+   "after": [],
+   "why": "s1_hollow stands in stage 1 and in the prologue"
+  },
+  {
+   "name": "ref-no-alt",
+   "file": "ref-no-alt.questapack",
+   "row": 15,
+   "rowText": "references",
+   "expect": "E_REF",
+   "after": [],
+   "why": "a scene has picture but no pictureAlt"
+  },
+  {
+   "name": "play-all-locked",
+   "file": "play-all-locked.questapack",
+   "row": 16,
+   "rowText": "play",
+   "expect": "E_PLAY",
+   "after": [],
+   "why": "both choices of s1_hollow have requires (with lockedHint)"
+  },
+  {
+   "name": "play-unknown-key",
+   "file": "play-unknown-key.questapack",
+   "row": 16,
+   "rowText": "play",
+   "expect": "E_PLAY",
+   "after": [],
+   "why": "{nobody} is no input key"
+  },
+  {
+   "name": "good-odd-ids",
+   "file": "good-odd-ids.questapack",
+   "row": 17,
+   "rowText": "awkward ids",
+   "expect": "installs",
+   "after": [],
+   "why": "pack, scene, choice, input, memory, item and gear ids constructor and toString"
+  },
+  {
+   "name": "good-gear-body",
+   "file": "good-gear-body.questapack",
+   "row": 17,
+   "rowText": "awkward ids",
+   "expect": "installs",
+   "after": [],
+   "why": "a gear id body with a layer; it must not replace or cover the engine's body layer (ref moss-body:body)"
+  },
+  {
+   "name": "hero-path",
+   "file": "hero-path.questapack",
+   "row": 18,
+   "rowText": "hero.json",
+   "expect": "E_HERO",
+   "after": [],
+   "why": "path \"M1 2 L3\": L with one number"
+  },
+  {
+   "name": "hero-arc-flag",
+   "file": "hero-arc-flag.questapack",
+   "row": 18,
+   "rowText": "hero.json",
+   "expect": "E_HERO",
+   "after": [],
+   "why": "arc flag 7"
+  },
+  {
+   "name": "hero-colour",
+   "file": "hero-colour.questapack",
+   "row": 18,
+   "rowText": "hero.json",
+   "expect": "E_HERO",
+   "after": [],
+   "why": "colour url(x)"
+  },
+  {
+   "name": "hero-layer-body",
+   "file": "hero-layer-body.questapack",
+   "row": 18,
+   "rowText": "hero.json",
+   "expect": "E_HERO",
+   "after": [],
+   "why": "a layer body, but no gear has that id"
+  },
+  {
+   "name": "picture-png",
+   "file": "picture-png.questapack",
+   "row": 19,
+   "rowText": "pictures",
+   "expect": "E_PICTURE",
+   "after": [],
+   "why": "art/cover.webp is a PNG"
+  },
+  {
+   "name": "picture-wide",
+   "file": "picture-wide.questapack",
+   "row": 19,
+   "rowText": "pictures",
+   "expect": "E_PICTURE",
+   "after": [],
+   "why": "2401 x 1 pixels"
+  },
+  {
+   "name": "picture-animated",
+   "file": "picture-animated.questapack",
+   "row": 19,
+   "rowText": "pictures",
+   "expect": "E_PICTURE",
+   "after": [],
+   "why": "animated WebP, two frames"
+  },
+  {
+   "name": "good-html-text",
+   "file": "good-html-text.questapack",
+   "row": 20,
+   "rowText": "html as text",
+   "expect": "installs",
+   "after": [],
+   "why": "HTML in summary, scene text, choice and gear name is shown as text"
+  }
+ ]
+}

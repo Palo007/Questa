@@ -18,3 +18,25 @@ ctx = {events:[E], history:[E], now: ms, zone: device zone, pausedDays:[day], pa
 E = {uid, at, kind, task, dir: int|null, type: text|null, title, streak: int|null, value: number|null, logOnly, late}.
 report = {embers, strikes, fell, find, fullLantern, newestAt}; a key absent from out is not compared. embers = gain in earned days; strikes = sum added;
 newestAt = latest "at" of an event that added a task to a day or a strike, else 0.
+
+## packs-*.json: story packages, saved game version 2
+From CONTRACT-PACKAGES 6.1. Made by `tests/tools/make-packs-vectors.js` in the web repo: change it there, never the files. Checked by `tests/tools/check-packs-vectors.js`.
+`row` = the row of 6.1 (`count-rules` = the other changes of count in section 3), `why` = how the answer follows from the contract. LR = `lantern-road`.
+Compare games by canonical text (2.1; keys in the files stand in that order, an empty `hero` is left out). `saved` counts only after up, merge, join and replace; after all other steps set it to 0 on both sides.
+
+- **packs-up.json**: {file, at, out}. The v1 game stands in `file` (a vector file beside this one) under the path `at`; a text there is JSON. parse -> up, then out = {earned, spent, damage: [[stage, n]] of every Shade of LR, covered: [[day, task, number of hits]] of every strike row}.
+- **packs-laws.json**: in {a, b, c}, out {ab, abc}, all SYNC. Test a+b = b+a = ab, (a+b)+c = a+(b+c) = abc, a+a = a.
+- **packs-steps.json, packs-count.json, packs-gear.json**: {games, steps, out, ask}. `games` = named start games. Every step names its input games and `to`, the name of its result; the expected result is `out[to]`.
+  Take the inputs of a step from `games` and `out`, not from your own result, so one mistake shows once. A step must not change its input. A game with `v` 1 goes only into the step `up`.
+- **packs-small.json**: `do` parse: in {game}, out {result}. `do` newGame: in {now, zone, dev, gameId}, out {canon: text, started}. started false = no key `lantern` in a backup, which stays byte for byte as before.
+
+Steps (`op`): up {game}. merge {own, other, mode}, `both` true = swapped gives the same. install {game, id, version, title, author, content, now}. uninstall, activate, forget {game, id, now}.
+restart {game, id, now, dev}. replace {own: name or null, copy, now, newId}: newId = the new gameId, used only when own is null. raise {own, remote}.
+join = the sync step of 2.7 without the network: {own, known, pending, remote, marks} -> game, and the notes after it are knownAfter and pendingAfter.
+count {game, ctx, report}: ctx and report as above, but `stages` and `finds` are those of the active story's book, both null = no active story or no book on this device. Count the result again with the same ctx: nothing may change.
+pick {game, item, now, books}: takes `item` (bare id) from the first waiting pick.
+
+`ask` = [{fn, game: name, args, is, books?}]: questions to a game in `games` or `out`; `is` = the answer. `books` = ids of the packs whose book is on this device; the books stand in `books` of packs-gear.json, the one of LR is the app's own.
+- earned, spent (all packs), balance; damage [pack, stage] (live); covered [day, task]; hits [day, task]; activeNow = the active story in effect or "".
+- top [key], pack [pack, key], story [pack, key]: the value of that key. sameBut [other game, path]: both games are the same except the value at that path.
+- worn = refs in the order hand, off, head, cloak, "" = empty. gearBonus [virtue]. offer [pack, stage] = bare ids. waitingPick = [pack, stage, offer] or null. canPlay [pack] = ok, off, noFiles or update.

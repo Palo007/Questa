@@ -366,9 +366,19 @@ async function languageScreens(){
   await press2('');
   global.localStorage = { getItem: () => null, setItem: () => {} };
 
+  await Store.change(x => { x.game.class = ['Warrior', 0, 0]; return x; }); await idle();
+  await press2('sk'); await press('road'); await press('hero');
+  check('the Hero page: the stand-in classes are English in a Slovak story', langs().includes('en'), langs() + text());
+  await press('stories'); await press2('');
+
   manage('moss');
   await answer([true], 'uninstall', of('moss'));
   check('without that story no row', !find('storyLang') && !shows('Story language'), text());
+  for (const id of [ROAD]) if (find('uninstall', of(id)) || find('fold', e => e.getAttribute('data-id') === 'manage:' + id)){
+    manage(id); await answer([true], 'uninstall', of(id));
+  }
+  await press('road'); await press('hero');
+  check('the Hero page without a story that can be played', !shows('Something went wrong') && !!find('road'), text());
   UI.close(); await idle();
   delete navigator.languages;
 }
@@ -410,7 +420,13 @@ async function roadLanguage(broken){
   await settle();
   tap('begin'); await settle();
   console.warn = warn;
-  if (broken) check('a Road text file that does not load: English', !!find('choose') && !shows('SK ') && langs() === 'en', langs() + text());
+  if (broken){
+    check('a Road text file that does not load: English', !!find('choose') && !shows('SK ') && langs() === 'en', langs() + text());
+    broken = false;
+    fresh.close(); await settle();
+    fresh.open(); await settle();
+    check('... it is asked for again the next time', shows('SK The Lantern Road'), text());
+  }
   else {
     check('The Lantern Road in Slovak', shows('SK The Lantern Road') && !!find('choose') && langs() === 'sk' && shows('SK '), langs() + text());
     tap('stories'); await settle();

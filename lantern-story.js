@@ -797,16 +797,17 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
       .map(([k, v]) => [k, has(en, k) && en[k] === v && has(said, k) ? said[k] : v]));
   }
 
-  const defaults = book => {
-    const out = new Map();
-    for (const s of book.scenes) for (const i of s.inputs) if (!out.has(i.key)) out.set(i.key, i.default);
-    return Object.fromEntries(out);
-  };
-
   // Every declared word at its default, overlaid with what the user wrote; in the language of the shown book.
+  // Two scenes may ask for the same word with other defaults: the one that was saved counts, else the first.
   function words(story, book, said = book){
-    const en = defaults(book), now = defaults(said);
-    return Object.assign({}, en, now, shownWords(Object.fromEntries(story.words), en, now));
+    const saved = new Map(story.words), en = new Map(), now = new Map();
+    book.scenes.forEach((s, at) => s.inputs.forEach((i, n) => {
+      if (en.has(i.key) && (en.get(i.key) === saved.get(i.key) || i.default !== saved.get(i.key))) return;
+      en.set(i.key, i.default);
+      now.set(i.key, said.scenes[at].inputs[n].default);
+    }));
+    const shown = Object.fromEntries(now);
+    return Object.assign({}, shown, shownWords(Object.fromEntries(saved), Object.fromEntries(en), shown));
   }
 
   // {nemesis} and friends replaced by the user's words.

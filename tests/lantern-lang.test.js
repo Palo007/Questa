@@ -117,6 +117,16 @@ async function play(){
     ['an own word', 'Spoon', 'Spoon']]){
     check('setWord: ' + name, same(saved(input, screen), [[field.key, want]]), saved(input, screen));
   }
+  {
+    // Two scenes ask for the same word, each with its own default.
+    const twice = structuredClone(english), saidTwice = structuredClone(laid);
+    const add = (book, word) => { const s = book.scenes.find(x => !x.inputs.length); s.inputs = [Object.assign({}, field, { default: word })]; };
+    add(twice, 'a tin spoon'); add(saidTwice, 'plechová lyžička');
+    const g = structuredClone(game);
+    L.storyOf(g, 'moss').words = [[field.key, 'a tin spoon']];
+    const v = S.view(g, { moss: twice }, [], [], now, 'd1', { books: { moss: saidTwice }, lang: 'sk' });
+    check('words: the default of the second scene is shown in Slovak', v.words[field.key] === 'plechová lyžička', v.words);
+  }
   check('setWord without a screen keeps what was typed', same(saved(said.default), [[field.key, said.default]]));
 
   // Through the first scene that asks for a word.

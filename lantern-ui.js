@@ -47,6 +47,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   let chosen = null;   // '' = as the device; kept here too, for a localStorage that throws
   let roadTexts = new Map();   // code -> texts of The Lantern Road
   const roadLaid = new Map();
+  let haveTexts = false, textLoad = null;
   function storyChoice(){
     if (chosen === null){
       try { chosen = localStorage.getItem(LANG_KEY) || ''; } catch (e) { chosen = ''; }
@@ -395,8 +396,11 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
 
   const classInfo = id => book && book.classes.find(x => x.id === id) || Story.CLASSES.find(x => x.id === id);
 
-  // Story.CLASSES, the stand-in, is English.
-  const classFrom = id => book.classes.some(x => x.id === id) ? pack : 'en';
+  // Story.CLASSES, the stand-in, is English; a book without classes of its own has them too.
+  function classFrom(id){
+    const mine = book && book.classes.find(x => x.id === id);
+    return mine && !Story.CLASSES.some(x => x.id === id && x.line === mine.line) ? pack : 'en';
+  }
 
   function choiceCard(v, open, c){
     const choice = c.choice, roll = choice.roll, scene = open.scene.id;
@@ -497,8 +501,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       out += card('<button type="button" class="lt-choice" role="radio" aria-checked="' + on + '" data-act="pick" data-id="' +
         esc(info.id) + '" data-key="pick:' + esc(info.id) + '">' + esc(cap(info.id)) + '</button>' +
         (info.id === v.next.suggested ? '<p class="lt-suggest">Suggested for you</p>' : '') +
-        (on ? note('Selected') : '') + body(fill(info.line, v), pack) + note('Virtue: ' + virtueLabel(info.virtue)) +
-        note(fill(info.fit, v), pack) + note([told(info.skill), ': adds 2 to one roll per chapter']), on);
+        (on ? note('Selected') : '') + body(fill(info.line, v), classFrom(info.id)) + note('Virtue: ' + virtueLabel(info.virtue)) +
+        note(fill(info.fit, v), classFrom(info.id)) + note([told(info.skill, classFrom(info.id)), ': adds 2 to one roll per chapter']), on);
     }
     return out + (picked === null ? button('Pick a class', 'class', {}, ' disabled')
       : button('Walk as ' + cap(picked), 'class', { id: picked }));
@@ -894,15 +898,26 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     return artLoad;
   }
 
+  // The other languages of The Lantern Road never hold up the story: until they are here it is English.
+  function loadRoadTexts(){
+    if (haveTexts || textLoad) return;
+    let missed = false;
+    const get = path => fetchJson(path).catch(e => { missed = true; throw e; });
+    textLoad = Story.loadTexts(get, roadBook).then(got => {
+      haveTexts = !missed;
+      roadTexts = got;
+      roadLaid.clear();
+      if (got.size) render();
+    }).catch(e => console.warn('lantern texts', e)).finally(() => { textLoad = null; });
+  }
+
   function loadBook(){
-    if (roadBook){ loadArt(); return Promise.resolve(roadBook); }
+    if (roadBook){ loadArt(); loadRoadTexts(); return Promise.resolve(roadBook); }
     if (!loadingBook){
-      loadingBook = Story.load(fetchJson).then(async b => {
-        // Its other languages never stop the story: without them it is English.
-        try { roadTexts = await Story.loadTexts(fetchJson, b); } catch (e) { console.warn('lantern texts', e); }
-        roadLaid.clear();
+      loadingBook = Story.load(fetchJson).then(b => {
         roadBook = b; loadFailed = false;
         loadArt();
+        loadRoadTexts();
         return b;
       }, () => { loadFailed = true; return null; }).finally(() => { loadingBook = null; });
     }
@@ -1459,7 +1474,15 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       listening = true;
       Store.onChange(() => { if (root && !busy) refresh(); });
       Packs.onChange(() => { if (root && !busy) refresh(); });
-      if (typeof addEventListener === 'function') addEventListener('popstate', onPop);
+      if (typeof addEventListener === 'function'){
+        addEventListener('popstate', onPop);
+        addEventListener('languagechange', render);
+        addEventListener('storage', e => {   // chosen in another tab
+          if (e.key !== LANG_KEY && e.key !== null) return;
+          chosen = null;
+          render();
+        });
+      }
       // An entry left over from before a reload would swallow the first Back.
       if (typeof history !== 'undefined' && history.state && history.state.lantern){ pushed = true; dropEntry(); }
     }

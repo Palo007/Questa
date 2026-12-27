@@ -1,5 +1,5 @@
 // lantern-story.js - the story steps of The Lantern Road and of story packages (no DOM, no storage)
-// build: v2026.12.27-2026   (the version stamp; sw.js refuses another one)
+// build: v2026.12.27-2108   (the version stamp; sw.js refuses another one)
 var LanternStory = (function(){   // var: after a failed load typeof LanternStory is still safe
   const L = typeof Lantern !== 'undefined' ? Lantern : require('./lantern.js');
 

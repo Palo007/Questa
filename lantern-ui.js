@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.27-2026   (the version stamp; sw.js refuses another one)
+// build: v2026.12.27-2108   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');
@@ -8,6 +8,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const Packs = need('LanternPackStore', typeof LanternPackStore !== 'undefined' ? LanternPackStore : undefined, './lantern-pack-store.js');
 
   const ROAD = L.LANTERN_ROAD, ROAD_TITLE = 'The Lantern Road';
+  const ROAD_SUMMARY = 'A lantern, a river and a long road. Finished tasks light embers, and embers open new scenes.';
+  const ROAD_CREDITS = 'Art: the fox, the moth, the other Shades and the small lantern drawn as SVG by Claude; ' +
+    'the river, the road, the ferrywoman and the large lantern generated with Google Gemini.';
   const VIRTUES = [['might', 'Might'], ['wit', 'Wit'], ['grit', 'Grit'], ['heart', 'Heart']];
   const TIER = { triumph: 'Triumph', cost: 'At a cost', setback: 'Setback' };
   const NOTE = { streak: '7-day streak', neglected: 'long avoided', vow: 'your chosen task, doubled' };
@@ -595,8 +598,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       (id !== ROAD && author ? note('by ' + author) : '') +
       '<p class="' + (state === 'playing' ? 'lt-embers' : 'lt-note') + '">' + esc(STORY_STATES[state][0]) + '</p>' +
       steps.filter(step => !STEP_MEANS[step]).map(step => '<div class="lt-main">' + stepButton(step, id, title) + '</div>').join('');
-    if (info || kept.length) out += '<div class="lt-pair">' +
-      (info ? foldButton('About', 'about', id, 'About this story: ' + title) : '') +
+    const about = !!info || id === ROAD;
+    if (about || kept.length) out += '<div class="lt-pair">' +
+      (about ? foldButton('About', 'about', id, 'About this story: ' + title) : '') +
       (kept.length ? foldButton('Manage', 'manage', id, 'Manage: ' + title) : '') + '</div>';
     if (info && ui.fold === 'about:' + id){
       const m = info.manifest;
@@ -605,6 +609,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
         button('Export this story', 'exportFile', { pack: id }, ' aria-label="' + esc('Export this story: ' + title) + '"' + off()) +
         note('Makes a file to keep or to pass on. Your game is not in it.');
     }
+    if (id === ROAD && ui.fold === 'about:' + id) out += body(ROAD_SUMMARY) + note('Comes with Questa.') + note(ROAD_CREDITS);
     if (kept.length && ui.fold === 'manage:' + id) out += kept.map(step => stepButton(step, id, title)).join('') + note(ALWAYS_STAYS);
     const accent = info && info.manifest.accent;
     return '<div class="lt-card"' + (accent ? ' style="border-color:' + esc(accent) + '"' : '') + '>' + out + '</div>';

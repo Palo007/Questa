@@ -282,6 +282,12 @@ async function storyScreens(){
     steps(ROAD).join() === ['Continue this story: ' + LR, 'Start again: ' + LR, 'Uninstall ' + LR, 'Forget this story: ' + LR].join(), steps(ROAD));
   check('Stories comes after Chronicle', at('Chronicle') < at('Stories') && !!find('road', e => e.getAttribute('data-from') === 'top'));
 
+  await press('fold', about(ROAD));
+  check('About The Lantern Road, without Export', shows('A lantern, a river and a long road. Finished tasks light embers, and embers open new scenes.') &&
+    shows('Comes with Questa.') && shows('generated with Google Gemini.') && !find('exportFile') && !shows('Version '), text());
+  await press('fold', about(ROAD));
+  manage(ROAD);   // About closed it, the next checks look inside
+
   // ---- a file
   check('the file choice', picker().tag === 'input' && picker().getAttribute('type') === 'file' && picker().getAttribute('hidden') === '' &&
     picker().getAttribute('accept') === '.questapack,application/zip,application/octet-stream');

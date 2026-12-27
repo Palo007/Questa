@@ -9032,14 +9032,14 @@ function lanternHeader(){
   // An uploaded picture stays; without a hero the emoji comes back.
   if(!S.char.faceImg && !lanternFace(a) && a._hero){ a.textContent = S.char.face; a._hero = ''; }
   if(typeof LanternUI==="undefined" || !lanternOn()){
-    if(a.getAttribute && a.getAttribute('onclick')==='lanternShow()'){
+    if(a.getAttribute && a.getAttribute('onclick')==="lanternShow('gear')"){
       ['onclick','role','tabindex','aria-label'].forEach(function(n){ a.removeAttribute(n); });
       a.style.position = ''; a.style.cursor = '';
     }
     return;
   }
   const n = _lanternEmbers;
-  a.setAttribute('onclick', 'lanternShow()');
+  a.setAttribute('onclick', "lanternShow('gear')");
   a.setAttribute('role', 'button');
   a.setAttribute('tabindex', '0');
   a.setAttribute('aria-label', 'Open The Lantern Road' + (n>0 ? ', ' + lanternCount(n, _lanternEmberWord) + ' waiting' : ''));
@@ -9059,20 +9059,22 @@ function lanternWords(got){
     : LanternUI.wordsOf(Lantern.activePack(got.game));
 }
 
-// Opens the game. A window of the app is closed first: its step back would shut the game.
-function lanternShow(){
+// Opens the game, on the named page or the road. A window of the app is closed first: its step back would shut the game.
+function lanternShow(page){
+  // As a listener of the step back it gets an event instead.
+  const to = typeof page==='string' ? page : undefined;
   if(typeof LanternUI==="undefined" || !lanternOn()) return;
   if(layerShown('confirmOverlay') || layerShown('deathOverlay') || layerShown('yScrim')) return;
   if(layerShown('optScrim')) closeOpt();
   if(layerShown('scrim')){ closeSheet(); _lanternFromSheet = true; }
   layerSync();
-  if(_layerBacking){ window.addEventListener('popstate', lanternShow, {once:true}); return; }
+  if(_layerBacking){ window.addEventListener('popstate', function(){ lanternShow(to); }, {once:true}); return; }
   _lanternSaid = false;
   // The game gives the focus back to what had it. A button in the closed Settings can't take it: the gear can.
   const gear = _lanternFromSheet && document.getElementById('gearBtn');
   if(gear) gear.focus();
   _lanternFromSheet = false;
-  LanternUI.open();
+  LanternUI.open(to);
 }
 
 // The one short message after a task, as on Android; '' when there is nothing to say.

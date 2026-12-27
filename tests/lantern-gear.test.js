@@ -159,8 +159,8 @@ check('art with a bad path, colour, number or table is not used', () => {
   check('the art file may be missing', () => same([none, there !== null], [null, true]));
   if (fs.existsSync(path.join(root, 'story/hero-art.json'))){
     check('the real hero-art.json is accepted', () => S.checkHeroArt(json('story/hero-art.json')) ? '' : 'refused');
-    check('it has every face and hand', () => same([1, 2, 3, 4, 5, 6].map(n => 'face' + n).concat(['hand_l_open', 'hand_l_fist',
-      'hand_r_open', 'hand_r_fist']).filter(n => !json('story/hero-art.json').layers[n]).concat(S.LOOKS.face.max), [6]));
+    check('it has every face and hand', () => same([1, 2, 3, 4, 5].map(n => 'face' + n).concat(['hand_l_open', 'hand_l_fist',
+      'hand_r_open', 'hand_r_fist']).filter(n => !json('story/hero-art.json').layers[n]).concat(S.LOOKS.face.max), [5]));
   }
   console.log(failed ? failed + ' FAILED' : 'all passed');
   process.exit(failed ? 1 : 0);

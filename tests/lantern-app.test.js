@@ -19,7 +19,7 @@ function real(el){
 async function start(opt){
   const A = open(profile(), cloud(), Object.assign({ lantern: true, id: 'dev-a', enabled: false }, opt));
   A.ui = { host: null, opened: 0, drafts: false, isUp: false };
-  A.sb.LanternUI = { use: h => { A.ui.host = h; }, open: () => { A.ui.opened++; }, isOpen: () => A.ui.isUp, hasDrafts: () => A.ui.drafts,
+  A.sb.LanternUI = { use: h => { A.ui.host = h; }, open: page => { A.ui.opened++; A.ui.page = page; }, isOpen: () => A.ui.isUp, hasDrafts: () => A.ui.drafts,
     count: (n, one) => n + ' ' + one + (n === 1 ? '' : 's'),
     wordsOf: id => id === 'moss' ? { ember: 'spore', opponent: 'sleeper', road: 'stair' } : { ember: 'ember', opponent: 'Shade', road: 'road' } };
   A.avatar = real(A.el('avatarFace'));
@@ -112,7 +112,7 @@ run([
     await seed(A, GAME);
     A.ev('renderStats()');
     const n = L.balance(GAME);
-    check('H3 the avatar is a named button', A.avatar.at.role === 'button' && A.avatar.at.tabindex === '0' && A.avatar.at.onclick === 'lanternShow()' &&
+    check('H3 the avatar is a named button', A.avatar.at.role === 'button' && A.avatar.at.tabindex === '0' && A.avatar.at.onclick === "lanternShow('gear')" &&
       A.avatar.at['aria-label'].startsWith('Open The Lantern Road') && (n === 0 || A.avatar.at['aria-label'].includes(n + ' ember')), [n, A.avatar.at]);
     A.ev('setLantern(false)');
     check('H4 switched off, the attributes are gone', Object.keys(A.avatar.at).length === 0, A.avatar.at);
@@ -139,6 +139,21 @@ run([
     check('W1 the window is closed and the game waits for the step back', back === 1 && A.ui.opened === 0, [back, A.ui.opened]);
     (A.listeners.win.popstate || []).slice().forEach(f => f({ state: null }));
     check('W2 then it opens, once', A.ui.opened === 1, A.ui.opened);
+  }],
+  ['the avatar opens the gear page', async () => {
+    const A = await start({ lantern: 'on' });
+    A.ev('renderStats()');
+    A.ev(A.avatar.at.onclick);
+    check('A1 from the header: the gear page', A.ui.opened === 1 && A.ui.page === 'gear', A.ui);
+    A.ev('lanternShow()');
+    check('A2 from elsewhere: the page as before', A.ui.opened === 2 && A.ui.page === undefined, A.ui);
+    A.sb.history.back = () => {};
+    show(A, 'scrim', true);
+    A.sb.closeSheet = () => show(A, 'scrim', false);
+    A.ev('_layerPushed = true');
+    A.ev(A.avatar.at.onclick);
+    (A.listeners.win.popstate || []).slice().forEach(f => f({ state: null }));
+    check('A3 over a window: still the gear page', A.ui.opened === 3 && A.ui.page === 'gear', A.ui);
   }],
   ['chip', async () => {
     const A = await start({ lantern: 'on' });

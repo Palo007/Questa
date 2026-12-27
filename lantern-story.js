@@ -9,6 +9,8 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
   const EMBER_AT = [1, 4, 7], DAILY_CAP = 3, FIND_AT = 3, FED_BY_SHOWN = 3;
   const LANTERN_TITLE = 'Every daily of the day';
   const ART_CACHE = 'lantern-art-v1';
+  // The titles the game itself writes into a saved game, as another language shows them (1.6).
+  const FIXED_TITLES = new Map([['sk', new Map([[LANTERN_TITLE, 'Všetky denné úlohy dňa'], ['A task', 'Úloha']])]]);
 
   const clone = v => JSON.parse(JSON.stringify(v));
   const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
@@ -98,6 +100,27 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     if (!paths.length) throw new Error('story: no story files');
     return makeBook(await Promise.all(paths.map(p => fetchJson(p))));
   }
+
+  // The other languages of The Lantern Road: Map code -> Map key -> text, for LanternPack.lay over the book of
+  // load(). A file that is damaged or incomplete is left out, so that story stays English.
+  async function loadTexts(fetchJson, book){
+    const P = typeof LanternPack !== 'undefined' ? LanternPack : require('./lantern-pack.js');
+    const list = await fetchJson('story/files.json');
+    const out = new Map();
+    for (const { path } of list.files){
+      const code = (/^story\/([a-z]{2})\/text\.json$/.exec(path) || [])[1];
+      if (!code || code === 'en') continue;
+      try {
+        const texts = P.checkTexts(await fetchJson(path), book);
+        if (texts) out.set(code, texts);
+        else console.warn('story: ' + path + ' does not fit the story');
+      } catch (e) { console.warn('story: ' + path, e); }
+    }
+    return out;
+  }
+
+  const quoted = (text, lang) => lang === 'sk' || lang === 'cs' ? '„' + text + '“' : '“' + text + '”';
+  const taskTitle = (title, lang) => (FIXED_TITLES.has(lang) && FIXED_TITLES.get(lang).get(title)) || title;
 
   const shown = new Map();
 
@@ -256,6 +279,11 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     if (book && !has(book, 'content')) throw new Error('story: the book of ' + id + ' is not from makeBook');
     return book || null;
   }
+
+  /* What only goes to the screen may come from other books: screen = {books: {packId: shown book}, lang}, the
+     English books with the texts of a language laid over a copy, and that language for the fixed task titles.
+     Without it, or without the story in it, the English book is shown. Everything decided stays on books. */
+  const showOf = (screen, books, id) => screen && has(screen.books, id) && screen.books[id] || bookOf(books, id);
 
   // 'ok', 'off', 'noFiles', or 'update' when the story was played with a later book than this one.
   function canPlay(game, book, id){
@@ -574,16 +602,19 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
   }
 
   // What the screens show of the gear. The id of an item is its ref; the shop holds every pack that is on.
-  function gearView(game, books, f){
+  function gearView(game, books, f, screen){
     const on = worn(game, books), all = catalogue(game, books).filter(x => SLOTS.includes(x.item.slot));
-    const one = ({ ref, item, row }) => ({ id: ref, slot: item.slot, name: item.name, text: item.text, rare: item.rare,
-      virtue: row ? row[1] : item.virtue, level: row ? row[2] : item.rare ? 2 : 1, worn: on[item.slot] === ref });
+    const one = ({ ref, item, row }) => {
+      const [packId, itemId] = L.splitRef(ref), said = itemOf(showOf(screen, books, packId), itemId) || item;
+      return { id: ref, slot: item.slot, name: said.name, text: said.text, rare: item.rare,
+        virtue: row ? row[1] : item.virtue, level: row ? row[2] : item.rare ? 2 : 1, worn: on[item.slot] === ref };
+    };
     const mine = all.filter(x => x.row).map(one);
     const next = waitingPick(game, books);
-    const shade = next && shadeInfo(bookOf(books, next.pack), next.stage);
+    const shade = next && shadeInfo(showOf(screen, books, next.pack), next.stage);
     // f holds the words of the active story only; another one takes its own.
     const fillName = name => f && next.pack === L.activePack(game) ? f(name)
-      : fill(name, words(L.storyOf(game, next.pack), bookOf(books, next.pack)));
+      : fill(name, words(L.storyOf(game, next.pack), bookOf(books, next.pack), showOf(screen, books, next.pack)));
     return { owned: mine, look: look(game),
       worn: Object.fromEntries(SLOTS.map(slot => [slot, mine.find(x => x.worn && x.slot === slot) || null])),
       bonus: Object.fromEntries(VIRTUES.map(v => [v, gearBonus(game, books, v)])),
@@ -629,23 +660,32 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     return result;
   }
 
-  // What the user typed, cut to the length of its field; empty = the default.
-  function wordOf(field, typed){
+  // What the user typed, cut to the length of its field; empty = the default. So is the default as it was shown,
+  // so that a prefilled field never puts a translation into the game.
+  function wordOf(field, typed, said){
     let word = String(typed).trim().slice(0, Math.max(0, field.maxLength));
     const last = word.charCodeAt(word.length - 1);
     if (last >= 0xD800 && last <= 0xDBFF) word = word.slice(0, -1);
-    return word.trim() || field.default;
+    word = word.trim();
+    const isDefault = !word || said && said.default !== field.default && word === said.default.trim();
+    return isDefault ? field.default : word;
   }
+
+  // The same input in the shown book.
+  const saidInput = (book, sceneId, key) => ((book && sceneOf(book, sceneId) || {}).inputs || []).find(i => i.key === key);
 
   function putWord(story, key, value){
     story.words = story.words.filter(w => w[0] !== key).concat([[key, value]]).sort((a, b) => compare(a[0], b[0]));
   }
 
   // input: {key, value}; only keys that a scene of the book asks for.
-  function setWord(game, books, input){
-    const out = clone(game), { story, book } = active(out, books);
-    const field = book && [].concat(...book.scenes.map(s => s.inputs)).find(i => i.key === input.key);
-    if (field) putWord(story, field.key, wordOf(field, input.value));
+  function setWord(game, books, input, screen){
+    const out = clone(game), { id, story, book } = active(out, books);
+    const scene = book && book.scenes.find(s => s.inputs.some(i => i.key === input.key));
+    if (scene){
+      const field = scene.inputs.find(i => i.key === input.key);
+      putWord(story, field.key, wordOf(field, input.value, saidInput(showOf(screen, books, id), scene.id, field.key)));
+    }
     return { game: out };
   }
 
@@ -669,8 +709,8 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
 
   // input: {choiceId, useSkill, useAlly, shownAlly, inputs: {key: text}, tasks, now, device}.
   // allyChanged: another ally stands there than the one the user saw, so nothing was rolled.
-  function choose(game, books, input){
-    const out = clone(game), { story, book } = active(out, books);
+  function choose(game, books, input, screen){
+    const out = clone(game), { id, story, book } = active(out, books);
     const scene = book && openScene(story, book);
     if (!scene || story.open.answered) return { game: out };
     const choice = scene.choices.find(c => c.id === input.choiceId);
@@ -680,7 +720,8 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     if (choice.roll && !rollChoice(out, books, choice, input, record)) return { game: out, allyChanged: true };
     const typed = new Map(Object.entries(input.inputs || {}));
     for (const field of scene.inputs){
-      if (typed.has(field.key)) putWord(story, field.key, wordOf(field, typed.get(field.key)));
+      if (typed.has(field.key)) putWord(story, field.key,
+        wordOf(field, typed.get(field.key), saidInput(showOf(screen, books, id), scene.id, field.key)));
     }
     const outcome = outcomeOf(choice, record.tier) || { memories: [], items: [] };
     story.choices.push(record);
@@ -749,12 +790,23 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
 
   // ---------------------------------------------------------------- view
 
-  // Every declared word at its default, overlaid with what the user wrote.
-  function words(story, book){
+  // The saved words as they are shown: one that is the English default of its input is the shown default.
+  // saved, en and said = {key: word}.
+  function shownWords(saved, en, said){
+    return Object.fromEntries(Object.entries(saved)
+      .map(([k, v]) => [k, has(en, k) && en[k] === v && has(said, k) ? said[k] : v]));
+  }
+
+  const defaults = book => {
     const out = new Map();
     for (const s of book.scenes) for (const i of s.inputs) if (!out.has(i.key)) out.set(i.key, i.default);
-    for (const [k, v] of story.words) out.set(k, v);
     return Object.fromEntries(out);
+  };
+
+  // Every declared word at its default, overlaid with what the user wrote; in the language of the shown book.
+  function words(story, book, said = book){
+    const en = defaults(book), now = defaults(said);
+    return Object.assign({}, en, now, shownWords(Object.fromEntries(story.words), en, now));
   }
 
   // {nemesis} and friends replaced by the user's words.
@@ -778,10 +830,11 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
       skillUsed: r.skill, ally: r.ally };
   }
 
-  function openView(game, books, tasks, now, device, f){
+  function openView(game, books, tasks, now, device, f, said){
     const { story, book } = active(game, books);
-    const raw = openScene(story, book);
-    if (!raw) return null;
+    const english = openScene(story, book);
+    if (!english) return null;
+    const raw = sceneOf(said, english.id) || english;
     const scene = Object.assign({}, raw, { title: f(raw.title), text: f(raw.text), choices: raw.choices.map(c => fillChoice(c, f)) });
     const answered = story.open.answered;
     const who = hero(game, story, book);
@@ -790,9 +843,11 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
       choices: scene.choices.map(c => Object.assign({ choice: c, locked: !meets(c.requires, who) }, odds(game, books, c))),
       result: answered ? lastResult(story, scene) : null,
       skillReady: !answered && skillReady(game, books),
-      stageTitle: stage ? stage.title : null,
+      stageTitle: stage ? saidStage(said, stage).title : null,
       ally: answered ? null : ally(game, books, tasks, now, device) };
   }
+
+  const saidStage = (said, stage) => said.stages.find(s => s.number === stage.number) || stage;
 
   function chronicle(story, book, f){
     return story.choices.map(r => {
@@ -805,24 +860,24 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
   }
 
   // How it arrives, or how it fell. The task's title goes in last, so braces in it are left alone.
-  const shadeText = (info, shade, f) => shade.fellBy === null ? f(info.arrives)
-    : f(info.falls).split('{task}').join('“' + shade.fellBy + '”');
+  const shadeText = (info, shade, f, lang) => shade.fellBy === null ? f(info.arrives)
+    : f(info.falls).split('{task}').join(quoted(taskTitle(shade.fellBy, lang), lang));
 
-  function shadeView(game, id, story, book, tasks, f){
+  function shadeView(game, id, story, book, tasks, f, said, lang){
     const stage = roadStage(story, book);
     const shade = stage && shadeRow(story, stage.number);
-    const info = stage && shadeInfo(book, stage.number);
+    const info = stage && (shadeInfo(said, stage.number) || shadeInfo(book, stage.number));
     if (!shade || !info) return null;
     const fallen = shade.fellBy !== null;
     const landed = L.damage(game, id, shade.stage);
-    return { name: f(info.name), picture: info.picture, pictureAlt: info.pictureAlt, text: shadeText(info, shade, f),
+    return { name: f(info.name), picture: info.picture, pictureAlt: info.pictureAlt, text: shadeText(info, shade, f, lang),
       health: shade.health, damage: fallen ? shade.health : Math.min(landed, shade.health), fallen: fallen,
       vow: vowStands(shade, tasks) ? shade.vow[1] : null, moreToCome: moreShades(book, shade.stage) };
   }
 
   // Today's strikes per task over all stories; those that had no story are left out.
   // notes: the local strike notes [{day, task, title, bonus}].
-  function todayStrikes(game, tasks, notes, today){
+  function todayStrikes(game, tasks, notes, today, lang){
     const totals = new Map();
     for (const r of game.strikes){
       const hits = r[0] === today ? r[2].filter(h => h[2] !== -1) : [];
@@ -832,24 +887,26 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
       const note = notes.find(n => n.day === today && n.task === task);
       const known = tasks.find(t => t.id === task);
       const title = (note && note.title) || (task === '' ? LANTERN_TITLE : (known && known.title) || 'A task');
-      return { task: task, title: title, strikes: strikes, notes: note ? note.bonus.slice() : [] };
+      // A title the user typed is never changed, also when it reads like one of ours.
+      return { task: task, title: known && known.title === title ? title : taskTitle(title, lang), strikes: strikes,
+        notes: note ? note.bonus.slice() : [] };
     });
   }
 
   const weekdayOf = day => new Date(Date.UTC(Math.floor(day / 10000), Math.floor(day / 100) % 100 - 1, day % 100)).getUTCDay();
 
   // book: of the active story, or null.
-  function todayView(game, books, book, tasks, notes, now, device){
+  function todayView(game, books, book, tasks, notes, now, device, screen){
     const today = L.dayOf(now, game.zone, device);
     const row = game.days.find(d => d[0] === today);
     const count = row ? row[2].length : 0;
     // One find a day over all packs. Its text is null when its book is not here.
     const from = game.packs.find(([, p]) => p.finds.some(x => x[0] === today));
-    const found = from && from[1].finds.find(x => x[0] === today), itsBook = from && bookOf(books, from[0]);
+    const found = from && from[1].finds.find(x => x[0] === today), itsBook = from && showOf(screen, books, from[0]);
     const weekday = weekdayOf(today);
     const due = tasks.filter(t => t.type === 'daily' && (!t.repeat || !!t.repeat[weekday]));
     const next = EMBER_AT.find(n => n > count);
-    return { strikes: todayStrikes(game, tasks, notes, today),
+    return { strikes: todayStrikes(game, tasks, notes, today, screen && screen.lang),
       toNextEmber: L.embersOf(row) >= DAILY_CAP || next === undefined ? null : next - count,
       toFind: found || !book || !book.finds.length ? null : Math.max(1, FIND_AT - count),
       find: found && itsBook ? (itsBook.finds.find(x => x.id === found[1]) || { text: null }).text : null,
@@ -877,35 +934,39 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
 
   const linkMap = rows => Object.fromEntries(rows.filter(r => r[1] !== '').map(r => [r[0], r[1]]));
 
-  const fallenViews = (story, book, f) => story.shades.filter(s => s.fellBy !== null && shadeInfo(book, s.stage))
-    .map(s => ({ name: f(shadeInfo(book, s.stage).name), text: shadeText(shadeInfo(book, s.stage), s, f) }));
+  const fallenViews = (story, book, f, lang) => story.shades.filter(s => s.fellBy !== null && shadeInfo(book, s.stage))
+    .map(s => ({ name: f(shadeInfo(book, s.stage).name), text: shadeText(shadeInfo(book, s.stage), s, f, lang) }));
 
   // Texts of the road finds, newest first.
   const findTexts = (pack, book) => [...new Set(pack.finds.map(x => x[1]).reverse())]
     .map(id => book.finds.find(x => x.id === id)).filter(Boolean).map(x => x.text);
 
   // Everything the screens show. Without a story that can be played here (next.type 'none') its parts are empty.
-  function view(game, books, tasks, notes, now, device){
+  // screen: see showOf.
+  function view(game, books, tasks, notes, now, device, screen){
     const { id, story, book } = active(game, books);
-    const map = book ? words(story, book) : {};
+    const said = book && showOf(screen, books, id), lang = screen && screen.lang;
+    const map = book ? words(story, book, said) : {};
+    const next = nextStep(game, books);
+    if (next.stage) next.stage = saidStage(said, next.stage);
     const f = text => fill(text, map);
     const length = book ? road(book).length : 0;
     return Object.assign({ ready: true, pack: id, embers: L.balance(game), classId: chosenClass(game),
       virtues: virtueValues(game, book), memories: book ? story.memories.slice() : [], items: book ? story.items.slice() : [],
-      words: map, scene: book ? openView(game, books, tasks, now, device, f) : null, next: nextStep(game, books),
-      chronicle: book ? chronicle(story, book, f) : [], tagLinks: linkMap(game.links),
+      words: map, scene: book ? openView(game, books, tasks, now, device, f, said) : null, next: next,
+      chronicle: book ? chronicle(story, said, f) : [], tagLinks: linkMap(game.links),
       walked: book ? Math.min(story.walked, length) : 0, roadLength: length,
-      shade: book ? shadeView(game, id, story, book, tasks, f) : null,
-      today: todayView(game, books, book, tasks, notes || [], now, device),
-      gear: gearView(game, books, f),
+      shade: book ? shadeView(game, id, story, book, tasks, f, said, lang) : null,
+      today: todayView(game, books, book, tasks, notes || [], now, device, screen),
+      gear: gearView(game, books, f, screen),
       tasks: tasks.filter(t => t.type === 'habit' || t.type === 'daily')
         .map(t => ({ id: t.id, title: t.title, type: t.type, canStrike: canStrike(t) })),
-      taskLinks: linkMap(game.taskLinks), fallen: book ? fallenViews(story, book, f) : [],
-      finds: book ? findTexts(L.packOf(game, id), book) : [] },
+      taskLinks: linkMap(game.taskLinks), fallen: book ? fallenViews(story, said, f, lang) : [],
+      finds: book ? findTexts(L.packOf(game, id), said) : [] },
       fedViews(game, book, tasks));
   }
 
-  return { load, makeBook, CLASSES, art, view, canPlay, countParts, nextStep, openNext, choose, finish, chooseClass, setVow, canVow, setWord,
+  return { load, loadTexts, makeBook, taskTitle, shownWords, CLASSES, art, view, canPlay, countParts, nextStep, openNext, choose, finish, chooseClass, setVow, canVow, setWord,
     linkTag, linkTask, noteDeath, startShade, ally, skillReady, odds, meets, fill,
     SLOTS, GEAR_MAX, PRICE, ATTUNE, TEMPER, LOOKS, price, owned, worn, gearBonus, look, offer, waitingPick, pick, buy, attune, temper,
     wear, setLook, gearView, loadHeroArt, checkHeroArt, heroSvg, heroOf, FACE_BOX, itemSvg };

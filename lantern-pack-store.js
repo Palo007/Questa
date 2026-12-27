@@ -133,7 +133,7 @@ var LanternPackStore = (function(){   // var: after a failed load typeof Lantern
     return book;
   }
 
-  // {row, manifest, shas, size, raw, book, hero, credits} from the cache. raw is null when a story file is damaged,
+  // {row, manifest, shas, size, raw, book, hero, credits, langs, laid} from the cache. raw is null when a story file is damaged,
   // book also when any other file is missing. Null without a good manifest. Pictures are compared when shown.
   async function readPack(id, row){
     try {
@@ -143,7 +143,7 @@ var LanternPackStore = (function(){   // var: after a failed load typeof Lantern
       if (manifest.id !== id || manifest.version !== row.version) return null;
       const shas = new Map(manifest.files.map(f => [f.path, f.sha256]));
       const pack = { row: row, manifest: manifest, shas: shas, raw: null, book: null, hero: null, credits: '',
-        size: manifest.files.reduce((sum, f) => sum + f.size, bytes.length) };
+        size: manifest.files.reduce((sum, f) => sum + f.size, bytes.length), langs: new Map(), laid: new Map() };
 
       const cache = await browser('caches').open(cacheName(id, row.version));
       const here = new Set((await cache.keys()).map(r => r.url.split('/lantern-pack/').pop()));
@@ -156,6 +156,11 @@ var LanternPackStore = (function(){   // var: after a failed load typeof Lantern
         if (!shas.has(path)) continue;
         const file = await get(path);
         if (file) use(file); else whole = false;
+      }
+      for (const code of manifest.languages.slice(1)){   // a listed file like the others
+        const path = code + '/text.json';
+        const file = shas.has(path) && await get(path);
+        if (file) pack.langs.set(code, new Map(Object.entries(parse(file).texts))); else whole = false;
       }
       if (whole && pack.raw) pack.book = LanternStory.makeBook([pack.raw], manifest.content);
       return pack;
@@ -212,10 +217,30 @@ var LanternPackStore = (function(){   // var: after a failed load typeof Lantern
   // {id: book} of the whole packages, null while loading.
   const books = () => packs && Object.fromEntries([...packs].map(([id, pack]) => [id, pack.book]));
 
-  // {manifest, hero, credits, size} of a whole package, or null.
+  // {manifest, hero, credits, size, languages} of a whole package, or null. The manifest is the English one.
   function info(id){
     const pack = packs && packs.get(id);
-    return pack ? { manifest: pack.manifest, hero: pack.hero, credits: pack.credits, size: pack.size } : null;
+    return pack ? { manifest: pack.manifest, hero: pack.hero, credits: pack.credits, size: pack.size,
+      languages: ['en', ...pack.langs.keys()] } : null;
+  }
+
+  // The book to show a whole package in that language (English when it has no such texts), or null. Only for the
+  // screen: the game is played on books().
+  function shown(id, lang){
+    const pack = packs && packs.get(id);
+    if (!pack) return null;
+    if (!pack.langs.has(lang)) return pack.book;
+    if (!pack.laid.has(lang)) pack.laid.set(lang, LanternPack.lay(pack.book, pack.langs.get(lang)));
+    return pack.laid.get(lang);
+  }
+
+  // {title, summary} to show: of an installed package (its id) or of what check() gave, before the install.
+  // Null when there is no such thing.
+  function named(what, lang){
+    const got = typeof what === 'string' ? packs && packs.get(what) : (checks.get(what) || {}).got;
+    if (!got) return null;
+    const texts = got.langs.get(lang) || new Map();
+    return { title: texts.get('manifest/title') || got.manifest.title, summary: texts.get('manifest/summary') || got.manifest.summary };
   }
 
   // ---------------------------------------------------------------- one at a time
@@ -270,6 +295,7 @@ var LanternPackStore = (function(){   // var: after a failed load typeof Lantern
       const author = inGame ? inGame[1].name[2] : '';
       const result = { ok: true, kind: job.got.kind,   // 'NEW', 'UPDATE' or 'REPAIR' (the same once more)
         id: m.id, title: m.title, author: m.author, summary: m.summary, version: m.version, licence: m.licence, age: m.age,
+        languages: m.languages,
         installedVersion: job.row ? job.row.version : 0,
         otherAuthor: author !== '' && author !== m.author ? author : '',   // not '': ask first, "by another author"
         size: data.length, files: job.got.files.size,
@@ -500,6 +526,6 @@ var LanternPackStore = (function(){   // var: after a failed load typeof Lantern
     ready().then(() => clean());
   }
 
-  return { start, check, install, exportPack, uninstall, forget, ready, books, info, picture, freePictures, clean, clear, onChange };
+  return { start, check, install, exportPack, uninstall, forget, ready, books, info, shown, named, picture, freePictures, clean, clear, onChange };
 })();
 if(typeof module!=="undefined") module.exports=LanternPackStore;

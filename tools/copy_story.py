@@ -6,8 +6,9 @@ import pathlib
 import shutil
 import sys
 
-SETS = [("app/src/main/assets/saga/en", "*.json", "story/en"),
-        ("app/src/main/assets/saga", "hero-art.json", "story"),
+SAGA = "app/src/main/assets/saga"
+SETS = [(SAGA + "/en", "*.json", "story/en"),
+        (SAGA, "hero-art.json", "story"),
         ("app/src/main/res/drawable-nodpi", "art_*.webp", "story/art")]
 
 
@@ -16,6 +17,13 @@ def main(source):
     found = [(sorted((pathlib.Path(source) / src).glob(pattern)), pattern, dst) for src, pattern, dst in SETS]
     if not all(files for files, _, _ in found):
         sys.exit("no story files under " + source)
+    # The other languages: saga/LL/text.json, one folder each.
+    langs = sorted(f.parent.name for f in (pathlib.Path(source) / SAGA).glob("[a-z][a-z]/text.json") if f.parent.name != "en")
+    for old in (root / "story").glob("[a-z][a-z]/text.json"):
+        if old.parent.name != "en" and old.parent.name not in langs:
+            old.unlink()
+            old.parent.rmdir()
+    found += [([pathlib.Path(source) / SAGA / code / "text.json"], "text.json", "story/" + code) for code in langs]
     listed = []
     for files, pattern, dst in found:
         target = root / dst

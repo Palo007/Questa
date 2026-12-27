@@ -156,7 +156,33 @@ async function exporting(){
   check('no export without storage', (await poor.packs.exportPack('moss')).code === 'E_STORE');
 }
 
+// A package with Slovak texts (1.6): loaded with it, laid over a copy, English for everything the game does.
+async function languages(){
+  const b = browser(), t = await tab(b);
+  const c = await t.pick('good-moss-sk');
+  const before = t.packs.named(c, 'sk');
+  check('before the install: languages, and title and summary of one', c.languages.join() === 'en,sk' && c.title === 'The Moss Stair' &&
+    before.title === 'Machové schody' && before.summary !== c.summary && t.packs.named(c, 'en').title === c.title &&
+    t.packs.named(c, 'cs').summary === c.summary, before);
+  check('it installs', (await t.packs.install(c)).ok && packRow(b, 'moss').name[1] === 'The Moss Stair');
+  const again = await tab(b);
+  for (const [name, one] of [['the tab that installed', t], ['another tab', again]]){
+    const info = one.packs.info('moss'), english = one.packs.books().moss, sk = one.packs.shown('moss', 'sk');
+    check(name + ': languages and the English manifest', info.languages.join() === 'en,sk' && info.manifest.title === 'The Moss Stair' &&
+      one.packs.named('moss', 'sk').title === 'Machové schody');
+    check(name + ': a laid book, the same one twice, the English one untouched', sk !== english && sk === one.packs.shown('moss', 'sk') &&
+      sk.title !== english.title && sk.scenes[0].text !== english.scenes[0].text && sk.scenes[0].id === english.scenes[0].id &&
+      one.packs.shown('moss', 'en') === english && one.packs.shown('moss', 'cs') === english);
+  }
+  check('nothing there: null', t.packs.shown('oak', 'sk') === null && t.packs.named('oak', 'sk') === null);
+  check('the export holds the language file', P.readZip(new Uint8Array(await (await t.packs.exportPack('moss')).blob.arrayBuffer())).has('sk/text.json'));
+  const file = [...b.files.get('lantern-pack-moss-' + c.version).keys()].find(u => u.endsWith('sk/text.json'));
+  b.files.get('lantern-pack-moss-' + c.version).delete(file);
+  check('without its language file the package is not whole', (await tab(b)).books() === '');
+}
+
 async function main(){
+  await languages();
   await exporting();
   // A database that never answers takes its 10 seconds beside the rest.
   const mute = browser();

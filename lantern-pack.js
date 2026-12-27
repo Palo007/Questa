@@ -9,11 +9,12 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
   const MAX_DEPTH = 32;
   const MAX_SIDE = 2400;
   const MANIFEST = 'manifest.json', HERO = 'hero.json', CREDITS = 'CREDITS.md';
+  const LANG_FILE = /^([a-z]{2})\/text\.json$/;   // en/text.json is a story file
 
   // E_SPACE is thrown by the installer, not by the check.
   const CODES = Object.freeze(['E_TOO_BIG', 'E_ZIP', 'E_ZIP_PACKED', 'E_PATH', 'E_DUPLICATE', 'E_LIMIT',
     'E_NO_MANIFEST', 'E_JSON', 'E_NEWER', 'E_ID', 'E_MANIFEST', 'E_FILES', 'E_HASH', 'E_SHAPE', 'E_REF',
-    'E_PLAY', 'E_HERO', 'E_PICTURE', 'E_OLDER', 'E_SAME', 'E_REMOVED', 'E_SPACE']);
+    'E_PLAY', 'E_LANG', 'E_HERO', 'E_PICTURE', 'E_OLDER', 'E_SAME', 'E_REMOVED', 'E_SPACE']);
 
   class PackError extends Error {
     constructor(code, path = ''){
@@ -35,7 +36,7 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
 
   // ---------------------------------------------------------------- zip (1.1): stored entries only
 
-  const PATH = /^(?:manifest\.json|hero\.json|CREDITS\.md|en\/[a-z0-9][a-z0-9_-]{0,63}\.json|art\/[a-z0-9][a-z0-9_]{0,63}\.webp)$/;
+  const PATH = /^(?:manifest\.json|hero\.json|CREDITS\.md|en\/[a-z0-9][a-z0-9_-]{0,63}\.json|[a-z]{2}\/text\.json|art\/[a-z0-9][a-z0-9_]{0,63}\.webp)$/;
 
   // Map of path -> own copy of the bytes, in path order.
   function readZip(data){
@@ -283,6 +284,7 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
   const SHA = /^[0-9a-f]{64}$/;
   const LICENCES = new Set(['CC0', 'CC BY 4.0', 'CC BY-SA 4.0']);
   const WORDS = new Set(['ember', 'opponent', 'road']);
+  const MANIFEST_MAX = { title: 60, summary: 400 };
 
   function checkLimits(files){
     let json = 0;
@@ -304,9 +306,11 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
     bad(m.format === 1);
     bad(isWhole(m.engine) && m.engine >= 1);
     for (const k of ['version', 'content']) bad(isWhole(m[k]) && m[k] >= 1 && m[k] <= 1000000);
-    bad(isText(m.title, 60) && isText(m.summary, 400) && isText(m.author, 80));
+    bad(isText(m.title, MANIFEST_MAX.title) && isText(m.summary, MANIFEST_MAX.summary) && isText(m.author, 80));
     bad(LICENCES.has(m.licence));
-    bad(Array.isArray(m.languages) && m.languages.length === 1 && m.languages[0] === 'en');
+    const langs = m.languages;   // 'en' first, the others in rising order
+    bad(Array.isArray(langs) && langs.length >= 1 && langs.length <= 20 && langs[0] === 'en' &&
+      langs.every((l, i) => typeof l === 'string' && /^[a-z]{2}$/.test(l) && (i === 0 || l !== 'en' && (i === 1 || l > langs[i - 1]))));
     bad([0, 6, 12, 16].includes(m.age));
     bad(typeof m.cover === 'string' && COVER.test(m.cover));
     if ('accent' in m) bad(typeof m.accent === 'string' && ACCENT.test(m.accent));
@@ -332,7 +336,7 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
       bad(text !== undefined && clean(text), CREDITS);
     }
     const manifest = { format: 1, engine: m.engine, id: m.id, version: m.version, content: m.content,
-      title: m.title, summary: m.summary, author: m.author, licence: m.licence, languages: ['en'], age: m.age,
+      title: m.title, summary: m.summary, author: m.author, licence: m.licence, languages: langs.slice(), age: m.age,
       cover: m.cover, accent: 'accent' in m ? m.accent : null, words };
     return { manifest, listed };
   }
@@ -568,6 +572,125 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
     }
   }
 
+  // ---------------------------------------------------------------- other languages (1.6)
+
+  const list = v => Array.isArray(v) ? v : [];
+
+  // Every text a translation has, key -> {en, max, row, field}; row[field] is its place in the book (no row: the
+  // manifest). Takes the joined story files and also a book of makeBook, where a text that is not set is null or ''.
+  function textSlots(book, manifest){
+    const out = new Map();
+    function put(prefix, row, kind, fields){
+      for (const field of fields){
+        if (row && typeof row[field] === 'string' && row[field] !== ''){
+          out.set(prefix + field, { en: row[field], max: kind.fields.get(field).kind.max, row: row, field: field });
+        }
+      }
+    }
+    if (manifest){
+      for (const [k, max] of Object.entries(MANIFEST_MAX)) out.set('manifest/' + k, { en: manifest[k], max: max, row: null });
+    }
+    put('book/', book, BOOK, ['title']);
+    for (const s of list(book.stages)) put('stages/' + s.number + '/', s, stage, ['title']);
+    for (const s of list(book.scenes)){
+      const at = 'scenes/' + s.id + '/';
+      put(at, s, scene, ['title', 'text', 'pictureAlt']);
+      for (const i of list(s.inputs)){
+        const to = at + 'inputs/' + i.key + '/';
+        put(to, i, input, ['prompt', 'default']);
+        if (out.has(to + 'default')) out.get(to + 'default').max = i.maxLength || 40;
+      }
+      for (const c of s.choices){
+        const to = at + 'choices/' + c.id + '/';
+        put(to, c, choice, ['text', 'lockedHint']);
+        for (const name of OUTCOMES) put(to + name + '/', c[name], outcome, ['text']);
+      }
+    }
+    for (const [name, kind, fields] of [['classes', classInfo, ['line', 'fit', 'skill']], ['items', item, ['name', 'text']],
+      ['memories', memory, ['line']], ['finds', find, ['text']], ['gear', gearShape, ['name', 'text']]]){
+      for (const row of list(book[name])) put(name + '/' + row.id + '/', row, kind, fields);
+    }
+    for (const s of list(book.shades)) put('shades/' + s.stage + '/', s, shadeShape, ['name', 'pictureAlt', 'arrives', 'falls']);
+    return out;
+  }
+
+  // The {key}s of a text as one string; null when it has another "{".
+  function braceKeys(v){
+    const found = new Set();
+    const rest = v.replace(/\{([A-Za-z0-9][A-Za-z0-9_]{0,39})\}/g, (all, key) => { found.add(key); return ''; });
+    return rest.includes('{') ? null : [...found].sort().join();
+  }
+
+  /* The texts of the tree of one LL/text.json as a Map, or null when it does not fit the English book.
+     manifest: of a package; The Lantern Road has none. */
+  function checkTexts(tree, book, manifest = null){
+    if (!isObject(tree) || Object.keys(tree).sort().join() !== 'texts,v' || tree.v !== 1 || !isObject(tree.texts)) return null;
+    const slots = textSlots(book, manifest);
+    const forms = new Map();   // key of a word of the story -> needed
+    for (const word of Object.keys(manifest && manifest.words || {})){
+      for (const f of ['one', 'few', 'many', 'other']) forms.set('manifest/words/' + word + '/' + f, f === 'one' || f === 'other');
+    }
+    const out = new Map();
+    for (const [k, v] of Object.entries(tree.texts)){
+      const slot = slots.get(k);
+      const max = slot ? slot.max : forms.has(k) ? 20 : 0;
+      if (!isText(v, max) || !clean(v)) return null;
+      // A title or summary of the manifest is never filled in.
+      if (slot && slot.row){
+        const keys = braceKeys(v);
+        if (keys === null || keys !== braceKeys(slot.en)) return null;
+      }
+      out.set(k, v);
+    }
+    if ([...slots.keys()].some(k => !out.has(k)) || [...forms].some(([k, needed]) => needed && !out.has(k))) return null;
+    return out;
+  }
+
+  // A language for each file and a file for each language, in rising order. Gives Map code -> texts.
+  function checkLanguages(manifest, files, parsed, book){
+    const codes = new Set(manifest.languages.slice(1));
+    for (const path of files.keys()){
+      const m = LANG_FILE.exec(path);
+      if (m && m[1] !== 'en') codes.add(m[1]);
+    }
+    const langs = new Map();
+    for (const code of [...codes].sort()){
+      const path = code + '/text.json';
+      const texts = manifest.languages.includes(code) && parsed.has(path) ? checkTexts(parsed.get(path), book, manifest) : null;
+      need(texts !== null, 'E_LANG', path);
+      langs.set(code, texts);
+    }
+    return langs;
+  }
+
+  function copy(v){
+    if (Array.isArray(v)) return v.map(copy);
+    if (v === null || typeof v !== 'object') return v;
+    const out = Object.create(Object.getPrototypeOf(v));
+    for (const k of Object.keys(v)) out[k] = copy(v[k]);
+    return out;
+  }
+
+  // A copy of the English book that shows these texts (a Map); what they don't name stays English.
+  function lay(book, texts){
+    const out = copy(book);
+    for (const [k, { row, field }] of textSlots(out, null)){
+      if (texts.has(k)) row[field] = texts.get(k);
+    }
+    return out;
+  }
+
+  // The language to show: the chosen one if the story has it, else the first of the device's list it has.
+  function pick(choice, device, has){
+    const there = new Set(has);
+    if (there.has(choice)) return choice;
+    for (const entry of device){
+      const lang = String(entry).split(/[-_]/)[0].toLowerCase();
+      if (there.has(lang)) return lang;
+    }
+    return 'en';
+  }
+
   // ---------------------------------------------------------------- hero (1.4)
 
   const COLOUR = /^(?:#[0-9a-fA-F]{6}|(?:skin|hair|v)[0-2])$/;
@@ -725,7 +848,8 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
   /* The check in the order of 1.5: the first error stops, as a PackError.
      data: Uint8Array. engine: the app's engine number. installed: null or
      {id, version, content, sha256, book}. decodes: bytes -> Promise<boolean>.
-     Gives {manifest, book, hero, files, sha256, kind: 'NEW' | 'UPDATE' | 'REPAIR'}. */
+     Gives {manifest, book, langs, hero, files, sha256, kind: 'NEW' | 'UPDATE' | 'REPAIR'}; book is English,
+     langs is Map code -> Map key -> text of the other languages. */
   async function check(data, engine, installed, decodes){
     const files = readZip(data);
     checkLimits(files);
@@ -739,15 +863,16 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
 
     const parsed = new Map();
     for (const [path, bytes] of files){
-      if (!path.startsWith('en/') && path !== HERO) continue;
+      if (!path.startsWith('en/') && path !== HERO && !LANG_FILE.test(path)) continue;
       const part = parseJson(bytes);
       need(part !== undefined, 'E_JSON', path);
       parsed.set(path, part);
     }
-    const { book, fileOf, singleFile } = joinBook([...parsed].filter(([path]) => path !== HERO));
+    const { book, fileOf, singleFile } = joinBook([...parsed].filter(([path]) => path.startsWith('en/')));
     checkRefs(book, files, fileOf);
     need(files.has(manifest.cover), 'E_REF', manifest.cover);
     checkPlay(book, fileOf, singleFile);
+    const langs = checkLanguages(manifest, files, parsed, book);
     let hero = null;
     if (parsed.has(HERO)){
       checkHero(parsed.get(HERO), new Set(book.gear.map(g => g.id)));
@@ -771,9 +896,9 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
       checkRemoved(installed, manifest.content, book);
       kind = manifest.version === installed.version ? 'REPAIR' : 'UPDATE';
     }
-    return { manifest, book, hero, files, sha256: sha, kind };
+    return { manifest, book, langs, hero, files, sha256: sha, kind };
   }
 
-  return { check, checkSize, browserDecodes, headerOk, parseJson, readZip, writeZip, shownPath, PackError, Real, CODES, MAX_BYTES };
+  return { check, checkTexts, lay, pick, checkSize, browserDecodes, headerOk, parseJson, readZip, writeZip, shownPath, PackError, Real, CODES, MAX_BYTES };
 })();
 if(typeof module!=="undefined") module.exports=LanternPack;

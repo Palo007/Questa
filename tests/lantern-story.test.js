@@ -23,10 +23,14 @@ function files(){
     const data = fs.readFileSync(path.join(root, f.path));
     return data.length === f.size && hash(data) === f.sha256;
   }));
-  const there = ['story/en', 'story/art'].flatMap(d => fs.readdirSync(path.join(root, d)).map(n => d + '/' + n))
+  // story/LL: the other languages, one text.json each.
+  const langs = fs.readdirSync(path.join(root, 'story')).filter(n => /^[a-z]{2}$/.test(n) && n !== 'en');
+  const there = ['story/en', 'story/art'].concat(langs.map(l => 'story/' + l))
+    .flatMap(d => fs.readdirSync(path.join(root, d)).map(n => d + '/' + n))
     .concat(fs.existsSync(path.join(root, 'story/hero-art.json')) ? ['story/hero-art.json'] : []);
   check('no story file is missing from the list', there.sort().join() === list.map(f => f.path).sort().join());
   const sources = { 'story/': 'app/src/main/assets/saga', 'story/en/': 'app/src/main/assets/saga/en', 'story/art/': 'app/src/main/res/drawable-nodpi' };
+  for (const l of langs) sources['story/' + l + '/'] = 'app/src/main/assets/saga/' + l;
   if (!fs.existsSync(android)){
     console.log('[SKIP] no Android folder: the copies are not compared with their source');
     return;

@@ -205,8 +205,11 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     worn('hand', 'back');
     worn('head', 'back');
     part('body', 'front');
-    // A hand closes round what is drawn in it.
-    const hand = (side, slot) => part('hand_' + side + '_' + (who.worn[slot] && layerOf(art, who.worn[slot].id) ? 'fist' : 'open'), 'front');
+    // A hand closes round what is drawn in it: with the grip made for that item, else as a fist.
+    const hand = (side, slot) => {
+      const name = 'hand_' + side + '_', held = who.worn[slot] && layerOf(art, who.worn[slot].id) ? who.worn[slot].id : null;
+      part(name + (held === null ? 'open' : layerOf(art, name + held) ? held : 'fist'), 'front');
+    };
     hand('l', 'off');
     hand('r', 'hand');
     part(who.cls !== null && layerOf(art, 'outfit_' + who.cls) ? 'outfit_' + who.cls : 'outfit_none', 'front');

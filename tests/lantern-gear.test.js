@@ -112,6 +112,7 @@ const art = () => ({ v: 1, size: [200, 250],
     hair1: { back: [shape(4, 'hair1')], front: [shape(5, 'hair0')] },
     hand_l_open: { front: [shape(50)] }, hand_l_fist: { front: [shape(51)] }, hand_r_open: { front: [shape(52)] },
     hand_r_fist: { front: [shape(53)] }, outfit_none: { front: [shape(6)] }, outfit_Mage: { front: [shape(7)] },
+    margin_book: layer(60), hand_l_margin_book: { front: [shape(54)] },
     kettle_hammer: layer(10), barn_door_shield: layer(20), star_hat: layer(30),
     dusk_cloak: { back: [shape(40, 'v0')], front: [shape(41, 'v2')], trim: [{ d: 'M42 0', s: 'gold', w: 3, o: 0.5 }], box: [0, 0, 10, 10] } } });
 
@@ -135,6 +136,8 @@ check('no class and no hair', () => same(marks(S.heroSvg(S.checkHeroArt(art()), 
 check('a hand closes only round what is drawn in it', () => same(
   [{ hand: item('kettle_hammer', 1) }, { off: item('barn_door_shield', 1) }, { hand: item('moon_mirror', 1) }]
     .map(worn => marks(S.heroSvg(S.checkHeroArt(art()), who(worn, null), 'a', 'c')).filter(m => m >= 50)), [[50, 53], [51, 52], [50, 52]]));
+check('an item with its own grip is held with it', () => same(
+  marks(S.heroSvg(S.checkHeroArt(art()), who({ off: item('margin_book', 1) }, null), 'a', 'c')).filter(m => m >= 50 && m < 60), [54, 52]));
 check('the head alone is cut out for the header', () => {
   const svg = S.heroSvg(S.checkHeroArt(art()), who({}, null), '', 'c', S.FACE_BOX);
   return svg.startsWith('<svg class="c" viewBox="44 6 112 112" aria-hidden="true"') ? '' : svg.slice(0, 200);
@@ -160,7 +163,8 @@ check('art with a bad path, colour, number or table is not used', () => {
   if (fs.existsSync(path.join(root, 'story/hero-art.json'))){
     check('the real hero-art.json is accepted', () => S.checkHeroArt(json('story/hero-art.json')) ? '' : 'refused');
     check('it has every face and hand', () => same([1, 2, 3, 4, 5].map(n => 'face' + n).concat(['hand_l_open', 'hand_l_fist',
-      'hand_r_open', 'hand_r_fist']).filter(n => !json('story/hero-art.json').layers[n]).concat(S.LOOKS.face.max), [5]));
+      'hand_r_open', 'hand_r_fist', 'hand_l_margin_book', 'hand_l_ferry_rope', 'hand_l_window_lantern', 'hand_l_moon_mirror',
+      'hand_r_kettle_hammer', 'hand_r_question_staff', 'hand_r_first_promise', 'hand_r_porch_lute']).filter(n => !json('story/hero-art.json').layers[n]).concat(S.LOOKS.face.max), [5]));
   }
   console.log(failed ? failed + ' FAILED' : 'all passed');
   process.exit(failed ? 1 : 0);

@@ -144,7 +144,8 @@ Store.use(Object.assign({ book: () => UI.book(), askSync: () => h.synced++ }, ho
 UI.use(host);
 
 const dialog = () => body.children[0];
-const text = () => unescape(dialog().html.replace(/<[^>]*>/g, '\n'));
+// A part of a line in the language of its story stands in its own span; the line is still one line.
+const text = () => unescape(dialog().html.replace(/<span lang="[a-z]{2}">([^<]*)<\/span>/g, '$1').replace(/<[^>]*>/g, '\n'));
 const shows = s => text().includes(s);
 const find = (act, match) => parse(dialog()).find(e => e.getAttribute('data-act') === act && (!match || match(e)));
 const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setImmediate(r)); };   // while a step still runs
@@ -263,6 +264,162 @@ const answer = async (answers, act, match) => { h.questions.length = 0; h.answer
 const typed = () => parse(dialog()).find(e => e.getAttribute('data-draft') !== null);
 const type = words => { const e = typed(); e.value = words; dialog().listeners.input({ target: e }); };
 const LR = 'The Lantern Road', MOSS = 'The Moss Stair', FAILED = 'That did not work. Nothing was changed.';
+
+// ---------------------------------------------------------------- other languages
+
+const kept = new Map();   // localStorage, which holds the chosen language
+const press2 = async code => { await press('storyLang', e => e.getAttribute('data-code') === code); };
+const html = () => dialog().html;
+const langButtons = () => parse(dialog()).filter(e => e.getAttribute('data-act') === 'storyLang')
+  .map(e => e.getAttribute('data-code') + (e.getAttribute('aria-pressed') === 'true' ? '*' : ''));
+const langs = () => [...new Set([...html().matchAll(/ lang="([a-z]*)"/g)].map(m => m[1]))].sort().join();
+
+async function languageScreens(){
+  global.localStorage = { getItem: k => kept.has(k) ? kept.get(k) : null, setItem: (k, v) => { kept.set(k, String(v)); } };
+  UI.close(); await idle();
+  await Packs.clear();
+  disk.data.delete('game'); disk.data.delete('local');
+  navigator.languages = ['sk-SK', 'en'];
+  h.gold = 1000; h.yes = true; h.tasks = []; h.events = [];
+  UI.open(); await idle();
+  await press('stories');
+  await press('play');
+  await press('stories');
+  await add('good-moss');
+  check('no row without a second language, and all text is English', !shows('Story language') && !find('storyLang') && langs() === 'en',
+    langs() + text());
+
+  await pickFile('good-moss-sk');
+  check('the install question in the language of the device', shows('Machové schody') && shows('Krátky výstup po machových schodoch.') &&
+    shows('by Questa samples') && shows('Licence: ') && html().includes('<span lang="sk">Machové schody</span>'), text());
+  h.toasts.length = 0;
+  await press('installFile');
+  check('... and "Installed" names it so', h.toasts.includes('Installed: Machové schody'), h.toasts);
+  check('a device in Slovak picks Slovak', shows('Machové schody') && !shows(MOSS) && html().includes('lang="sk">Machové schody</p>'), text());
+  check('the row of choices', shows('Story language') && shows('For the text of the stories, on this device only.') &&
+    langButtons().join() === '*,en,sk' && shows('Same as this device') && shows('English') && shows('Slovenčina') &&
+    html().includes('role="group" aria-label="Story language"'), langButtons().join() + text());
+  check('... under the cards, above the size', at('Story language') > at('Machové schody') && at('Story language') < at('Stories use '));
+  await press('fold', about('moss'));
+  check('About in Slovak', html().includes('lang="sk">Krátky výstup po machových schodoch.</p>') && shows('Licence: '), text());
+  await press('fold', about('moss'));
+  find('storyLang').focus();
+  await press2('en');
+  check('English chosen: at once, kept on the device', shows(MOSS) && !shows('Machové') && langButtons().join() === ',en*,sk' &&
+    kept.get('questa.storyLang.v1') === 'en' && langs() === 'en,sk', langs() + text());   // sk: the button's own name
+  check('... and the focus stays', !!document.activeElement, document.activeElement);
+  await press2('');
+
+  await press('play', of('moss'));
+  const prompt = 'Pomenuj drobnosť, ktorú nesieš so sebou';
+  check('the open scene in Slovak', tale().open.scene === 'p1' && shows(prompt) && langs() === 'sk' &&
+    typed().getAttribute('placeholder') === 'mosadzný gombík' && typed().getAttribute('value') === '', langs() + text());
+  type('Lyžička');
+  await press('stories'); await press2('en'); await press('road'); await press('story');
+  check('switched in the middle of the scene: English, the typed word stays', shows('A Damp Morning') && !shows(prompt) &&
+    typed().getAttribute('value') === 'Lyžička' && typed().getAttribute('placeholder') === 'a brass button', text());
+  await press('stories'); await press2('sk'); await press('road'); await press('story');
+  check('... and back', shows(prompt) && typed().getAttribute('value') === 'Lyžička', text());
+
+  // The same choice in both languages gives the same game.
+  const before = structuredClone(disk.data.get('game'));
+  const saved = async (code, word) => {
+    disk.data.set('game', structuredClone(before));
+    await reopen();
+    await press('stories'); await press2(code); await press('road'); await press('story');
+    type(word);
+    await press('choose', e => e.getAttribute('data-id') === 'brush');
+    return L.canon(stored());
+  };
+  const english = await saved('en', ''), slovak = await saved('sk', '');
+  check('the game saved in Slovak is the one saved in English', english === slovak && tale().open.answered, slovak);
+  check('the result is shown in Slovak', !!find('finish') && langs() === 'sk', langs() + text());
+  const prefilled = await saved('sk', 'mosadzný gombík');
+  check('the shown default, typed, saves the English one', prefilled === english, prefilled);
+  await press('chronicle');
+  check('the chronicle in Slovak', html().includes('You chose: <span lang="sk">') && langs() === 'sk', langs() + text());
+  await press('road'); await press('story');
+  await press('finish');
+
+  // Gear: the name on the screen, the English one in what is saved.
+  const gear = Packs.books().moss.gear, shown = Packs.shown('moss', 'sk').gear;
+  await press('gear'); await press('shopOpen');
+  const item = find('buy', e => e.getAttribute('data-id').startsWith('moss:'));
+  if (item){
+    const id = item.getAttribute('data-id').slice(5), en = gear.find(x => x.id === id).name, sk = shown.find(x => x.id === id).name;
+    h.asked.length = 0; h.paid.length = 0; h.toasts.length = 0;
+    await press('buy', e => e.getAttribute('data-id') === 'moss:' + id);
+    check('gear is bought under its shown name and saved under the English one', en !== sk && h.paid.length === 1 &&
+      h.paid[0].title === en && h.paid[0].effect === 'Gear for ' + MOSS && h.toasts.includes('Bought: ' + sk),
+      JSON.stringify([en, sk, h.paid, h.toasts]));
+  } else check('the shop sells gear of the sample', false, text());
+
+  await press('stories');
+  dialog().listeners.click({ target: Object.assign(element('button', { 'data-act': 'storyLang', 'data-code': 'cs' }), { owner: dialog() }) });
+  await idle();
+  check('a chosen language no story has stays listed, by its name', langButtons().join() === ',en,cs*,sk' && shows('Čeština') &&
+    shows('Machové schody'), langButtons().join() + text());   // cs chosen, the device says sk
+
+  global.localStorage = { getItem: () => { throw new Error('no'); }, setItem: () => { throw new Error('no'); } };
+  await press2('en');
+  check('a localStorage that throws: the choice still applies', shows(MOSS) && !shows('Machové'), text());
+  await press2('');
+  global.localStorage = { getItem: () => null, setItem: () => {} };
+
+  manage('moss');
+  await answer([true], 'uninstall', of('moss'));
+  check('without that story no row', !find('storyLang') && !shows('Story language'), text());
+  UI.close(); await idle();
+  delete navigator.languages;
+}
+
+// The Lantern Road has no language file yet: one is made up here, then one that does not load.
+async function roadLanguage(broken){
+  const real = global.fetch, book = await global.LanternStory.load(async p => (await real(p)).json());
+  const list = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'story/files.json'), 'utf8'));
+  const texts = {};
+  const put = (at, row, fields) => { for (const f of fields) if (row && row[f]) texts[at + f] = 'SK ' + row[f]; };
+  put('book/', book, ['title']);
+  for (const s of book.stages) put('stages/' + s.number + '/', s, ['title']);
+  for (const s of book.scenes){
+    const at = 'scenes/' + s.id + '/';
+    put(at, s, ['title', 'text', 'pictureAlt']);
+    for (const i of s.inputs){ put(at + 'inputs/' + i.key + '/', i, ['prompt', 'default']); }
+    for (const c of s.choices){
+      put(at + 'choices/' + c.id + '/', c, ['text', 'lockedHint']);
+      for (const o of ['result', 'triumph', 'cost', 'setback']) put(at + 'choices/' + c.id + '/' + o + '/', c[o], ['text']);
+    }
+  }
+  for (const [name, fields] of [['classes', ['line', 'fit', 'skill']], ['items', ['name', 'text']], ['memories', ['line']],
+    ['finds', ['text']], ['gear', ['name', 'text']]]) for (const x of book[name]) put(name + '/' + x.id + '/', x, fields);
+  for (const s of book.shades) put('shades/' + s.stage + '/', s, ['name', 'pictureAlt', 'arrives', 'falls']);
+  global.fetch = async url => {
+    if (url === 'story/files.json') return { ok: true, json: async () => ({ files: list.files.concat({ path: 'story/sk/text.json' }) }) };
+    if (url === 'story/sk/text.json') return broken ? { ok: false } : { ok: true, json: async () => ({ v: 1, texts: texts }) };
+    return real(url);
+  };
+  disk.data.delete('game'); disk.data.delete('local');
+  navigator.languages = ['sk'];
+  delete require.cache[require.resolve('../lantern-ui.js')];
+  const fresh = require('../lantern-ui.js');
+  const warn = console.warn;
+  console.warn = () => {};
+  fresh.use(host);
+  fresh.open();
+  const settle = async () => { for (let i = 0; i < 8; i++){ await fresh.settled(); await queue; await new Promise(r => setImmediate(r)); } };
+  await settle();
+  tap('begin'); await settle();
+  console.warn = warn;
+  if (broken) check('a Road text file that does not load: English', !!find('choose') && !shows('SK ') && langs() === 'en', langs() + text());
+  else {
+    check('The Lantern Road in Slovak', shows('SK The Lantern Road') && !!find('choose') && langs() === 'sk' && shows('SK '), langs() + text());
+    tap('stories'); await settle();
+    check('... its card and the row', html().includes('lang="sk">SK The Lantern Road</p>') && langButtons().join() === '*,en,sk', text());
+  }
+  fresh.close(); await settle();
+  global.fetch = real;
+  delete navigator.languages;
+}
 
 async function storyScreens(){
   disk.data.delete('game'); disk.data.delete('local');
@@ -720,6 +877,7 @@ async function storyScreens(){
   check('the road scene cost one ember', tale().spent === 1);
   await press('choose', e => !e.disabled);
   check('the result is shown', !!find('finish') && shows('You chose: '), text());
+  await press('road'); await press('story');
   await press('finish');
   check('to the road again, with the Shade and today', tale().walked === 1 && shows('Today') &&
     shows('It guards the last scene of this stage.'), text());
@@ -757,6 +915,7 @@ async function storyScreens(){
   await press('choose', e => !e.disabled);
   check('the typed word is stored as typed', tale().words.some(w => w[1] === 'A<&"b'), JSON.stringify(tale().words));
   check('story text with the word is escaped', !dialog().html.includes('A<&'));
+  await press('road'); await press('story');
   await press('finish');
 
   await local({ continued: true });
@@ -785,11 +944,13 @@ async function storyScreens(){
     disk.data.get('local').comebackOpen[1] === NOW - 500, JSON.stringify(disk.data.get('local').comebackOpen));
   await game(g => { g.comeback[0] = NOW - 100; });   // a second fall while the scene is open
   for (let i = 0; i < 3 && find('choose'); i++) await press('choose', e => !e.disabled);
+  await press('road'); await press('story');
   await press('finish');
   check('a second fall during the scene still waits', stored().comeback[1] === NOW - 500 &&
     disk.data.get('local').comebackOpen === null && !!find('open') && shows('Read'), JSON.stringify(stored().comeback));
   await press('open');
   await press('choose', e => !e.disabled);
+  await press('road'); await press('story');
   await press('finish');
   check('the comeback ends', stored().comeback[1] === NOW - 100 && tale().open === null, JSON.stringify(stored().comeback));
 
@@ -867,6 +1028,7 @@ async function storyScreens(){
   await press('choose', id('b'));
   check('a roll with skill and ally', last().skill === true && last().ally === h.tasks[0].title &&
     tale().skillUsedStage === 1 && tale().allyUsedStage === 1 && shows(' stood with you: +1'), JSON.stringify(last()));
+  await press('road'); await press('story');
   await press('finish');
 
   await road('4');
@@ -876,6 +1038,7 @@ async function storyScreens(){
   await press('choose', id('b'));
   check('unticked: no skill, no ally', last().skill === false && last().ally === null && tale().allyUsedStage === 0,
     JSON.stringify(last()));
+  await press('road'); await press('story');
   await press('finish');
 
   await road('5');
@@ -888,6 +1051,7 @@ async function storyScreens(){
   check('the new ally is shown', shows('Another stands with you'), text());
   await press('choose', id('b'));
   check('then the roll uses the new ally', last().ally === 'Another', JSON.stringify(last()));
+  await press('road'); await press('story');
   await press('finish');
   await game(g => { tale(g).open = null; });
 
@@ -912,6 +1076,7 @@ async function storyScreens(){
   const other = stored(); tale(other).open.seed = '55'; disk.data.set('game', L.canon(other));
   dialog().listeners.click({ target: old }); await idle();
   check('Continue on an old scene does nothing', tale().walked === walked && !!tale().open);
+  await press('road'); await press('story');
   await press('finish');
   check('Continue on the shown scene ends it', tale().walked === walked + 1 && !tale().open);
   await road('6'); await press('story');
@@ -997,6 +1162,12 @@ async function storyScreens(){
   await press('stories');
   check('the card of the story that does not load', shows('The story could not be loaded.') && !!find('retry') &&
     steps(ROAD)[0] === 'Try again: ' + LR && steps('moss-html').some(s => s.startsWith('Start again: ')), text());
+
+  fresh.close(); await idle();
+  story.fail = false;
+  await languageScreens();
+  await roadLanguage(false);
+  await roadLanguage(true);
 
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.log('[FAIL] crash -- ' + e.stack); process.exit(1); });

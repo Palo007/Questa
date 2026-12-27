@@ -9083,7 +9083,8 @@ function lanternChipText(report, before, after, books){
   if(report.embers > 0) parts.push('+' + lanternCount(report.embers, say.ember));
   const shadeOf = function(got){
     return got && got.status==='ok' && books && typeof LanternStory!=="undefined"
-      ? LanternStory.view(got.game, books, S.tasks || [], got.notes, Date.now(), lanternZone()).shade : null;
+      ? LanternStory.view(got.game, books, S.tasks || [], got.notes, Date.now(), lanternZone(),
+          typeof LanternUI!=="undefined" ? LanternUI.screen(got.game) : undefined).shade : null;
   };
   const shade = shadeOf(after), was = shadeOf(before);
   const fellBefore = !!(shade && was && was.fallen && was.name===shade.name);

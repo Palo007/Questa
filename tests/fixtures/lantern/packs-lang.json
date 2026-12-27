@@ -1,0 +1,860 @@
+{
+ "about": "CONTRACT-PACKAGES.md 1.6; made by tests/tools/make-lang-vectors.py. `book` has every list field, if only empty.",
+ "pick": [
+  {
+   "name": "as the device",
+   "choice": "",
+   "device": [
+    "sk-SK",
+    "en-US"
+   ],
+   "has": [
+    "en",
+    "sk"
+   ],
+   "out": "sk"
+  },
+  {
+   "name": "underscore",
+   "choice": "",
+   "device": [
+    "sk_SK"
+   ],
+   "has": [
+    "en",
+    "sk"
+   ],
+   "out": "sk"
+  },
+  {
+   "name": "capitals",
+   "choice": "",
+   "device": [
+    "SK"
+   ],
+   "has": [
+    "en",
+    "sk"
+   ],
+   "out": "sk"
+  },
+  {
+   "name": "English first in the device list",
+   "choice": "",
+   "device": [
+    "en-GB",
+    "sk-SK"
+   ],
+   "has": [
+    "en",
+    "sk"
+   ],
+   "out": "en"
+  },
+  {
+   "name": "second language of the device",
+   "choice": "",
+   "device": [
+    "cs-CZ",
+    "sk-SK",
+    "en-US"
+   ],
+   "has": [
+    "en",
+    "sk"
+   ],
+   "out": "sk"
+  },
+  {
+   "name": "a language nobody has",
+   "choice": "",
+   "device": [
+    "cs-CZ"
+   ],
+   "has": [
+    "en",
+    "sk"
+   ],
+   "out": "en"
+  },
+  {
+   "name": "three letters do not match two",
+   "choice": "",
+   "device": [
+    "skr-IN",
+    "slk"
+   ],
+   "has": [
+    "en",
+    "sk"
+   ],
+   "out": "en"
+  },
+  {
+   "name": "empty device list",
+   "choice": "",
+   "device": [],
+   "has": [
+    "en",
+    "sk"
+   ],
+   "out": "en"
+  },
+  {
+   "name": "empty entry",
+   "choice": "",
+   "device": [
+    "",
+    "sk"
+   ],
+   "has": [
+    "en",
+    "sk"
+   ],
+   "out": "sk"
+  },
+  {
+   "name": "chosen English on a Slovak device",
+   "choice": "en",
+   "device": [
+    "sk-SK"
+   ],
+   "has": [
+    "en",
+    "sk"
+   ],
+   "out": "en"
+  },
+  {
+   "name": "chosen Slovak on an English device",
+   "choice": "sk",
+   "device": [
+    "en-US"
+   ],
+   "has": [
+    "en",
+    "sk"
+   ],
+   "out": "sk"
+  },
+  {
+   "name": "the story lacks the chosen one: device list",
+   "choice": "cs",
+   "device": [
+    "sk-SK"
+   ],
+   "has": [
+    "en",
+    "sk"
+   ],
+   "out": "sk"
+  },
+  {
+   "name": "the story has English only",
+   "choice": "sk",
+   "device": [
+    "sk-SK"
+   ],
+   "has": [
+    "en"
+   ],
+   "out": "en"
+  },
+  {
+   "name": "a made-up choice",
+   "choice": "constructor",
+   "device": [
+    "en"
+   ],
+   "has": [
+    "en",
+    "sk"
+   ],
+   "out": "en"
+  }
+ ],
+ "words": [
+  {
+   "name": "saved default",
+   "saved": {
+    "keepsake": "a brass button"
+   },
+   "en": {
+    "keepsake": "a brass button"
+   },
+   "shown": {
+    "keepsake": "mosadzn\u00fd gomb\u00edk"
+   },
+   "out": {
+    "keepsake": "mosadzn\u00fd gomb\u00edk"
+   }
+  },
+  {
+   "name": "own word",
+   "saved": {
+    "keepsake": "a spoon"
+   },
+   "en": {
+    "keepsake": "a brass button"
+   },
+   "shown": {
+    "keepsake": "mosadzn\u00fd gomb\u00edk"
+   },
+   "out": {
+    "keepsake": "a spoon"
+   }
+  },
+  {
+   "name": "capital letters are another word",
+   "saved": {
+    "keepsake": "A brass button"
+   },
+   "en": {
+    "keepsake": "a brass button"
+   },
+   "shown": {
+    "keepsake": "mosadzn\u00fd gomb\u00edk"
+   },
+   "out": {
+    "keepsake": "A brass button"
+   }
+  },
+  {
+   "name": "no translation of the default",
+   "saved": {
+    "keepsake": "a brass button"
+   },
+   "en": {
+    "keepsake": "a brass button"
+   },
+   "shown": {},
+   "out": {
+    "keepsake": "a brass button"
+   }
+  },
+  {
+   "name": "a word of an input the book does not know",
+   "saved": {
+    "old": "x"
+   },
+   "en": {
+    "keepsake": "a brass button"
+   },
+   "shown": {
+    "keepsake": "mosadzn\u00fd gomb\u00edk"
+   },
+   "out": {
+    "old": "x"
+   }
+  },
+  {
+   "name": "two inputs, each by itself",
+   "saved": {
+    "a": "one",
+    "b": "one"
+   },
+   "en": {
+    "a": "one",
+    "b": "two"
+   },
+   "shown": {
+    "a": "jeden",
+    "b": "dva"
+   },
+   "out": {
+    "a": "jeden",
+    "b": "one"
+   }
+  },
+  {
+   "name": "shown in English",
+   "saved": {
+    "keepsake": "a brass button"
+   },
+   "en": {
+    "keepsake": "a brass button"
+   },
+   "shown": {
+    "keepsake": "a brass button"
+   },
+   "out": {
+    "keepsake": "a brass button"
+   }
+  },
+  {
+   "name": "key constructor",
+   "saved": {
+    "constructor": "Old Creak"
+   },
+   "en": {
+    "constructor": "Old Creak"
+   },
+   "shown": {
+    "constructor": "Star\u00fd vrzgo\u0161"
+   },
+   "out": {
+    "constructor": "Star\u00fd vrzgo\u0161"
+   }
+  }
+ ],
+ "tasks": [
+  {
+   "title": "Every daily of the day",
+   "lang": "sk",
+   "out": "V\u0161etky denn\u00e9 \u00falohy d\u0148a"
+  },
+  {
+   "title": "A task",
+   "lang": "sk",
+   "out": "\u00daloha"
+  },
+  {
+   "title": "Every daily of the day",
+   "lang": "en",
+   "out": "Every daily of the day"
+  },
+  {
+   "title": "A task",
+   "lang": "en",
+   "out": "A task"
+  },
+  {
+   "title": "A task",
+   "lang": "cs",
+   "out": "A task"
+  },
+  {
+   "title": "a task",
+   "lang": "sk",
+   "out": "a task"
+  },
+  {
+   "title": "Buy milk",
+   "lang": "sk",
+   "out": "Buy milk"
+  },
+  {
+   "title": "",
+   "lang": "sk",
+   "out": ""
+  }
+ ],
+ "lay": [
+  {
+   "file": "good-moss-sk.questapack",
+   "lang": "sk",
+   "title": "Machov\u00e9 schody",
+   "summary": "Kr\u00e1tky v\u00fdstup po machov\u00fdch schodoch.",
+   "book": {
+    "title": "Machov\u00e9 schody",
+    "prologue": [
+     "p1"
+    ],
+    "stages": [
+     {
+      "number": 1,
+      "title": "Zelen\u00e9 schody",
+      "scenes": [
+       "s1_gate",
+       "s1_well",
+       "s1_hollow",
+       "s1_top"
+      ]
+     },
+     {
+      "number": 2,
+      "title": "Papra\u010fov\u00e9 odpo\u010d\u00edvadlo",
+      "scenes": [
+       "s2_ferns",
+       "s2_bench"
+      ]
+     }
+    ],
+    "scenes": [
+     {
+      "id": "p1",
+      "title": "Vlhk\u00e9 r\u00e1no",
+      "text": "Do hmly st\u00fapa schodisko zo star\u00fdch kame\u0148ov. Mach obr\u00e1stol v\u0161etky schody okrem prv\u00e9ho. \u010co nesie\u0161 so sebou?",
+      "inputs": [
+       {
+        "key": "keepsake",
+        "prompt": "Pomenuj drobnos\u0165, ktor\u00fa nesie\u0161 so sebou",
+        "default": "mosadzn\u00fd gomb\u00edk"
+       }
+      ],
+      "choices": [
+       {
+        "id": "brush",
+        "text": "O\u010disti prv\u00fd schod",
+        "result": {
+         "text": "K\u013eakne\u0161 si a \u010dist\u00ed\u0161. O kame\u0148 nie\u010do klopne: {keepsake}."
+        },
+        "leans": "grit"
+       },
+       {
+        "id": "listen",
+        "text": "Zapo\u010d\u00favaj sa do schodiska",
+        "result": {
+         "text": "Kdesi hore kvapk\u00e1 voda. Vykro\u010d\u00ed\u0161 nahor."
+        },
+        "leans": "wit"
+       }
+      ]
+     },
+     {
+      "id": "s1_gate",
+      "title": "Naklonen\u00e1 br\u00e1na",
+      "text": "Cez schody sa nakl\u00e1\u0148a br\u00e1na. Dr\u017e\u00ed ju jedin\u00fd zelen\u00fd p\u00e1nt.",
+      "picture": "moss_gate",
+      "pictureAlt": "Kriv\u00e1 br\u00e1na na machovom schodisku",
+      "choices": [
+       {
+        "id": "lift",
+        "text": "Nadvihni br\u00e1nu",
+        "roll": {
+         "virtue": "might",
+         "target": 8
+        },
+        "triumph": {
+         "text": "Br\u00e1na sa otvor\u00ed dokor\u00e1n a zostane tak."
+        },
+        "cost": {
+         "text": "Otvor\u00ed sa, no odrie\u0161 si ruku."
+        },
+        "setback": {
+         "text": "Ani sa nepohne. Pomaly ju prelezie\u0161."
+        }
+       },
+       {
+        "id": "round",
+        "text": "Ob\u00ed\u010f ju",
+        "result": {
+         "text": "Dlh\u0161ia cesta je mokr\u00e1, ale bezpe\u010dn\u00e1."
+        }
+       }
+      ]
+     },
+     {
+      "id": "s1_well",
+      "title": "Tich\u00e1 stud\u0148a",
+      "text": "Na odpo\u010d\u00edvadle stoj\u00ed stud\u0148a pln\u00e1 da\u017e\u010fovej vody.",
+      "choices": [
+       {
+        "id": "drink",
+        "text": "Napi sa",
+        "result": {
+         "text": "Studen\u00e1 a \u010dist\u00e1."
+        }
+       },
+       {
+        "id": "read",
+        "text": "Pre\u010d\u00edtaj vyryt\u00fd n\u00e1pis",
+        "result": {
+         "text": "Stoj\u00ed tam: jeden krok je st\u00e1le krok."
+        },
+        "requires": {
+         "virtue": "wit",
+         "min": 1
+        },
+        "lockedHint": "P\u00edsmen\u00e1 s\u00fa o\u0161\u00fachan\u00e9. Pomohlo by viac d\u00f4vtipu."
+       }
+      ]
+     },
+     {
+      "id": "s1_hollow",
+      "title": "Dut\u00fd kame\u0148",
+      "text": "Jeden kame\u0148 pod tvojou top\u00e1nkou znie duto.",
+      "choices": [
+       {
+        "id": "open",
+        "text": "Vyp\u00e1\u010d ho",
+        "result": {
+         "text": "Vn\u00fatri le\u017e\u00ed such\u00fd, zlo\u017een\u00fd list."
+        }
+       },
+       {
+        "id": "leave",
+        "text": "Nechaj ho tak",
+        "result": {
+         "text": "Niektor\u00e9 veci po\u010dkaj\u00fa."
+        }
+       }
+      ]
+     },
+     {
+      "id": "s1_top",
+      "title": "Posledn\u00fd zelen\u00fd schod",
+      "text": "Na vrchole sed\u00ed Machov\u00fd kr\u00e1\u013e a z\u00edva. \u201eZajtra,\u201c hovor\u00ed. \u201eVyst\u00fapi\u0161 zajtra.\u201c",
+      "choices": [
+       {
+        "id": "today",
+        "text": "Povedz: dnes",
+        "result": {
+         "text": "Zamra\u010d\u00ed sa a uhne nabok."
+        }
+       },
+       {
+        "id": "step",
+        "text": "Jednoducho urob ten krok",
+        "result": {
+         "text": "Prejde\u0161 okolo neho sk\u00f4r, ne\u017e doz\u00edva."
+        }
+       }
+      ]
+     },
+     {
+      "id": "s2_ferns",
+      "title": "Paprade",
+      "text": "Paprade vy\u0161\u0161ie ne\u017e ty sa zatv\u00e1raj\u00fa nad schodiskom.",
+      "choices": [
+       {
+        "id": "push",
+        "text": "Pretla\u010d sa",
+        "result": {
+         "text": "So \u0161u\u0161\u0165an\u00edm sa za tebou zatvoria."
+        }
+       },
+       {
+        "id": "wait",
+        "text": "Po\u010dkaj na vietor",
+        "result": {
+         "text": "Vietor ich rozhrnie ako z\u00e1ves."
+        }
+       }
+      ]
+     },
+     {
+      "id": "s2_bench",
+      "title": "Lavi\u010dka",
+      "text": "Lavi\u010dka s v\u00fdh\u013eadom. Je ve\u013emi pohodln\u00e1.",
+      "choices": [
+       {
+        "id": "rest",
+        "text": "Nakr\u00e1tko si odd\u00fdchni",
+        "result": {
+         "text": "Nakr\u00e1tko znamen\u00e1 nakr\u00e1tko. Vstane\u0161."
+        }
+       },
+       {
+        "id": "pass",
+        "text": "Prejdi okolo",
+        "result": {
+         "text": "Zam\u00e1va\u0161 lavi\u010dke."
+        }
+       }
+      ]
+     }
+    ],
+    "shades": [
+     {
+      "stage": 1,
+      "name": "Machov\u00fd kr\u00e1\u013e",
+      "picture": "moss_king",
+      "pictureAlt": "Okr\u00fahly kr\u00e1\u013e z machu",
+      "arrives": "Na schody nad tebou dosadne \u010dosi m\u00e4kk\u00e9 a \u0165a\u017ek\u00e9.",
+      "falls": "Hotovo: {task}. Machov\u00fd kr\u00e1\u013e sa zosype na ne\u0161kodn\u00fa zelen\u00fa k\u00f4pku."
+     },
+     {
+      "stage": 2,
+      "name": "Dlh\u00e9 zdriemnutie",
+      "arrives": "Nad odpo\u010d\u00edvadlom sa rozleje tepl\u00e1 \u0165archa.",
+      "falls": "Hotovo: {task}. Zdriemnutie odpl\u00e1va pre\u010d."
+     }
+    ],
+    "gear": [
+     {
+      "id": "trowel",
+      "slot": "hand",
+      "virtue": "might",
+      "name": "Z\u00e1hradn\u00e1 lopatka",
+      "text": "Mal\u00e1, ohnut\u00e1 a ve\u013emi tvrdohlav\u00e1."
+     },
+     {
+      "id": "lid",
+      "slot": "off",
+      "virtue": "grit",
+      "name": "Veko zo studne",
+      "text": "Okr\u00fahle dubov\u00e9 veko, ktor\u00e9 posl\u00fa\u017ei ako \u0161t\u00edt."
+     },
+     {
+      "id": "hat",
+      "slot": "head",
+      "virtue": "wit",
+      "name": "Klob\u00fak do da\u017e\u010fa",
+      "text": "Chr\u00e1ni o\u010di pred kvapkami."
+     },
+     {
+      "id": "shawl",
+      "slot": "cloak",
+      "virtue": "heart",
+      "rare": true,
+      "name": "Zelen\u00fd \u0161\u00e1l",
+      "text": "Niekto ho uplietol na tento v\u00fdstup."
+     }
+    ],
+    "classes": [],
+    "items": [],
+    "memories": [],
+    "finds": []
+   }
+  },
+  {
+   "file": "good-lang-braces.questapack",
+   "lang": "sk",
+   "title": "Machov\u00e9 schody",
+   "summary": "Schody {a}.",
+   "book": {
+    "title": "Machov\u00e9 schody",
+    "prologue": [
+     "p1"
+    ],
+    "stages": [
+     {
+      "number": 1,
+      "title": "Zelen\u00e9 schody",
+      "scenes": [
+       "s1_gate",
+       "s1_well",
+       "s1_hollow",
+       "s1_top"
+      ]
+     },
+     {
+      "number": 2,
+      "title": "Papra\u010fov\u00e9 odpo\u010d\u00edvadlo",
+      "scenes": [
+       "s2_ferns",
+       "s2_bench"
+      ]
+     }
+    ],
+    "scenes": [
+     {
+      "id": "p1",
+      "title": "Vlhk\u00e9 r\u00e1no",
+      "text": "Do hmly st\u00fapa schodisko zo star\u00fdch kame\u0148ov. Mach obr\u00e1stol v\u0161etky schody okrem prv\u00e9ho. \u010co nesie\u0161 so sebou?",
+      "inputs": [
+       {
+        "key": "keepsake",
+        "prompt": "Pomenuj drobnos\u0165, ktor\u00fa nesie\u0161 so sebou",
+        "default": "mosadzn\u00fd gomb\u00edk"
+       }
+      ],
+      "choices": [
+       {
+        "id": "brush",
+        "text": "O\u010disti prv\u00fd schod",
+        "result": {
+         "text": "{keepsake}! Klope {keepsake}."
+        },
+        "leans": "grit"
+       },
+       {
+        "id": "listen",
+        "text": "Zapo\u010d\u00favaj sa do schodiska",
+        "result": {
+         "text": "Kdesi hore kvapk\u00e1 voda. Vykro\u010d\u00ed\u0161 nahor."
+        },
+        "leans": "wit"
+       }
+      ]
+     },
+     {
+      "id": "s1_gate",
+      "title": "Naklonen\u00e1 br\u00e1na",
+      "text": "Cez schody sa nakl\u00e1\u0148a br\u00e1na. Dr\u017e\u00ed ju jedin\u00fd zelen\u00fd p\u00e1nt.",
+      "picture": "moss_gate",
+      "pictureAlt": "Kriv\u00e1 br\u00e1na na machovom schodisku",
+      "choices": [
+       {
+        "id": "lift",
+        "text": "Nadvihni br\u00e1nu",
+        "roll": {
+         "virtue": "might",
+         "target": 8
+        },
+        "triumph": {
+         "text": "Br\u00e1na sa otvor\u00ed dokor\u00e1n a zostane tak."
+        },
+        "cost": {
+         "text": "Otvor\u00ed sa, no odrie\u0161 si ruku."
+        },
+        "setback": {
+         "text": "Ani sa nepohne. Pomaly ju prelezie\u0161."
+        }
+       },
+       {
+        "id": "round",
+        "text": "Ob\u00ed\u010f ju",
+        "result": {
+         "text": "Dlh\u0161ia cesta je mokr\u00e1, ale bezpe\u010dn\u00e1."
+        }
+       }
+      ]
+     },
+     {
+      "id": "s1_well",
+      "title": "Tich\u00e1 stud\u0148a",
+      "text": "Na odpo\u010d\u00edvadle stoj\u00ed stud\u0148a pln\u00e1 da\u017e\u010fovej vody.",
+      "choices": [
+       {
+        "id": "drink",
+        "text": "Napi sa",
+        "result": {
+         "text": "Studen\u00e1 a \u010dist\u00e1."
+        }
+       },
+       {
+        "id": "read",
+        "text": "Pre\u010d\u00edtaj vyryt\u00fd n\u00e1pis",
+        "result": {
+         "text": "Stoj\u00ed tam: jeden krok je st\u00e1le krok."
+        },
+        "requires": {
+         "virtue": "wit",
+         "min": 1
+        },
+        "lockedHint": "P\u00edsmen\u00e1 s\u00fa o\u0161\u00fachan\u00e9. Pomohlo by viac d\u00f4vtipu."
+       }
+      ]
+     },
+     {
+      "id": "s1_hollow",
+      "title": "Dut\u00fd kame\u0148",
+      "text": "Jeden kame\u0148 pod tvojou top\u00e1nkou znie duto.",
+      "choices": [
+       {
+        "id": "open",
+        "text": "Vyp\u00e1\u010d ho",
+        "result": {
+         "text": "Vn\u00fatri le\u017e\u00ed such\u00fd, zlo\u017een\u00fd list."
+        }
+       },
+       {
+        "id": "leave",
+        "text": "Nechaj ho tak",
+        "result": {
+         "text": "Niektor\u00e9 veci po\u010dkaj\u00fa."
+        }
+       }
+      ]
+     },
+     {
+      "id": "s1_top",
+      "title": "Posledn\u00fd zelen\u00fd schod",
+      "text": "Na vrchole sed\u00ed Machov\u00fd kr\u00e1\u013e a z\u00edva. \u201eZajtra,\u201c hovor\u00ed. \u201eVyst\u00fapi\u0161 zajtra.\u201c",
+      "choices": [
+       {
+        "id": "today",
+        "text": "Povedz: dnes",
+        "result": {
+         "text": "Zamra\u010d\u00ed sa a uhne nabok."
+        }
+       },
+       {
+        "id": "step",
+        "text": "Jednoducho urob ten krok",
+        "result": {
+         "text": "Prejde\u0161 okolo neho sk\u00f4r, ne\u017e doz\u00edva."
+        }
+       }
+      ]
+     },
+     {
+      "id": "s2_ferns",
+      "title": "Paprade",
+      "text": "Paprade vy\u0161\u0161ie ne\u017e ty sa zatv\u00e1raj\u00fa nad schodiskom.",
+      "choices": [
+       {
+        "id": "push",
+        "text": "Pretla\u010d sa",
+        "result": {
+         "text": "So \u0161u\u0161\u0165an\u00edm sa za tebou zatvoria."
+        }
+       },
+       {
+        "id": "wait",
+        "text": "Po\u010dkaj na vietor",
+        "result": {
+         "text": "Vietor ich rozhrnie ako z\u00e1ves."
+        }
+       }
+      ]
+     },
+     {
+      "id": "s2_bench",
+      "title": "Lavi\u010dka",
+      "text": "Lavi\u010dka s v\u00fdh\u013eadom. Je ve\u013emi pohodln\u00e1.",
+      "choices": [
+       {
+        "id": "rest",
+        "text": "Nakr\u00e1tko si odd\u00fdchni",
+        "result": {
+         "text": "Nakr\u00e1tko znamen\u00e1 nakr\u00e1tko. Vstane\u0161."
+        }
+       },
+       {
+        "id": "pass",
+        "text": "Prejdi okolo",
+        "result": {
+         "text": "Zam\u00e1va\u0161 lavi\u010dke."
+        }
+       }
+      ]
+     }
+    ],
+    "shades": [
+     {
+      "stage": 1,
+      "name": "Machov\u00fd kr\u00e1\u013e",
+      "picture": "moss_king",
+      "pictureAlt": "Okr\u00fahly kr\u00e1\u013e z machu",
+      "arrives": "Na schody nad tebou dosadne \u010dosi m\u00e4kk\u00e9 a \u0165a\u017ek\u00e9.",
+      "falls": "Hotovo: {task}. Machov\u00fd kr\u00e1\u013e sa zosype na ne\u0161kodn\u00fa zelen\u00fa k\u00f4pku."
+     },
+     {
+      "stage": 2,
+      "name": "Dlh\u00e9 zdriemnutie",
+      "arrives": "Nad odpo\u010d\u00edvadlom sa rozleje tepl\u00e1 \u0165archa.",
+      "falls": "Hotovo: {task}. Zdriemnutie odpl\u00e1va pre\u010d."
+     }
+    ],
+    "gear": [
+     {
+      "id": "trowel",
+      "slot": "hand",
+      "virtue": "might",
+      "name": "Z\u00e1hradn\u00e1 lopatka",
+      "text": "Mal\u00e1, ohnut\u00e1 a ve\u013emi tvrdohlav\u00e1."
+     },
+     {
+      "id": "lid",
+      "slot": "off",
+      "virtue": "grit",
+      "name": "Veko zo studne",
+      "text": "Okr\u00fahle dubov\u00e9 veko, ktor\u00e9 posl\u00fa\u017ei ako \u0161t\u00edt."
+     },
+     {
+      "id": "hat",
+      "slot": "head",
+      "virtue": "wit",
+      "name": "Klob\u00fak do da\u017e\u010fa",
+      "text": "Chr\u00e1ni o\u010di pred kvapkami."
+     },
+     {
+      "id": "shawl",
+      "slot": "cloak",
+      "virtue": "heart",
+      "rare": true,
+      "name": "Zelen\u00fd \u0161\u00e1l",
+      "text": "Niekto ho uplietol na tento v\u00fdstup."
+     }
+    ],
+    "classes": [],
+    "items": [],
+    "memories": [],
+    "finds": []
+   }
+  }
+ ]
+}

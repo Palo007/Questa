@@ -3,7 +3,7 @@
 compares the outcome of every entry of samples.json (recipes included) with its `expect`.
 Shares no code with make-pack-samples.py. Usage: check-pack-samples.py [samples dir]
 """
-import hashlib, io, json, re, struct, sys, zlib
+import copy, hashlib, io, json, re, struct, sys, zlib
 from pathlib import Path
 from PIL import Image
 
@@ -22,7 +22,7 @@ def need(ok, code, where=''):
         raise Fail(code, where)
 
 
-PATH = re.compile(r'(manifest\.json|hero\.json|CREDITS\.md|en/[a-z0-9][a-z0-9_-]{0,63}\.json|art/[a-z0-9][a-z0-9_]{0,63}\.webp)')
+PATH = re.compile(r'(manifest\.json|hero\.json|CREDITS\.md|en/[a-z0-9][a-z0-9_-]{0,63}\.json|[a-z]{2}/text\.json|art/[a-z0-9][a-z0-9_]{0,63}\.webp)')
 
 
 # ------------------------------------------------------------------ zip
@@ -162,7 +162,9 @@ def check_manifest(m, files):
     for k, hi in (('title', 60), ('summary', 400), ('author', 80)):
         bad(is_text(m.get(k), hi), k)
     bad(m.get('licence') in ('CC0', 'CC BY 4.0', 'CC BY-SA 4.0'), 'licence')
-    bad(m.get('languages') == ['en'], 'languages')
+    langs = m.get('languages')
+    bad(isinstance(langs, list) and 1 <= len(langs) <= 20 and all(fm(r'[a-z]{2}', x) for x in langs)
+        and langs[0] == 'en' and langs[1:] == sorted(set(langs[1:]) - {'en'}), 'languages')
     bad(is_int(m.get('age')) and m['age'] in (0, 6, 12, 16), 'age')
     bad(fm(r'art/[a-z0-9][a-z0-9_]{0,63}\.webp', m.get('cover')), 'cover')
     if 'accent' in m:
@@ -335,6 +337,12 @@ def check_refs(book, files):
         bad(g['slot'] in SLOTS and g['virtue'] in VIRTUES, 'gear')
 
 
+def all_texts(v):
+    if isinstance(v, str):
+        return [v]
+    return [t for x in (v.values() if isinstance(v, dict) else v if isinstance(v, list) else ()) for t in all_texts(x)]
+
+
 def check_play(book):
     keys = {i['key'] for s in book['scenes'] for i in s.get('inputs', [])}
 
@@ -356,11 +364,78 @@ def check_play(book):
             bad('{' not in rest, 'brace')
         elif isinstance(v, dict):
             for k, x in v.items():
+                as_is = k in ('stages', 'gear', 'finds', 'inputs', 'skill', 'pictureAlt') or (v is book and k == 'title')
+                bad(not as_is or not any('{' in t for t in all_texts(x)), k)
                 braces(x, extra | ({'task'} if k == 'falls' else set()))
         elif isinstance(v, list):
             for x in v:
                 braces(x, extra)
     braces(book, set())
+
+
+# ------------------------------------------------------------------ other languages (1.6)
+def english_texts(book, m=None):
+    """key -> (English text, limit, holder, field); holder[field] is the place in the book (None: manifest)."""
+    out = {}
+
+    def put(prefix, row, limits):
+        for field, hi in limits.items():
+            if field in row:
+                out[prefix + field] = (row[field], hi, row, field)
+    if m is not None:
+        out['manifest/title'] = (m['title'], 60, None, 'title')
+        out['manifest/summary'] = (m['summary'], 400, None, 'summary')
+    put('book/', book, {'title': 80})
+    for s in book['stages']:
+        put('stages/%d/' % s['number'], s, {'title': 80})
+    for s in book['scenes']:
+        at = 'scenes/%s/' % s['id']
+        put(at, s, {'title': 80, 'text': 1200, 'pictureAlt': 300})
+        for i in s.get('inputs', []):
+            put('%sinputs/%s/' % (at, i['key']), i, {'prompt': 300, 'default': i.get('maxLength', 40)})
+        for c in s['choices']:
+            put('%schoices/%s/' % (at, c['id']), c, {'text': 300, 'lockedHint': 300})
+            for o in OUTCOMES:
+                if o in c:
+                    put('%schoices/%s/%s/' % (at, c['id'], o), c[o], {'text': 1200})
+    for name, limits in (('classes', {'line': 300, 'fit': 300, 'skill': 300}), ('items', {'name': 80, 'text': 300}),
+                         ('memories', {'line': 300}), ('finds', {'text': 300}), ('gear', {'name': 80, 'text': 300})):
+        for x in book[name]:
+            put('%s/%s/' % (name, x['id']), x, limits)
+    for x in book['shades']:
+        put('shades/%d/' % x['stage'], x, {'name': 80, 'pictureAlt': 300, 'arrives': 1200, 'falls': 1200})
+    return out
+
+
+def check_language(tree, book, m=None):
+    """True when the tree of LL/text.json is complete and fits the English book."""
+    if not (isinstance(tree, dict) and set(tree) == {'v', 'texts'} and is_int(tree['v'], 1, 1) and isinstance(tree['texts'], dict)):
+        return False
+    texts, english = tree['texts'], english_texts(book, m)
+    words = m.get('words', {}) if m else {}
+    forms = {'manifest/words/%s/%s' % (w, f): f in ('one', 'other') for w in words for f in ('one', 'few', 'many', 'other')}
+    if set(english) - set(texts) or {k for k, needed in forms.items() if needed} - set(texts):
+        return False
+    for k, t in texts.items():
+        if k in forms:
+            if not is_text(t, 20):
+                return False
+            continue
+        if k not in english or not is_text(t, english[k][1]):
+            return False
+        if not k.startswith('manifest/'):
+            inside = lambda v: set(re.findall(r'\{(%s)\}' % ID, v))
+            if inside(t) != inside(english[k][0]) or '{' in re.sub(r'\{%s\}' % ID, '', t):
+                return False
+    return True
+
+
+def lay(book, texts):
+    """A copy of the book that shows the given texts."""
+    new = copy.deepcopy(book)
+    for k, (_, _, holder, field) in english_texts(new).items():
+        holder[field] = texts[k]
+    return new
 
 
 # ------------------------------------------------------------------ hero and pictures
@@ -467,19 +542,25 @@ def check(data, installed):
     for p in order:
         need(p == 'manifest.json' or listed[p]['sha256'] == hashlib.sha256(files[p]).hexdigest(), 'E_HASH', p)
     story = [p for p in order if p.startswith('en/')]
-    parsed = {p: strict_json(files[p]) for p in order if p.startswith('en/') or p == 'hero.json'}
+    parsed = {p: strict_json(files[p]) for p in order if p.endswith('.json') and p != 'manifest.json'}
     need(story, 'E_SHAPE', 'no en/ file')
     book = make_book([(p, parsed[p]) for p in story])
     check_refs(book, files)
     need(m['cover'] in files, 'E_REF', 'cover')
     check_play(book)
+    langs = {}
+    for lang in sorted(set(m['languages']) | {p[:2] for p in order if p.endswith('/text.json')} - {'en'}):
+        if lang != 'en':
+            p = lang + '/text.json'
+            need(lang in m['languages'] and p in files and check_language(parsed[p], book, m), 'E_LANG', p)
+            langs[lang] = parsed[p]['texts']
     if 'hero.json' in parsed:
         check_hero(parsed['hero.json'], {g['id'] for g in book['gear']})
     for p in order:
         if p.startswith('art/'):
             check_picture(p, files[p])
     pkg = {'id': m['id'], 'version': m['version'], 'content': m['content'],
-           'sha': hashlib.sha256(files['manifest.json']).hexdigest(), 'book': book}
+           'sha': hashlib.sha256(files['manifest.json']).hexdigest(), 'book': book, 'langs': langs}
     if installed is None or installed['id'] != pkg['id']:
         return 'installs', pkg
     need(pkg['version'] >= installed['version'], 'E_OLDER')

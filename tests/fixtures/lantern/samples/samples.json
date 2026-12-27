@@ -617,6 +617,262 @@
    "expect": "installs",
    "after": [],
    "why": "HTML in summary, scene text, choice and gear name is shown as text"
+  },
+  {
+   "name": "good-moss-sk",
+   "file": "good-moss-sk.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "update",
+   "after": [
+    "good-moss-v3.questapack"
+   ],
+   "why": "version 4, content still 2: Slovak texts beside the English book"
+  },
+  {
+   "name": "good-moss-sk-gone",
+   "file": "good-moss-sk-gone.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "update",
+   "after": [
+    "good-moss-sk.questapack"
+   ],
+   "why": "version 5 without Slovak: a language may be taken out"
+  },
+  {
+   "name": "good-en-text",
+   "file": "good-en-text.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "installs",
+   "after": [],
+   "why": "en/text.json is an ordinary story file (here the gear)"
+  },
+  {
+   "name": "lang-missing-key",
+   "file": "lang-missing-key.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "one text is missing"
+  },
+  {
+   "name": "lang-unknown-key",
+   "file": "lang-unknown-key.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "a text for a scene that does not exist"
+  },
+  {
+   "name": "lang-proto-key",
+   "file": "lang-proto-key.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "an extra key constructor"
+  },
+  {
+   "name": "lang-optional-key",
+   "file": "lang-optional-key.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "pictureAlt for a scene that has none in English"
+  },
+  {
+   "name": "lang-empty",
+   "file": "lang-empty.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "an empty text"
+  },
+  {
+   "name": "lang-number",
+   "file": "lang-number.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "a number instead of a text"
+  },
+  {
+   "name": "lang-long-title",
+   "file": "lang-long-title.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "a scene title of 81 characters"
+  },
+  {
+   "name": "lang-long-default",
+   "file": "lang-long-default.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "an input default of 41 characters, maxLength is 40"
+  },
+  {
+   "name": "lang-bidi",
+   "file": "lang-bidi.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "U+202E in a text"
+  },
+  {
+   "name": "lang-lost-brace",
+   "file": "lang-lost-brace.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "{keepsake} is missing in the translation"
+  },
+  {
+   "name": "lang-other-brace",
+   "file": "lang-other-brace.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "{task} in a text whose English has none"
+  },
+  {
+   "name": "lang-open-brace",
+   "file": "lang-open-brace.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "a lone { after the right key"
+  },
+  {
+   "name": "lang-word-form",
+   "file": "lang-word-form.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "the word road has no form other"
+  },
+  {
+   "name": "lang-word-long",
+   "file": "lang-word-long.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "a word form of 21 characters"
+  },
+  {
+   "name": "lang-version",
+   "file": "lang-version.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "v is 2"
+  },
+  {
+   "name": "lang-field",
+   "file": "lang-field.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "an unknown field beside texts"
+  },
+  {
+   "name": "lang-no-file",
+   "file": "lang-no-file.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "cs is listed, but cs/text.json is missing"
+  },
+  {
+   "name": "lang-not-listed",
+   "file": "lang-not-listed.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "sk/text.json is there, but languages is only en"
+  },
+  {
+   "name": "lang-order",
+   "file": "lang-order.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_MANIFEST",
+   "after": [],
+   "why": "languages not in rising order"
+  },
+  {
+   "name": "lang-without-en",
+   "file": "lang-without-en.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_MANIFEST",
+   "after": [],
+   "why": "en is not the first language"
+  },
+  {
+   "name": "lang-region",
+   "file": "lang-region.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_MANIFEST",
+   "after": [],
+   "why": "a code with a region"
+  },
+  {
+   "name": "lang-twice",
+   "file": "lang-twice.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_MANIFEST",
+   "after": [],
+   "why": "sk stands twice"
+  },
+  {
+   "name": "good-lang-braces",
+   "file": "good-lang-braces.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "installs",
+   "after": [],
+   "why": "a key used twice and { in the summary, which is not filled in"
+  },
+  {
+   "name": "lang-path",
+   "file": "lang-path.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_PATH",
+   "after": [],
+   "why": "sk/book.json: another language has text.json only"
+  },
+  {
+   "name": "lang-key-twice",
+   "file": "lang-key-twice.questapack",
+   "row": 21,
+   "rowText": "other languages",
+   "expect": "E_JSON",
+   "after": [],
+   "why": "the key v stands twice in sk/text.json"
   }
  ]
 }

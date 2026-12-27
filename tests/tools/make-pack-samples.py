@@ -11,6 +11,7 @@ from PIL import Image
 
 WEB = Path(__file__).resolve().parents[2]
 OUT = WEB / 'tests/fixtures/lantern/samples'
+SK = json.loads((Path(__file__).resolve().parent / 'moss-sk.json').read_text('utf-8'))   # Slovak texts of moss v2
 ANDROID = WEB.parent / 'wt-packs-android/app/src/test/resources/lantern/samples'
 DOS_TIME, DOS_DATE = 0, (2026 - 1980) << 9 | 1 << 5 | 1
 
@@ -229,6 +230,7 @@ def files_of(p):
     if p['hero'] is not None:
         f['hero.json'] = j(p['hero'])
     f.update(p['art'])
+    f.update({lang + '/text.json': j(tree) for lang, tree in p.get('langs', {}).items()})
     return dict(sorted(f.items()))
 
 
@@ -261,7 +263,8 @@ ROWS = [
     'good-moss', 'good-moss-v2; good-moss-v3', 'moss again; v1 over v2; other bytes; v3 gear id; v3 new scene',
     'broken zip', 'deflated by a normal zip tool', 'paths', 'two en/book.json', 'size limits',
     'manifest: missing, BOM, key twice, depth', 'format 2; engine 2', 'bad id', 'licence; accent',
-    'files list and hashes', 'shape', 'references', 'play', 'awkward ids', 'hero.json', 'pictures', 'html as text']
+    'files list and hashes', 'shape', 'references', 'play', 'awkward ids', 'hero.json', 'pictures', 'html as text',
+    'other languages']
 
 samples, packages = [], {}
 
@@ -477,6 +480,76 @@ def build():
         p['book']['scenes'][0]['choices'][0]['text'] = 'Choice ' + tag
         p['gear']['gear'][0]['name'] = 'Gear ' + tag
     mod(20, 'good-html-text', 'installs', 'HTML in summary, scene text, choice and gear name is shown as text', html)
+
+    def moss_sk():
+        p = v2_pack()
+        p['manifest'].update(version=4, languages=['en', 'sk'])
+        p['art'] = dict(v3['art'])
+        p['langs'] = {'sk': {'v': 1, 'texts': dict(sorted(SK.items()))}}
+        return p
+
+    add(21, 'good-moss-sk', 'update', 'version 4, content still 2: Slovak texts beside the English book',
+        pack(moss_sk()), after=['good-moss-v3.questapack'])
+
+    def gone(p):
+        p['manifest'].update(version=5, languages=['en'])
+        del p['langs']
+    add(21, 'good-moss-sk-gone', 'update', 'version 5 without Slovak: a language may be taken out',
+        pack(changed(gone, moss_sk)), after=['good-moss-sk.questapack'])
+
+    def en_text(p):
+        p['manifest']['id'] = 'moss-en-text'
+        f = files_of(p)
+        f['en/text.json'] = f.pop('en/gear.json')
+        return dict(sorted(f.items()))
+    p = base_pack()
+    add(21, 'good-en-text', 'installs', 'en/text.json is an ordinary story file (here the gear)', pack(p, files=en_text(p)))
+
+    def lang(name, expect, why, fn):
+        """fn gets the pack and its Slovak texts."""
+        p = moss_sk()
+        p['manifest']['id'] = 'moss-lang'
+        fn(p, p['langs']['sk']['texts'])
+        add(21, name, expect, why, pack(p))
+
+    well, brush = 'scenes/s1_well/text', 'scenes/p1/choices/brush/result/text'
+    lang('lang-missing-key', 'E_LANG', 'one text is missing', lambda p, t: t.pop(well))
+    lang('lang-unknown-key', 'E_LANG', 'a text for a scene that does not exist', lambda p, t: t.update({'scenes/s9/text': 'x'}))
+    lang('lang-proto-key', 'E_LANG', 'an extra key constructor', lambda p, t: t.update({'constructor': 'x'}))
+    lang('lang-optional-key', 'E_LANG', 'pictureAlt for a scene that has none in English',
+         lambda p, t: t.update({'scenes/s1_well/pictureAlt': 'x'}))
+    lang('lang-empty', 'E_LANG', 'an empty text', lambda p, t: t.update({well: ''}))
+    lang('lang-number', 'E_LANG', 'a number instead of a text', lambda p, t: t.update({well: 7}))
+    lang('lang-long-title', 'E_LANG', 'a scene title of 81 characters', lambda p, t: t.update({'scenes/s1_well/title': 'x' * 81}))
+    lang('lang-long-default', 'E_LANG', 'an input default of 41 characters, maxLength is 40',
+         lambda p, t: t.update({'scenes/p1/inputs/keepsake/default': 'x' * 41}))
+    lang('lang-bidi', 'E_LANG', 'U+202E in a text', lambda p, t: t.update({well: 'Stud\u202e\u0148a.'}))
+    lang('lang-lost-brace', 'E_LANG', '{keepsake} is missing in the translation', lambda p, t: t.update({brush: 'Klopne to.'}))
+    lang('lang-other-brace', 'E_LANG', '{task} in a text whose English has none', lambda p, t: t.update({well: 'Studna {task}.'}))
+    lang('lang-open-brace', 'E_LANG', 'a lone { after the right key', lambda p, t: t.update({brush: '{keepsake} klopne {.'}))
+    lang('lang-word-form', 'E_LANG', 'the word road has no form other', lambda p, t: t.pop('manifest/words/road/other'))
+    lang('lang-word-long', 'E_LANG', 'a word form of 21 characters', lambda p, t: t.update({'manifest/words/road/few': 'x' * 21}))
+    lang('lang-version', 'E_LANG', 'v is 2', lambda p, t: p['langs']['sk'].update(v=2))
+    lang('lang-field', 'E_LANG', 'an unknown field beside texts', lambda p, t: p['langs']['sk'].update(author='x'))
+    lang('lang-no-file', 'E_LANG', 'cs is listed, but cs/text.json is missing',
+         lambda p, t: p['manifest'].update(languages=['en', 'cs', 'sk']))
+    lang('lang-not-listed', 'E_LANG', 'sk/text.json is there, but languages is only en',
+         lambda p, t: p['manifest'].update(languages=['en']))
+    lang('lang-order', 'E_MANIFEST', 'languages not in rising order', lambda p, t: p['manifest'].update(languages=['en', 'sk', 'cs']))
+    lang('lang-without-en', 'E_MANIFEST', 'en is not the first language', lambda p, t: p['manifest'].update(languages=['sk']))
+    lang('lang-region', 'E_MANIFEST', 'a code with a region', lambda p, t: p['manifest'].update(languages=['en', 'sk-SK']))
+    lang('lang-twice', 'E_MANIFEST', 'sk stands twice', lambda p, t: p['manifest'].update(languages=['en', 'sk', 'sk']))
+    lang('good-lang-braces', 'installs', 'a key used twice and { in the summary, which is not filled in',
+         lambda p, t: (p['manifest'].update(id='moss-braces'),
+                       t.update({brush: '{keepsake}! Klope {keepsake}.', 'manifest/summary': 'Schody {a}.'})))
+    p = moss_sk()
+    f = files_of(p)
+    f['sk/book.json'] = f.pop('sk/text.json')
+    add(21, 'lang-path', 'E_PATH', 'sk/book.json: another language has text.json only', pack(p, files=f))
+    p = moss_sk()
+    f = files_of(p)
+    f['sk/text.json'] = f['sk/text.json'].replace(b' "v": 1,', b' "v": 1,\n "v": 1,', 1)
+    add(21, 'lang-key-twice', 'E_JSON', 'the key v stands twice in sk/text.json', pack(p, files=f))
 
 
 README = """# Sample story packages (CONTRACT-PACKAGES.md 6.2)

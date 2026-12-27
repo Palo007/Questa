@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.26-0044   (the version stamp; sw.js refuses another one)
+// build: v2026.12.27-2026   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');
@@ -21,7 +21,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   let root = null, picker = null, opener = null, listening = false;
   let drafts = {};   // typed words outlive closing the game; by ref(pack, 'scene/input')
   let held = null, ui = freshUi();
-  const SLOW = ['file', 'installFile'];   // a big file takes a while: a tap meanwhile gets an answer
+  const SLOW = ['file', 'installFile', 'exportFile'];   // a big file takes a while: a tap meanwhile gets an answer
   let busy = false, slow = false, turn = 0, work = Promise.resolve();
 
   function freshUi(){
@@ -601,7 +601,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     if (info && ui.fold === 'about:' + id){
       const m = info.manifest;
       out += body(m.summary) + note('Version ' + m.version) +
-        facts({ age: m.age, licence: m.licence, size: info.size }) + (info.credits ? body(info.credits) : '');
+        facts({ age: m.age, licence: m.licence, size: info.size }) + (info.credits ? body(info.credits) : '') +
+        button('Export this story', 'exportFile', { pack: id }, ' aria-label="' + esc('Export this story: ' + title) + '"' + off()) +
+        note('Makes a file to keep or to pass on. Your game is not in it.');
     }
     if (kept.length && ui.fold === 'manage:' + id) out += kept.map(step => stepButton(step, id, title)).join('') + note(ALWAYS_STAYS);
     const accent = info && info.manifest.accent;
@@ -1071,6 +1073,17 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     else host.toast(NOTHING);
   }
 
+  async function exportFile(el){
+    const got = await Packs.exportPack(el.getAttribute('data-pack'));
+    if (!got.ok) return host.toast(got.code === 'E_HASH' ? 'A file of this story is damaged. Install the story again, then export it.' : NOTHING);
+    const url = URL.createObjectURL(got.blob), link = document.createElement('a');
+    link.href = url;
+    link.download = got.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);   // a big file on a slow phone
+    host.toast('Download started. Check your Downloads folder.');   // the browser does not say whether it was saved
+  }
+
   // These are the buttons of the stories page that are off while one of them runs.
   const STORY_ACTIONS = {
     play: play,
@@ -1085,6 +1098,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     id => Packs.forget(id)),
     installRoad: installRoad,
     installFile: installFile,
+    exportFile: exportFile,
   };
 
   const ACTIONS = {

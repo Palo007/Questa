@@ -1,6 +1,6 @@
 // ============================================================================
 // lantern-pack-store.js - keeps the files of story packages on this device
-// build: v2026.12.26-0044   (the version stamp; sw.js refuses another one)
+// build: v2026.12.27-2026   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // CONTRACT-PACKAGES.md 5. The files of a package are in the cache lantern-pack-<id>-<version>. The pointer,
 // key "packs" beside the game, says which of them count: {id: {version, manifestSha}}. Never synced.
@@ -368,6 +368,30 @@ var LanternPackStore = (function(){   // var: after a failed load typeof Lantern
     } finally { tellTabs(); }
   }
 
+  // ---------------------------------------------------------------- export
+
+  // An installed story as a package again: {ok: true, name, blob} or {ok: false, code, path}.
+  // E_HASH = a file of the story is damaged. Never rejects.
+  async function exportPack(id){
+    try {
+      return await alone(async () => {
+        const pack = packs && packs.get(id);
+        if (!pack) return failed('E_STORE');
+        const files = [];
+        for (const [path, sha] of [[MANIFEST, pack.row.manifestSha], ...pack.shas]){
+          const bytes = await readFile(id, pack.row.version, path, sha);
+          if (!bytes) return failed('E_HASH', path);
+          files.push([path, bytes]);
+        }
+        return { ok: true, name: id + '-v' + pack.row.version + '.questapack',
+          blob: new Blob(LanternPack.writeZip(files), { type: 'application/octet-stream' }) };   // no type that adds .zip to the name
+      });
+    } catch (e) {
+      console.warn('lantern package export', e);
+      return failed('E_STORE');
+    }
+  }
+
   // ---------------------------------------------------------------- uninstall, forget, clean-up
 
   // Pointer first, then the files, of every package that keep(id) does not want; also files without a pointer.
@@ -476,6 +500,6 @@ var LanternPackStore = (function(){   // var: after a failed load typeof Lantern
     ready().then(() => clean());
   }
 
-  return { start, check, install, uninstall, forget, ready, books, info, picture, freePictures, clean, clear, onChange };
+  return { start, check, install, exportPack, uninstall, forget, ready, books, info, picture, freePictures, clean, clear, onChange };
 })();
 if(typeof module!=="undefined") module.exports=LanternPackStore;

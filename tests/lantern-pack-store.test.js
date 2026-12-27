@@ -134,7 +134,30 @@ const packRow = (b, id) => L.packOf(L.parse(b.kv('game')).game, id);
 const edit = (b, change) => { const g = L.parse(b.kv('game')).game; change(g); b.db.stores.get('kv').set('game', L.canon(g)); };
 const setGame = (t, change) => t.game.change(held => { change(held.game); return held; });
 
+// An exported story is the package it came from, byte for byte (the samples have the layout of writeZip).
+async function exporting(){
+  const b = browser(), t = await tab(b);
+  const same = async (id, name) => { const r = await t.packs.exportPack(id);
+    return r.ok && Buffer.from(await r.blob.arrayBuffer()).equals(Buffer.from(sample(name))) && r.name; };
+  for (const [id, name, version] of [['moss', 'good-moss', 1], ['moss', 'good-moss-v2', 2], ['', 'good-gear-body'], ['', 'good-html-text'], ['', 'good-odd-ids']]){
+    const r = await t.add(name), got = await same(r.id, name);
+    check('export gives the bytes of ' + name, r.ok && got === r.id + '-v' + (version || t.packs.info(r.id).manifest.version) + '.questapack', got);
+  }
+  const files = b.files.get('lantern-pack-moss-2'), key = [...files.keys()].find(u => u.endsWith('/art/cover.webp')), kept = files.get(key);
+  files.set(key, kept.map((x, i) => i === kept.length - 1 ? x ^ 1 : x));
+  let r = await t.packs.exportPack('moss');
+  check('a damaged file: nothing is exported', !r.ok && r.code === 'E_HASH' && r.path === 'art/cover.webp' && !r.blob, r);
+  files.delete(key);
+  r = await t.packs.exportPack('moss');
+  check('a missing file too', !r.ok && r.code === 'E_HASH' && r.path === 'art/cover.webp', r);
+  check('installed again it works', (await t.add('good-moss-v2')).ok && await same('moss', 'good-moss-v2') === 'moss-v2.questapack');
+  for (const id of ['nobody', 'lantern-road', 'toString']) check('no export of ' + id, (await t.packs.exportPack(id)).code === 'E_STORE');
+  const poor = await tab(browser(), { without: ['caches'] });
+  check('no export without storage', (await poor.packs.exportPack('moss')).code === 'E_STORE');
+}
+
 async function main(){
+  await exporting();
   // A database that never answers takes its 10 seconds beside the rest.
   const mute = browser();
   mute.db.silent = true;

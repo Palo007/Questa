@@ -1,5 +1,5 @@
 // lantern-pack.js - reads and checks a story package NAME.questapack (no DOM, no storage)
-// build: v2026.12.26-0044   (the version stamp; sw.js refuses another one)
+// build: v2026.12.27-2026   (the version stamp; sw.js refuses another one)
 // Every byte comes from a stranger. CONTRACT-PACKAGES.md 1; the Android twin is in saga/packs.
 // Nothing here shows text to the player: an error is a code and a path.
 var LanternPack = (function(){   // var: after a failed load typeof LanternPack is still safe
@@ -101,6 +101,38 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
       files.set(path, new Uint8Array(data.subarray(e.dataAt, e.dataAt + e.size)));
     }
     return files;
+  }
+
+  let crcTable = null;
+  function crc32(bytes){
+    if (!crcTable) crcTable = Int32Array.from({ length: 256 }, (_, n) => {
+      for (let k = 0; k < 8; k++) n = n & 1 ? n >>> 1 ^ 0xEDB88320 : n >>> 1;
+      return n;
+    });
+    let c = -1;
+    for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 255] ^ c >>> 8;
+    return ~c >>> 0;
+  }
+
+  // The zip of a package, as a list of pieces for new Blob(). files: [[path, bytes]]. Nothing in it depends on the
+  // clock or the device, so phone and web make the same bytes from the same files.
+  function writeZip(files){
+    const u16 = v => [v & 255, v >>> 8 & 255];
+    const u32 = v => u16(v).concat(u16(v >>> 16));
+    const pieces = [], directory = [];
+    let at = 0;
+    for (const [path, bytes] of files){
+      const name = Array.from(path, c => c.charCodeAt(0));   // plain ASCII
+      // Version 2.0, no flags, stored, 2026-01-01 00:00; then the lengths of the name and of no extra field.
+      const head = [].concat(...[20, 0, 0, 0, 0x5C21].map(u16), ...[crc32(bytes), bytes.length, bytes.length].map(u32),
+        u16(name.length), u16(0));
+      directory.push(...u32(0x02014B50), ...u16(20), ...head, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...u32(at), ...name);
+      pieces.push(Uint8Array.from(u32(0x04034B50).concat(head, name)), bytes);
+      at += 30 + name.length + bytes.length;
+    }
+    pieces.push(Uint8Array.from(directory), Uint8Array.from([].concat(u32(0x06054B50), u16(0), u16(0), u16(files.length),
+      u16(files.length), u32(directory.length), u32(at), u16(0))));
+    return pieces;
   }
 
   // ---------------------------------------------------------------- strict JSON
@@ -742,6 +774,6 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
     return { manifest, book, hero, files, sha256: sha, kind };
   }
 
-  return { check, checkSize, browserDecodes, headerOk, parseJson, readZip, shownPath, PackError, Real, CODES, MAX_BYTES };
+  return { check, checkSize, browserDecodes, headerOk, parseJson, readZip, writeZip, shownPath, PackError, Real, CODES, MAX_BYTES };
 })();
 if(typeof module!=="undefined") module.exports=LanternPack;

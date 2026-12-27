@@ -312,6 +312,28 @@ async function storyScreens(){
   await press('fold', about('moss'));
   check('About this story', find('fold', about('moss')).getAttribute('aria-expanded') === 'true' && shows('A short climb up a mossy stair.') &&
     shows('Version 1') && shows('Licence: CC0') && shows('For ages 0 and up') && shows('Size: 0.1 MB'), text());
+  const exported = async meanwhile => {
+    const links = [], make = document.createElement;
+    document.createElement = tag => { const e = make(tag); if (tag === 'a') links.push(e); return e; };
+    const before = new Set(blobs);
+    tap('exportFile', of('moss'));
+    if (meanwhile) meanwhile();
+    await idle();
+    document.createElement = make;
+    for (const url of blobs) if (!before.has(url)) blobs.delete(url);   // freed after a minute
+    return links;
+  };
+  check('Export says which story, and what is in the file', find('exportFile', of('moss')).getAttribute('aria-label') === 'Export this story: ' + MOSS &&
+    shows('Makes a file to keep or to pass on. Your game is not in it.'), text());
+  let links = await exported(() => check('one at a time', find('exportFile').disabled && find('play', of('moss')).disabled));
+  check('Export downloads the package', links.length === 1 && links[0].download === 'moss-v1.questapack' && /^blob:/.test(links[0].href) &&
+    links[0].clicked === 1 && last(h.toasts) === 'Download started. Check your Downloads folder.' && !find('exportFile').disabled, h.toasts);
+  const mossFiles = cached.get('lantern-pack-moss-1'), coverKey = [...mossFiles.keys()].find(u => u.endsWith('/art/cover.webp')), cover = mossFiles.get(coverKey);
+  mossFiles.set(coverKey, new Uint8Array(3));
+  links = await exported();
+  check('a damaged story is not exported', links.length === 0 &&
+    last(h.toasts) === 'A file of this story is damaged. Install the story again, then export it.', h.toasts);
+  mossFiles.set(coverKey, cover);
   await press('fold', about('moss'));
   check('the fold closes', !shows('Version 1'));
   tap('fold', e => of('moss')(e) && e.getAttribute('data-part') === 'manage');

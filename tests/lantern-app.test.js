@@ -19,7 +19,7 @@ function real(el){
 async function start(opt){
   const A = open(profile(), cloud(), Object.assign({ lantern: true, id: 'dev-a', enabled: false }, opt));
   A.ui = { host: null, opened: 0, drafts: false, isUp: false };
-  A.sb.LanternUI = { use: h => { A.ui.host = h; }, open: page => { A.ui.opened++; A.ui.page = page; }, isOpen: () => A.ui.isUp, hasDrafts: () => A.ui.drafts,
+  A.sb.LanternUI = { use: h => { A.ui.host = h; }, open: page => { A.ui.opened++; A.ui.page = page; }, isOpen: () => A.ui.isUp, screen: () => undefined, hasDrafts: () => A.ui.drafts,
     count: (n, one) => n + ' ' + one + (n === 1 ? '' : 's'),
     wordsOf: id => id === 'moss' ? { ember: 'spore', opponent: 'sleeper', road: 'stair' } : { ember: 'ember', opponent: 'Shade', road: 'road' } };
   A.avatar = real(A.el('avatarFace'));

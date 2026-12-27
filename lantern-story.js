@@ -224,6 +224,7 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     const layer = art && layerOf(art, item.id);
     if (!layer || !layer.box) return '';
     const colors = paints(art, LOOKS.skin.def, LOOKS.haircolor.def, item.virtue);
+    colors.skin = undefined; // an item alone has no hand holding it, as in the Android app
     return svgOpen(layer.box, cssClass, '') + shapes(layer.back, colors) + shapes(layer.front, colors) +
       (item.level >= 2 ? shapes(layer.trim, colors) : '') + '</svg>';
   }

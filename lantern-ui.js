@@ -15,12 +15,16 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const TIER = { triumph: 'Triumph', cost: 'At a cost', setback: 'Setback' };
   const NOTE = { streak: '7-day streak', neglected: 'long avoided', vow: 'your chosen task, doubled' };
   const TARGET = { 7: 'Easy', 9: 'Fair', 11: 'Hard', 13: 'Perilous' };
+  const NO_TITLE = 'This story';
+  const RULES = ['+ on a habit: 1 strike, up to 3 a day', 'A daily: 2 strikes, or 3 with a 7-day streak', 'A to-do: 3 strikes',
+    'Something long avoided: 1 more', 'All of today\'s dailies: 3 more',
+    'Missing a day costs nothing here. Habits with the difficulty Log do not strike.'];
   const DAY_MS = 86400000, PACE_DAYS = 14;
 
   let host = null, roadBook = null, heroArt = null, artLoad = null, loadFailed = false, loadingBook = null;
-  // What is on the screen: the id of the active story ('' = none), its book (null when it can't be played), its
-  // words and the drawing with the gear of all packages. Set by viewNow().
-  let pack = ROAD, book = null, say = wordsOf(ROAD), art = null;
+  // What is on the screen: the id of the active story ('' = none), its book (null when it can't be played) and the
+  // drawing with the gear of all packages. Set by viewNow().
+  let pack = ROAD, book = null, art = null;
   let root = null, picker = null, opener = null, listening = false;
   let drafts = {};   // typed words outlive closing the game; by ref(pack, 'scene/input')
   let held = null, ui = freshUi();
@@ -80,9 +84,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     return roadLaid.get(lang);
   }
 
-  // What LanternStory takes to show a game; lang is that of the story that is played.
+  // What LanternStory takes to show a game; lang is that of the story that is played, wording that of the screens.
   const screenOf = game => ({ books: Object.fromEntries(Object.keys(books()).map(id => [id, shownBook(id)])),
-    lang: langFor(game ? L.activePack(game) : ROAD) });
+    lang: langFor(game ? L.activePack(game) : ROAD), wording: uiLang() });
 
   function wordsOf(id){
     if (id === ROAD) return { ember: 'ember', opponent: 'Shade', road: 'road' };
@@ -94,13 +98,70 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   function englishTitle(game, id){
     if (id === ROAD) return ROAD_TITLE;
     const info = Packs.info(id), row = game && L.packOf(game, id);
-    return info ? info.manifest.title : (row && row.name[1]) || 'This story';
+    return info ? info.manifest.title : (row && row.name[1]) || NO_TITLE;
   }
 
   function titleOf(game, id){
     const lang = langFor(id);
-    if (lang === 'en') return englishTitle(game, id);
+    if (lang === 'en'){
+      const name = englishTitle(game, id);
+      return name === NO_TITLE ? tr(NO_TITLE) : name;
+    }
     return id === ROAD ? shownBook(ROAD).title || ROAD_TITLE : Packs.named(id, lang).title;
+  }
+
+  // ---------------------------------------------------------------- wording of the screens
+  // The English sentence in the code is the key of its translation in lantern-ui/LL.json (the same file as in the
+  // Android app); without one the English is shown. A value is a text, or {one, few, other} by the number {n}.
+  // {ember}, {opponent}, {road} are words of the story: also {embers}, {Ember}, {an ember}. A sentence is looked up
+  // with the English words of the story first ("Next ember: ..."), for only those can be declined.
+  // Anything that is saved stays English: never tr() there.
+
+  const SCREEN_LANGS = ['sk'];   // each has its lantern-ui/LL.json, also in sw.js
+  const screenTexts = new Map();   // code -> Map of the texts
+  let screenLoad = null;
+  const uiLang = () => pickIn(['en', ...screenTexts.keys()]);
+  const formOf = (n, lang) => n === 1 ? 'one' : (lang === 'sk' || lang === 'cs') && n >= 2 && n <= 4 ? 'few' : 'other';
+  const inForm = (entry, n, lang) => typeof entry === 'string' ? entry : entry[formOf(n, lang)] || entry.other;
+
+  const STORY_WORD = /^(an )?(ember|opponent|road)(s?)$/i;
+  // null when name is no word of the story. Without a number {embers} is the plural of a list.
+  function storyWord(name, id, lang, n){
+    const m = STORY_WORD.exec(name);
+    if (!m) return null;
+    const word = m[2].toLowerCase(), english = wordsOf(id)[word], upper = /^(?:An |[A-Z])/.test(name);
+    let text = m[3] && n !== 1 ? many(english) : english;
+    if (lang !== 'en'){
+      const theirs = id === ROAD ? null : Packs.word(id, lang, word), texts = screenTexts.get(lang);
+      const forms = theirs || (english === word || id === ROAD ? texts.get(word) : null);
+      if (forms) text = m[3] ? inForm(forms, n === undefined ? 2 : n, lang) : forms.one;
+      return upper ? cap(text) : text;
+    }
+    if (m[1]) text = withA(text);
+    return upper ? cap(text) : text;
+  }
+
+  // one, many: the English for 1 and for other numbers. A value may be told(): then the answer is a list for markup().
+  function sentence(one, other, values, id){
+    const lang = uiLang(), texts = screenTexts.get(lang), n = values.n;
+    const english = other.replace(/\{([^{}]+)\}/g, (all, name) => storyWord(name, id, 'en') || all);
+    const entry = texts && (texts.get(english) || texts.get(other));
+    const text = entry ? inForm(entry, n, lang) : n === 1 ? one : other;
+    const parts = text.split(/\{([^{}]+)\}/).map((part, i) => i % 2 === 0 ? part
+      : Object.prototype.hasOwnProperty.call(values, part) ? values[part] : storyWord(part, id, entry ? lang : 'en', n));
+    return parts.some(x => x && typeof x === 'object') ? parts : parts.join('');
+  }
+  const tr = (text, values, id = pack) => sentence(text, text, values || {}, id);
+  const trn = (one, other, values, id = pack) => sentence(one, other, values, id);
+
+  function loadScreenTexts(){
+    if (screenLoad || screenTexts.size === SCREEN_LANGS.length) return;
+    screenLoad = Promise.all(SCREEN_LANGS.filter(l => !screenTexts.has(l)).map(async lang => {
+      try {
+        const got = await fetchJson('lantern-ui/' + lang + '.json');
+        if (got.v === 1) screenTexts.set(lang, new Map(Object.entries(got.texts)));
+      } catch (e) { console.warn('lantern screen texts', e); }
+    })).then(() => { screenLoad = null; if (screenTexts.size) render(); });
   }
 
   // The hero's drawing with the layers of the packages, by ref: a bare id could hit the body.
@@ -125,7 +186,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const count = (n, one) => n + ' ' + (n === 1 ? one : many(one));
   const withA = word => (/^[aeiou]/i.test(word) ? 'an ' : 'a ') + word;
   const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
-  const virtueLabel = id => (VIRTUES.find(v => v[0] === id) || ['', ''])[1];
+  const virtueLabel = id => (VIRTUES.find(v => v[0] === id) || ['', ''])[1];   // English, also for what is saved
+  const virtueShown = id => tr(virtueLabel(id));
 
   // Story text says its language, for screen readers. from = the story the whole element is from; a part of a
   // line of the app is told().
@@ -158,8 +220,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   // ---------------------------------------------------------------- road
 
   function where(v, stage, number){
-    return note(['Stage ' + stage.number + ' of ' + book.stages.length + ': ', told(stage.title)]) +
-      note('Scene ' + number + ' of ' + stage.scenes.length);
+    return note(tr('Stage {stage} of {stages}: {title}', { stage: stage.number, stages: book.stages.length, title: told(stage.title) })) +
+      note(tr('Scene {scene} of {scenes}', { scene: number, scenes: stage.scenes.length }));
   }
 
   function whereCard(v){
@@ -173,9 +235,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     }
     if (next.type === 'road') return card(where(v, next.stage, next.numberInStage) + heading(title(next.sceneId), pack));
     if (next.type === 'prologue' || next.type === 'extra') return card(heading(title(next.sceneId), pack));
-    if (next.type === 'chooseClass') return card(heading('Who sets out?'));
+    if (next.type === 'chooseClass') return card(heading(tr('Who sets out?')));
     const after = title(book.roadGoesOn);
-    return card(after ? heading(after, pack) : heading('The ' + say.road + ' goes on'));
+    return card(after ? heading(after, pack) : heading(tr('The {road} goes on')));
   }
 
   function roadDrawing(walked, length){
@@ -185,36 +247,36 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     for (let i = 0; i < length; i++){
       dots += '<circle cx="' + x(i) + '" cy="12" r="3" class="' + (i < walked ? 'lt-on' : 'lt-off') + '"/>';
     }
-    return '<svg class="lt-road" viewBox="0 0 320 24" role="img" aria-label="' + esc(cap(say.road)) + ': ' + walked + ' of ' + length +
-      ' scenes walked"><path class="lt-way" d="M8 12H312"/><path class="lt-walked" d="M8 12H' + x(here) + '"/>' +
+    return '<svg class="lt-road" viewBox="0 0 320 24" role="img" aria-label="' +
+      esc(tr('{Road}: {walked} of {length} scenes walked', { walked: walked, length: length })) + '"><path class="lt-way" d="M8 12H312"/><path class="lt-walked" d="M8 12H' + x(here) + '"/>' +
       dots + '<circle cx="' + x(here) + '" cy="12" r="8" class="lt-here"/></svg>';
   }
 
   function rules(){
-    return card(strong('Your tasks light this ' + say.road) +
-      body('Every stage has ' + withA(say.opponent) + ' in the way. Finishing your real tasks wears it down. They also give ' +
-        many(say.ember) + ', and ' + withA(say.ember) + ' opens the next scene.') +
-      ['+ on a habit: 1 strike, up to 3 a day', 'A daily: 2 strikes, or 3 with a 7-day streak', 'A to-do: 3 strikes',
-        'Something long avoided: 1 more', 'All of today\'s dailies: 3 more',
-        'Missing a day costs nothing here. Habits with the difficulty Log do not strike.'].map(t => note(t)).join(''));
+    return card(strong(tr('Your tasks light this {road}')) +
+      body(tr('Every stage has {an opponent} in the way. Finishing your real tasks wears it down. They also give {embers}, ' +
+        'and {an ember} opens the next scene.')) + RULES.map(t => note(tr(t))).join(''));
   }
 
   function emberNote(v){
-    const n = v.today.toNextEmber, why = pack === ROAD ? 'to light the lantern.' : 'for the next ' + say.ember + '.';
-    if (n === null) return 'All of today\'s ' + many(say.ember) + ' are lit. Your first task tomorrow brings the next.';
-    if (n === 1) return 'Finish a task you have not done today ' + why;
-    return 'Finish ' + n + ' more different tasks today ' + why;
+    const n = v.today.toNextEmber;
+    if (n === null) return tr('All of today\'s {embers} are lit. Your first task tomorrow brings the next.');
+    if (n === 1) return pack === ROAD ? tr('Finish a task you have not done today to light the lantern.')
+      : tr('Finish a task you have not done today for the next {ember}.');
+    return pack === ROAD ? tr('Finish {n} more different tasks today to light the lantern.', { n: n })
+      : tr('Finish {n} more different tasks today for the next {ember}.', { n: n });
   }
 
   function nextPart(v){
     const next = v.next, here = { pack: pack };
-    if (v.scene) return button('Return to the scene', 'story');
-    if (next.type === 'prologue') return button(storyNow(held.game).prologueWalked ? 'Read on' : 'Begin', 'open', here);
-    if (next.type === 'extra') return button('Read', 'open', here);
-    if (next.type === 'chooseClass') return button('Choose your class', 'story');
+    if (v.scene) return button(tr('Return to the scene'), 'story');
+    if (next.type === 'prologue') return button(storyNow(held.game).prologueWalked ? tr('Read on') : tr('Begin'), 'open', here);
+    if (next.type === 'extra') return button(tr('Read'), 'open', here);
+    if (next.type === 'chooseClass') return button(tr('Choose your class'), 'story');
     if (next.type === 'road'){
-      const out = button('Open the next scene (1 ' + say.ember + ')', 'open', here, v.embers > 0 && !next.guarded ? '' : ' disabled');
-      if (next.guarded) return out + note([v.shade ? told(v.shade.name) : cap(withA(say.opponent)), ' stands in the way. Your tasks wear it down.']);
+      const out = button(tr('Open the next scene (1 {ember})'), 'open', here, v.embers > 0 && !next.guarded ? '' : ' disabled');
+      if (next.guarded) return out + note(v.shade ? tr('{name} stands in the way. Your tasks wear it down.', { name: told(v.shade.name) })
+        : tr('{An opponent} stands in the way. Your tasks wear it down.'));
       return v.embers <= 0 ? out + note(emberNote(v)) : out;
     }
     const end = sceneOf(book.roadGoesOn);
@@ -222,62 +284,59 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   }
 
   function shadePart(s){
-    let out = s.fallen ? heading([told(s.name), ' has fallen']) : heading(s.name, pack);
+    let out = s.fallen ? heading(tr('{name} has fallen', { name: told(s.name) })) : heading(s.name, pack);
     if (!s.fallen){
-      out += '<progress class="lt-bar" max="' + s.health + '" value="' + s.damage + '" aria-label="Damage"></progress>' +
-        note(s.damage + ' of ' + count(s.health, 'strike') + '. It guards the last scene of this stage.');
+      out += '<progress class="lt-bar" max="' + s.health + '" value="' + s.damage + '" aria-label="' + esc(tr('Damage')) + '"></progress>' +
+        note(trn('{damage} of {n} strike. It guards the last scene of this stage.',
+          '{damage} of {n} strikes. It guards the last scene of this stage.', { damage: s.damage, n: s.health }));
     }
     out += picture(s.picture, s.pictureAlt, 'shade') + body(s.text, pack);
-    if (s.vow !== null) out += note('Your chosen task: ' + s.vow + '. It strikes double.');
+    if (s.vow !== null) out += note(tr('Your chosen task: {task}. It strikes double.', { task: s.vow }));
     return card(out, s.fallen);
   }
 
   function vowPart(tasks){
-    let out = button(ui.vowOpen ? 'Not now' : 'Choose a task that strikes double', 'vowOpen');
+    let out = button(ui.vowOpen ? tr('Not now') : tr('Choose a task that strikes double'), 'vowOpen');
     if (!ui.vowOpen) return out;
-    out += note('Pick the habit or daily that matters most in this stage. It stays until the stage ends. Not doing it costs nothing.');
+    out += note(tr('Pick the habit or daily that matters most in this stage. It stays until the stage ends. Not doing it costs nothing.'));
     for (const t of tasks){
       const on = ui.vowPick === t.id;
       out += button(t.title, 'vowPick', { id: t.id },
-        ' aria-pressed="' + on + '" aria-label="' + esc(t.title + ', ' + t.type) + '"');
+        ' aria-pressed="' + on + '" aria-label="' + esc(t.title + ', ' + tr(t.type)) + '"');
     }
-    return out + button('This one', 'vow', { pack: pack }, tasks.some(t => t.id === ui.vowPick) ? '' : ' disabled');
-  }
-
-  // A title of ours ("A task") that is shown in the story's language; what the user typed is not marked.
-  function fixedTitle(title){
-    const lang = langFor(pack);
-    return ['Every daily of the day', 'A task'].some(t => t !== title && Story.taskTitle(t, lang) === title) ? told(title) : title;
+    return out + button(tr('This one'), 'vow', { pack: pack }, tasks.some(t => t.id === ui.vowPick) ? '' : ' disabled');
   }
 
   // off: no story is chosen, so nothing can strike.
   function todayPart(today, shade, off){
-    let out = today.strikes.length || off ? '' : body('No strikes yet. Tick a daily, tap + on a habit or finish a to-do.');
+    let out = today.strikes.length || off ? '' : body(tr('No strikes yet. Tick a daily, tap + on a habit or finish a to-do.'));
     for (const s of today.strikes){
-      out += strong([fixedTitle(s.title), ': ' + count(s.strikes, 'strike')]);
-      if (s.notes.length) out += note(cap(s.notes.map(n => NOTE[n] || n).join(', ')));
+      out += strong(trn('{task}: {n} strike', '{task}: {n} strikes', { task: s.title, n: s.strikes }));
+      if (s.notes.length) out += note(cap(s.notes.map(n => tr(NOTE[n] || n)).join(', ')));
     }
-    out += note(today.toNextEmber === null ? 'All of today\'s ' + many(say.ember) + ' are lit.' : 'Next ' + say.ember + ': ' + count(today.toNextEmber, 'more task') + '.');
+    out += note(today.toNextEmber === null ? tr('All of today\'s {embers} are lit.')
+      : trn('Next {ember}: {n} more task.', 'Next {ember}: {n} more tasks.', { n: today.toNextEmber }));
     const useful = shade !== null && (!shade.fallen || shade.moreToCome);
     if (useful && !today.fullLantern && today.dailiesLeft > 0){
-      out += note('All of today\'s dailies done gives 3 more strikes. Still open: ' + today.dailiesLeft + '.');
+      out += note(tr('All of today\'s dailies done gives 3 more strikes. Still open: {left}.', { left: today.dailiesLeft }));
     }
-    if (today.toFind !== null) out += note('Something to find on the ' + say.road + ': ' + count(today.toFind, 'more task') + '.');
-    if (shade && shade.fallen && shade.moreToCome) out += note('Strikes you land now help against the next ' + say.opponent + '.');
-    return heading('Today') + card(out) +
-      (today.find !== null ? card(note('Found on the ' + say.road + ' today') + body(today.find, pack), true) : '');
+    if (today.toFind !== null) out += note(trn('Something to find on the {road}: {n} more task.',
+      'Something to find on the {road}: {n} more tasks.', { n: today.toFind }));
+    if (shade && shade.fallen && shade.moreToCome) out += note(tr('Strikes you land now help against the next {opponent}.'));
+    return heading(tr('Today')) + card(out) +
+      (today.find !== null ? card(note(tr('Found on the {road} today')) + body(today.find, pack), true) : '');
   }
 
   // The road page when no story can be played here.
   function noStory(why){
     const message = (head, text, label) => card(heading(head) + body(text) + button(label, 'stories', { from: 'road' }));
-    if (why === 'off') return message('No story chosen', 'Your tasks still bring ' + many(say.ember) +
-      ', but nothing strikes until you choose a story.', 'Choose a story');
+    if (why === 'off') return message(tr('No story chosen'),
+      tr('Your tasks still bring {embers}, but nothing strikes until you choose a story.'), tr('Choose a story'));
     const title = titleOf(held.game, pack);
-    if (why === 'noFiles') return message([told(title), ' is not on this device'],
-      'Your tasks still count. Install the story here to read on.', 'Go to your stories');
-    return message([told(title), ' needs its newer version'], pack === ROAD ? UPDATE_APP :
-      'You have already read on with a newer version of this story. Install that one here to go on.', 'Go to your stories');
+    if (why === 'noFiles') return message(tr('{title} is not on this device', { title: told(title) }),
+      tr('Your tasks still count. Install the story here to read on.'), tr('Go to your stories'));
+    return message(tr('{title} needs its newer version', { title: told(title) }), pack === ROAD ? tr(UPDATE_APP)
+      : tr('You have already read on with a newer version of this story. Install that one here to go on.'), tr('Go to your stories'));
   }
 
   function roadPage(v){
@@ -299,48 +358,53 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const SLOT_LABEL = { hand: 'Hand', off: 'Off hand', head: 'Head', cloak: 'Cloak' };
   const LOOK_LABEL = { skin: 'Skin', hair: 'Hair', haircolor: 'Hair colour', face: 'Face' };
 
-  const bonusText = item => virtueLabel(item.virtue) ? virtueLabel(item.virtue) + ' +' + item.level : 'No bonus';
+  const bonusText = item => virtueLabel(item.virtue) ? virtueShown(item.virtue) + ' +' + item.level : tr('No bonus');
   function itemCard(item, extra){
     const from = L.splitRef(item.id)[0];
     return card(Story.itemSvg(art, item, 'lt-item') + strong(item.name, from) +
-      note(bonusText(item) + (item.rare ? ', rare' : '')) + body(item.text, from) + extra);
+      note(item.rare ? tr('{bonus}, rare', { bonus: bonusText(item) }) : bonusText(item)) + body(item.text, from) + extra);
   }
   // A button that needs its item in its name for a screen reader.
   const itemButton = (label, act, item, data, spoken) => button(label, act, Object.assign({ id: item.id }, data),
-    ' aria-label="' + esc(spoken || label + ': ' + item.name) + '"');
+    ' aria-label="' + esc(spoken) + '"');
 
   function figure(v){
     const names = Object.values(v.gear.worn).filter(Boolean).map(item => item.name);
-    const label = 'Your hero' + (v.classId === null ? '' : ', ' + cap(v.classId)) + '. ' +
-      (names.length ? 'Wearing: ' + names.join(', ') + '.' : 'Nothing worn yet.');
+    const label = (v.classId === null ? tr('Your hero') : tr('Your hero, {class}', { class: tr(cap(v.classId)) })) + '. ' +
+      (names.length ? tr('Wearing: {items}.', { items: names.join(', ') }) : tr('Nothing worn yet.'));
     return Story.heroSvg(art, { look: v.gear.look, cls: v.classId, worn: v.gear.worn }, label, 'lt-hero');
   }
 
   function pickCard(pick){
     if (!pick) return '';
-    return card(strong([told(pick.name, pick.pack), ' left something behind. ' + (pick.items.length === 3 ? 'Pick one of three.' : 'Pick one.')]) +
-      pick.items.map(item => itemCard(item, itemButton('Take this one', 'take', item, { stage: pick.stage, pack: pick.pack },
-        'Take this one: ' + item.name))).join(''), true);
+    const who = { name: told(pick.name, pick.pack) };
+    return card(strong(pick.items.length === 3 ? tr('{name} left something behind. Pick one of three.', who)
+      : tr('{name} left something behind. Pick one.', who)) +
+      pick.items.map(item => itemCard(item, itemButton(tr('Take this one'), 'take', item, { stage: pick.stage, pack: pick.pack },
+        tr('Take this one: {item}', { item: item.name })))).join(''), true);
   }
 
   const fold = (label, act, open, data) => button(label, act, data, ' aria-expanded="' + open + '"');
 
   function lookChoice(key, value, on){
     const colors = heroArt && (key === 'skin' || key === 'haircolor') ? heroArt.colors[key][value][0] : null;
-    const label = key === 'hair' && value === 0 ? 'None' : String(value);
+    const none = key === 'hair' && value === 0, label = none ? tr('None') : String(value), look = tr(LOOK_LABEL[key]);
+    // The English is read as "Skin: 3"; a translation says it with the number of looks.
+    const spoken = none ? tr('{look}: None', { look: look }) : uiLang() === 'en' ? look + ': ' + label
+      : tr('{look} {value} of {last}', { look: look, value: value, last: Story.LOOKS[key].max });
     return '<button type="button" class="lt-btn" data-act="look" data-look="' + key + '" data-value="' + value +
       '" data-key="look:' + key + '/' + value + '" aria-pressed="' + on + '" aria-label="' +
-      esc(LOOK_LABEL[key] + ': ' + label) + '">' +
+      esc(spoken) + '">' +
       (colors ? '<span class="lt-swatch" style="background:' + colors + '"></span> ' : '') + esc(label) + '</button>';
   }
 
   function lookPart(look){
-    let out = fold('Change your look', 'lookOpen', ui.lookOpen);
+    let out = fold(tr('Change your look'), 'lookOpen', ui.lookOpen);
     if (!ui.lookOpen) return out;
     for (const [key, range] of Object.entries(Story.LOOKS)){
       let choices = '';
       for (let value = range.min; value <= range.max; value++) choices += lookChoice(key, value, look[key] === value);
-      out += note(LOOK_LABEL[key]) + '<div class="lt-row" role="group" aria-label="' + LOOK_LABEL[key] + '">' +
+      out += note(tr(LOOK_LABEL[key])) + '<div class="lt-row" role="group" aria-label="' + esc(tr(LOOK_LABEL[key])) + '">' +
         choices + '</div>';
     }
     return out;
@@ -348,46 +412,47 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
 
   function forgePart(item){
     const open = ui.forge === item.id;
-    let out = button('At the forge', 'forge', { id: item.id },
-      ' aria-expanded="' + open + '" aria-label="' + esc('At the forge: ' + item.name) + '"');
+    let out = button(tr('At the forge'), 'forge', { id: item.id },
+      ' aria-expanded="' + open + '" aria-label="' + esc(tr('At the forge: {item}', { item: item.name })) + '"');
     if (!open) return out;
-    out += note('Change its virtue: ' + Story.ATTUNE + ' gold') + '<div class="lt-row" role="group" aria-label="' +
-      esc('Change its virtue: ' + item.name) + '">' + VIRTUES.filter(x => x[0] !== item.virtue).map(([virtue, label]) =>
-        itemButton(label, 'attune', item, { virtue: virtue },
-          'Change ' + item.name + ' to ' + label + ' for ' + Story.ATTUNE + ' gold')).join('') + '</div>';
+    out += note(tr('Change its virtue: {price} gold', { price: Story.ATTUNE })) + '<div class="lt-row" role="group" aria-label="' +
+      esc(tr('Change its virtue: {item}', { item: item.name })) + '">' + VIRTUES.filter(x => x[0] !== item.virtue).map(([virtue, label]) =>
+        itemButton(tr(label), 'attune', item, { virtue: virtue },
+          tr('Change {item} to {virtue} for {price} gold', { item: item.name, virtue: tr(label), price: Story.ATTUNE }))).join('') + '</div>';
     if (item.level === 1){
-      out += itemButton('Temper to +2: ' + Story.TEMPER + ' gold', 'temper', item, {},
-        'Temper ' + item.name + ' to +2 for ' + Story.TEMPER + ' gold');
+      out += itemButton(tr('Temper to +2: {price} gold', { price: Story.TEMPER }), 'temper', item, {},
+        tr('Temper {item} to +2 for {price} gold', { item: item.name, price: Story.TEMPER }));
     }
     return out;
   }
 
   function gearPage(v){
     const gear = v.gear;
-    const bonus = VIRTUES.filter(x => gear.bonus[x[0]] > 0).map(x => x[1] + ' +' + gear.bonus[x[0]]).join(', ');
-    let out = heading('Gear') + figure(v) + strong('Your gear on a roll: ' + (bonus || 'Nothing yet')) +
-      note('Your gold: ' + Math.floor(host.gold() * 100) / 100) + lookPart(gear.look) + pickCard(gear.pick);
-    out += heading('Worn and carried') + (gear.owned.length ? '' : note('Nothing yet. A fallen ' + say.opponent + ' leaves something behind.'));
+    const bonus = VIRTUES.filter(x => gear.bonus[x[0]] > 0).map(x => tr(x[1]) + ' +' + gear.bonus[x[0]]).join(', ');
+    let out = heading(tr('Gear')) + figure(v) + strong(tr('Your gear on a roll: {bonus}', { bonus: bonus || tr('Nothing yet') })) +
+      note(tr('Your gold: {gold}', { gold: Math.floor(host.gold() * 100) / 100 })) + lookPart(gear.look) + pickCard(gear.pick);
+    out += heading(tr('Worn and carried')) + (gear.owned.length ? '' : note(tr('Nothing yet. A fallen {opponent} leaves something behind.')));
     for (const slot of Story.SLOTS){
       const list = gear.owned.filter(item => item.slot === slot);
       if (!list.length) continue;
       const from = item => L.splitRef(item.id)[0];
-      out += note(SLOT_LABEL[slot]) + list.map(item => itemCard(item,
-        (from(item) === pack ? '' : note(['From ', told(titleOf(held.game, from(item)), from(item))])) + (item.worn ? note('Worn') + itemButton('Take off', 'takeOff', item, { slot: slot })
-          : itemButton('Wear', 'wear', item, { slot: slot })) + forgePart(item))).join('');
+      out += note(tr(SLOT_LABEL[slot])) + list.map(item => itemCard(item,
+        (from(item) === pack ? '' : note(tr('From {title}', { title: told(titleOf(held.game, from(item)), from(item)) }))) +
+        (item.worn ? note(tr('Worn')) + itemButton(tr('Take off'), 'takeOff', item, { slot: slot }, tr('Take off: {item}', { item: item.name }))
+          : itemButton(tr('Wear'), 'wear', item, { slot: slot }, tr('Wear: {item}', { item: item.name }))) + forgePart(item))).join('');
     }
-    out += heading('For gold') + fold('See what is for sale', 'shopOpen', ui.shopOpen);
+    out += heading(tr('For gold')) + fold(tr('See what is for sale'), 'shopOpen', ui.shopOpen);
     if (ui.shopOpen){
-      out += gear.shop.length ? gear.shop.map(item => itemCard(item, note(Story.PRICE + ' gold') +
-        itemButton('Buy', 'buy', item, {}, 'Buy ' + item.name + ' for ' + Story.PRICE + ' gold'))).join('')
-        : note('Nothing left to buy.');
+      out += gear.shop.length ? gear.shop.map(item => itemCard(item, note(tr('{price} gold', { price: Story.PRICE })) +
+        itemButton(tr('Buy'), 'buy', item, {}, tr('Buy {item} for {price} gold', { item: item.name, price: Story.PRICE })))).join('')
+        : note(tr('Nothing left to buy.'));
     }
     return out;
   }
 
   // ---------------------------------------------------------------- scene
 
-  const oddsText = o => 'Triumph ' + o.triumph + '%, at a cost ' + o.cost + '%, setback ' + o.setback + '%';
+  const oddsText = o => tr('Triumph {triumph}%, at a cost {cost}%, setback {setback}%', o);
 
   const boostKey = (scene, choice) => L.ref(pack, scene + '/' + choice);
   const boostRow = (text, on, scene, choice, which) => '<label class="lt-check"><input type="checkbox" data-boost="' +
@@ -406,7 +471,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     const choice = c.choice, roll = choice.roll, scene = open.scene.id;
     if (c.locked){
       return card('<button type="button" class="lt-choice" disabled' + langAttr(pack) + '>' + esc(choice.text) + '</button>' +
-        note(['Locked: ', choice.lockedHint === null ? 'something you do not have yet' : told(choice.lockedHint)]));
+        note(choice.lockedHint === null ? tr('Locked: something you do not have yet')
+          : tr('Locked: {hint}', { hint: told(choice.lockedHint) })));
     }
     const boost = ui.boosts[boostKey(scene, choice.id)] || { skill: false, ally: true };
     const canSkill = roll !== null && open.skillReady && c.oddsWithSkill !== null;
@@ -414,18 +480,20 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     let facts = '', extra = '';
     if (roll !== null){
       const bonus = c.bonus + (useSkill ? 2 : 0) + (useAlly ? 1 : 0);
-      facts = '<span class="lt-facts">' + esc(virtueLabel(roll.virtue) + ' +' + bonus +
-        (c.gear ? ' (gear +' + c.gear + ')' : '')) + '</span><span class="lt-facts">' +
-        esc('Target ' + roll.target + (TARGET[roll.target] ? ' (' + TARGET[roll.target] + ')' : '')) +
+      const virtue = virtueShown(roll.virtue);
+      facts = '<span class="lt-facts">' + esc(c.gear ? tr('{virtue} +{bonus} (gear +{gear})', { virtue: virtue, bonus: bonus, gear: c.gear })
+        : virtue + ' +' + bonus) + '</span><span class="lt-facts">' +
+        esc(TARGET[roll.target] ? tr('Target {target} ({level})', { target: roll.target, level: tr(TARGET[roll.target]) })
+          : tr('Target {target}', { target: roll.target })) +
         '</span><span class="lt-facts">' + esc(oddsText(L.odds(roll.target, bonus))) + '</span>';
     }
     if (canSkill){
       const info = classInfo(v.classId);
-      extra += boostRow([info ? told(info.skill, classFrom(v.classId)) : 'Class skill', ': +2 on this roll, once per chapter'],
-        boost.skill, scene, choice.id, 'skill');
+      extra += boostRow(tr('{skill}: +{bonus} on this roll, once per chapter',
+        { skill: info ? told(info.skill, classFrom(v.classId)) : tr('Class skill'), bonus: 2 }), boost.skill, scene, choice.id, 'skill');
     }
     if (roll !== null && open.ally !== null){
-      extra += boostRow(open.ally + ' stands with you: +1 on this roll, once per stage', boost.ally, scene, choice.id, 'ally');
+      extra += boostRow(tr('{ally} stands with you: +{bonus} on this roll, once per stage', { ally: open.ally, bonus: 1 }), boost.ally, scene, choice.id, 'ally');
     }
     return card('<button type="button" class="lt-choice" data-act="choose" data-scene="' + esc(scene) + '" data-seed="' + esc(storyNow(held.game).open.seed) +
       '" data-pack="' + esc(pack) + '" data-id="' + esc(choice.id) +
@@ -445,10 +513,10 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   function gained(v, outcome){
     let out = '';
     for (const m of outcome.memories.map(id => book.memories.find(x => x.id === id)).filter(Boolean)){
-      out += card(note('New memory') + body(fill(m.line, v), pack), true);
+      out += card(note(tr('New memory')) + body(fill(m.line, v), pack), true);
     }
     for (const i of outcome.items.map(id => book.items.find(x => x.id === id)).filter(Boolean)){
-      out += card(note('New item') + picture(i.picture, fill(i.name, v)) + body(fill(i.name, v), pack) + note(fill(i.text, v), pack), true);
+      out += card(note(tr('New item')) + picture(i.picture, fill(i.name, v)) + body(fill(i.name, v), pack) + note(fill(i.text, v), pack), true);
     }
     return out;
   }
@@ -461,17 +529,16 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   }
 
   function resultPart(v, r){
-    let out = r.choiceText ? note(['You chose: ', told(r.choiceText)]) : '';
+    let out = r.choiceText ? note(tr('You chose: {choice}', { choice: told(r.choiceText) })) : '';
     if (r.tier !== null){
-      const total = r.die1 + r.die2 + r.bonus;
+      const roll = { die1: r.die1, die2: r.die2, bonus: r.bonus, total: r.die1 + r.die2 + r.bonus, target: r.target };
       out += '<div class="lt-dice">' + die(r.die1) + die(r.die2) + '</div>' +
-        '<p class="lt-body" aria-label="' + esc('Dice ' + r.die1 + ' and ' + r.die2 + ', plus ' + r.bonus + ', makes ' +
-        total + '. Target ' + r.target + '.') + '">' + r.die1 + ' + ' + r.die2 + ' + ' + r.bonus + ' = ' + total +
-        ', target ' + r.target + '</p>';
-      if (r.ally !== null) out += note(r.ally + ' stood with you: +1');
-      out += heading(TIER[r.tier] || r.tier);
+        '<p class="lt-body" aria-label="' + esc(tr('Dice {die1} and {die2}, plus {bonus}, makes {total}. Target {target}.', roll)) + '">' +
+        esc(tr('{die1} + {die2} + {bonus} = {total}, target {target}', roll)) + '</p>';
+      if (r.ally !== null) out += note(tr('{ally} stood with you: +{bonus}', { ally: r.ally, bonus: 1 }));
+      out += heading(tr(TIER[r.tier] || r.tier));
     }
-    return out + body(r.outcome.text, pack) + gained(v, r.outcome) + button('Continue', 'finish', shownAttrs(v.scene.scene.id));
+    return out + body(r.outcome.text, pack) + gained(v, r.outcome) + button(tr('Continue'), 'finish', shownAttrs(v.scene.scene.id));
   }
 
   function inputField(scene, input){
@@ -490,22 +557,23 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       out += body(scene.text, pack) + scene.inputs.map(i => inputField(scene.id, i)).join('') +
         open.choices.map(c => choiceCard(v, open, c)).join('');
     }
-    return out + button('To the ' + say.road, 'road');
+    return out + button(tr('To the {road}'), 'road');
   }
 
   function classPage(v){
     const picked = ui.picked === null ? v.next.suggested : ui.picked;
-    let out = heading('Who sets out?');
+    let out = heading(tr('Who sets out?'));
     for (const info of book.classes){
       const on = picked === info.id;
       out += card('<button type="button" class="lt-choice" role="radio" aria-checked="' + on + '" data-act="pick" data-id="' +
-        esc(info.id) + '" data-key="pick:' + esc(info.id) + '">' + esc(cap(info.id)) + '</button>' +
-        (info.id === v.next.suggested ? '<p class="lt-suggest">Suggested for you</p>' : '') +
-        (on ? note('Selected') : '') + body(fill(info.line, v), classFrom(info.id)) + note('Virtue: ' + virtueLabel(info.virtue)) +
-        note(fill(info.fit, v), classFrom(info.id)) + note([told(info.skill, classFrom(info.id)), ': adds 2 to one roll per chapter']), on);
+        esc(info.id) + '" data-key="pick:' + esc(info.id) + '">' + esc(tr(cap(info.id))) + '</button>' +
+        (info.id === v.next.suggested ? '<p class="lt-suggest">' + esc(tr('Suggested for you')) + '</p>' : '') +
+        (on ? note(tr('Selected')) : '') + body(fill(info.line, v), classFrom(info.id)) +
+        note(tr('Virtue: {virtue}', { virtue: virtueShown(info.virtue) })) + note(fill(info.fit, v), classFrom(info.id)) +
+        note(tr('{skill}: adds {bonus} to one roll per chapter', { skill: told(info.skill, classFrom(info.id)), bonus: 2 })), on);
     }
-    return out + (picked === null ? button('Pick a class', 'class', {}, ' disabled')
-      : button('Walk as ' + cap(picked), 'class', { id: picked }));
+    return out + (picked === null ? button(tr('Pick a class'), 'class', {}, ' disabled')
+      : button(tr('Walk as {class}', { class: tr(cap(picked)) }), 'class', { id: picked }));
   }
 
   // ---------------------------------------------------------------- hero and chronicle
@@ -513,10 +581,10 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   function virtueCards(v, info){
     return VIRTUES.map(([id, label]) => {
       const value = v.virtues[id] || 0;
-      let out = strong(label + ' ' + value + ' of 3');
-      if (value < 3) out += note((v.virtueProgress[id] || 0) + ' of 12 tasks to the next point');
-      if (v.fedBy[id].length) out += note('Fed most by: ' + v.fedBy[id].join(', '));
-      if (info && info.virtue === id) out += note('Your class virtue: tasks without a link feed it too.');
+      let out = strong(tr('{virtue} {value} of {max}', { virtue: tr(label), value: value, max: 3 }));
+      if (value < 3) out += note(tr('{done} of {need} tasks to the next point', { done: v.virtueProgress[id] || 0, need: 12 }));
+      if (v.fedBy[id].length) out += note(tr('Fed most by: {tasks}', { tasks: v.fedBy[id].join(', ') }));
+      if (info && info.virtue === id) out += note(tr('Your class virtue: tasks without a link feed it too.'));
       return card(out);
     }).join('');
   }
@@ -535,10 +603,10 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   function linkCard(kind, id, name, linked, unlinked, open){
     let out = '<button type="button" class="lt-choice" aria-expanded="' + open + '" data-act="expand" data-kind="' + kind +
       '" data-id="' + esc(id) + '" data-key="' + kind + ':' + esc(id) + '"><span>' + esc(name) + '</span><span class="lt-facts">' +
-      esc(linked ? 'Feeds ' + virtueLabel(linked) : unlinked) + '</span></button>';
+      esc(linked ? tr('Feeds {virtue}', { virtue: virtueShown(linked) }) : unlinked) + '</span></button>';
     if (open){
-      out += '<div class="lt-row" role="group">' + [['', 'None']].concat(VIRTUES).map(([virtue, label]) => {
-        const on = (linked || '') === virtue;
+      out += '<div class="lt-row" role="group">' + [['', 'None']].concat(VIRTUES).map(([virtue, english]) => {
+        const on = (linked || '') === virtue, label = virtue ? tr(english) : tr('None');
         return button(label, kind === 'task' ? 'linkTask' : 'linkTag', { id: id, virtue: virtue },
           ' aria-pressed="' + on + '" aria-label="' + esc(name + ': ' + label) + '"');
       }).join('') + '</div>';
@@ -548,36 +616,36 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
 
   function heroPage(v, tags){
     const info = classInfo(v.classId);
-    let out = heading(v.classId === null ? 'Your hero' : cap(v.classId)) + figure(v);
-    out += info ? body(fill(info.line, v), classFrom(v.classId)) : note('Your class is chosen at the end of the prologue.');
-    if (info) out += note('To change it, use the Orb of Rebirth on the Rewards tab.');
-    out += heading('Virtues') + virtueCards(v, info) + heading('Your habits and dailies');
-    out += v.tasks.length ? note('Optional: tap a task to pick the virtue it feeds from now on. This wins over its tags.')
-      : note('You have no habits or dailies yet.');
+    let out = heading(v.classId === null ? tr('Your hero') : tr(cap(v.classId))) + figure(v);
+    out += info ? body(fill(info.line, v), classFrom(v.classId)) : note(tr('Your class is chosen at the end of the prologue.'));
+    if (info) out += note(tr('To change it, use the Orb of Rebirth on the Rewards tab.'));
+    out += heading(tr('Virtues')) + virtueCards(v, info) + heading(tr('Your habits and dailies'));
+    out += v.tasks.length ? note(tr('Optional: tap a task to pick the virtue it feeds from now on. This wins over its tags.'))
+      : note(tr('You have no habits or dailies yet.'));
     out += v.tasks.map(t => {
       const byTag = tagVirtue(t.id, tags, v.tagLinks);
       return linkCard('task', t.id, t.title, v.taskLinks[t.id],
-        byTag ? 'Feeds ' + virtueLabel(byTag) + ' by its tag' : 'By its tags or your class', ui.openTask === t.id);
+        byTag ? tr('Feeds {virtue} by its tag', { virtue: virtueShown(byTag) }) : tr('By its tags or your class'), ui.openTask === t.id);
     }).join('');
-    out += heading('Your tags');
-    out += tags.length ? note('Optional: tap a tag to pick the virtue it feeds.')
-      : note('You have no tags yet. Linking tags to virtues is optional.');
-    out += tags.map(t => linkCard('tag', t.id, t.name, v.tagLinks[t.id], 'Not linked', ui.openTag === t.id)).join('');
-    out += heading('Memories') + (v.memories.length ? '' : note('None yet. The ' + say.road + ' gives them.'));
+    out += heading(tr('Your tags'));
+    out += tags.length ? note(tr('Optional: tap a tag to pick the virtue it feeds.'))
+      : note(tr('You have no tags yet. Linking tags to virtues is optional.'));
+    out += tags.map(t => linkCard('tag', t.id, t.name, v.tagLinks[t.id], tr('Not linked'), ui.openTag === t.id)).join('');
+    out += heading(tr('Memories')) + (v.memories.length ? '' : note(tr('None yet. The {road} gives them.')));
     out += v.memories.map(id => book.memories.find(x => x.id === id)).filter(Boolean)
       .map(m => card(body(fill(m.line, v), pack))).join('');
-    out += heading('Items') + (v.items.length ? '' : note('Your pockets are light for now.'));
+    out += heading(tr('Items')) + (v.items.length ? '' : note(tr('Your pockets are light for now.')));
     out += v.items.map(id => book.items.find(x => x.id === id)).filter(Boolean)
       .map(i => card(picture(i.picture, fill(i.name, v)) + strong(fill(i.name, v), pack) + note(fill(i.text, v), pack))).join('');
     return out;
   }
 
   function chroniclePage(v){
-    let out = heading('Chronicle') + (v.chronicle.length ? '' : note('Your story starts with the first choice.'));
-    out += v.chronicle.map(e => card(strong(e.title, pack) + note(['You chose: ', told(e.choiceText)]) +
-      (e.tier !== null ? note(TIER[e.tier] || e.tier) : '') + body(e.resultText, pack))).join('');
-    if (v.fallen.length) out += heading(cap(many(say.opponent)) + ' that fell') + v.fallen.map(s => card(strong(s.name, pack) + body(s.text, pack))).join('');
-    if (v.finds.length) out += heading('Found on the ' + say.road) + v.finds.map(t => card(body(t, pack))).join('');
+    let out = heading(tr('Chronicle')) + (v.chronicle.length ? '' : note(tr('Your story starts with the first choice.')));
+    out += v.chronicle.map(e => card(strong(e.title, pack) + note(tr('You chose: {choice}', { choice: told(e.choiceText) })) +
+      (e.tier !== null ? note(tr(TIER[e.tier] || e.tier)) : '') + body(e.resultText, pack))).join('');
+    if (v.fallen.length) out += heading(tr('{Opponents} that fell')) + v.fallen.map(s => card(strong(s.name, pack) + body(s.text, pack))).join('');
+    if (v.finds.length) out += heading(tr('Found on the {road}')) + v.finds.map(t => card(body(t, pack))).join('');
     return out;
   }
 
@@ -646,7 +714,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const off = () => ui.running ? ' disabled' : '';   // one step at a time
 
   function stepButton(step, id, title){
-    const label = step === 'play' && begun(held.game, id) ? 'Continue this story' : STEP_LABEL[step], means = STEP_MEANS[step];
+    const label = step === 'play' && begun(held.game, id) ? tr('Continue this story') : tr(STEP_LABEL[step]);
+    const means = STEP_MEANS[step] && tr(STEP_MEANS[step]);
     const act = !INSTALLS.includes(step) ? step : id === ROAD ? 'installRoad' : 'file';
     const spoken = ' aria-label="' + esc(step === 'uninstall' ? label + ' ' + title : label + ': ' + title) + '"' + off();
     if (!means) return button(label, act, { pack: id }, spoken);
@@ -660,7 +729,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     ' aria-expanded="' + (ui.fold === part + ':' + id) + '" aria-label="' + esc(spoken) + '"');
 
   // What the package says about itself, on its card and in the question.
-  const facts = m => note('For ages ' + m.age + ' and up') + note('Licence: ' + m.licence) + note('Size: ' + sizeText(m.size));
+  const facts = m => note(tr('For ages {age} and up', { age: m.age })) + note(tr('Licence: {licence}', { licence: m.licence })) +
+    note(tr('Size: {size}', { size: sizeText(m.size) }));
 
   function storyCard(game, id){
     const title = titleOf(game, id), info = Packs.info(id), row = game && L.packOf(game, id), state = storyState(game, id);
@@ -668,22 +738,26 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     const steps = storySteps(game, id), kept = steps.filter(step => STEP_MEANS[step]);
     const cover = info ? info.manifest.cover.slice(4, -5) : id === ROAD && roadBook ? 'art_scene_waking_road' : '';
     let out = picture(cover, '', 'banner', id) + '<p class="lt-strong lt-name"' + langAttr(id) + '>' + esc(title) + '</p>' +
-      (id !== ROAD && author ? note('by ' + author) : '') +
-      '<p class="' + (state === 'playing' ? 'lt-embers' : 'lt-note') + '">' + esc(STORY_STATES[state][0]) + '</p>' +
+      (id !== ROAD && author ? note(tr('by {author}', { author: author })) : '') +
+      '<p class="' + (state === 'playing' ? 'lt-embers' : 'lt-note') + '">' + esc(tr(STORY_STATES[state][0])) + '</p>' +
       steps.filter(step => !STEP_MEANS[step]).map(step => '<div class="lt-main">' + stepButton(step, id, title) + '</div>').join('');
     const about = !!info || id === ROAD;
     if (about || kept.length) out += '<div class="lt-pair">' +
-      (about ? foldButton('About', 'about', id, 'About this story: ' + title) : '') +
-      (kept.length ? foldButton('Manage', 'manage', id, 'Manage: ' + title) : '') + '</div>';
+      (about ? foldButton(tr('About'), 'about', id, tr('About this story: {title}', { title: title })) : '') +
+      (kept.length ? foldButton(tr('Manage'), 'manage', id, tr('Manage: {title}', { title: title })) : '') + '</div>';
     if (info && ui.fold === 'about:' + id){
       const m = info.manifest;
-      out += body(Packs.named(id, langFor(id)).summary, id) + note('Version ' + m.version) +
-        facts({ age: m.age, licence: m.licence, size: info.size }) + (info.credits ? body(info.credits) : '') +
-        button('Export this story', 'exportFile', { pack: id }, ' aria-label="' + esc('Export this story: ' + title) + '"' + off()) +
-        note('Makes a file to keep or to pass on. Your game is not in it.');
+      // Credits have no translation: under a translated screen they are marked as English.
+      out += body(Packs.named(id, langFor(id)).summary, id) + note(tr('Version {version}', { version: m.version })) +
+        facts({ age: m.age, licence: m.licence, size: info.size }) +
+        (info.credits ? body(uiLang() === 'en' ? info.credits : [{ text: info.credits, lang: 'en' }]) : '') +
+        button(tr('Export this story'), 'exportFile', { pack: id },
+          ' aria-label="' + esc(tr('Export this story: {title}', { title: title })) + '"' + off()) +
+        note(tr('Makes a file to keep or to pass on. Your game is not in it.'));
     }
-    if (id === ROAD && ui.fold === 'about:' + id) out += body([{ text: ROAD_SUMMARY, lang: 'en' }]) + note('Comes with Questa.') + note(ROAD_CREDITS);
-    if (kept.length && ui.fold === 'manage:' + id) out += kept.map(step => stepButton(step, id, title)).join('') + note(ALWAYS_STAYS);
+    if (id === ROAD && ui.fold === 'about:' + id) out += body([{ text: tr(ROAD_SUMMARY), lang: uiLang() }]) +
+      note(tr('Comes with Questa.')) + note(tr(ROAD_CREDITS));
+    if (kept.length && ui.fold === 'manage:' + id) out += kept.map(step => stepButton(step, id, title)).join('') + note(tr(ALWAYS_STAYS));
     const accent = info && info.manifest.accent;
     return '<div class="lt-card"' + (accent ? ' style="border-color:' + esc(accent) + '"' : '') + '>' + out + '</div>';
   }
@@ -702,16 +776,20 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     [code, 'This file is not a story package, or it is damaged. Try to download it again.']),
   ['E_HASH', 'E_FILES'].map(code => [code, 'This story package is damaged. Try to download it again.'])));
 
-  const problemCard = p => '<div role="alert">' + card(body(PROBLEMS.get(p.code) || 'There is a mistake in this story package. Tell the author.') +
+  const problemCard = p => '<div role="alert">' + card(body(PROBLEMS.has(p.code) ? tr(PROBLEMS.get(p.code))
+    : tr('There is a mistake in this story package. Tell the author.')) +
     note(p.code + (p.path ? ' ' + p.path : ''))) + '</div>';
 
   function installQuestion(p){
     const lang = pickIn(p.languages), said = Packs.named(p, lang) || p;
-    const yes = p.kind === 'UPDATE' ? 'Update to version ' + p.version : p.kind === 'REPAIR' ? 'Install again' : 'Install';
-    return card((p.otherAuthor ? strong('Careful: the story you had under this name was by ' + p.otherAuthor + '. This one is by ' +
-      p.author + '.') : '') + '<img class="lt-pic lt-banner" width="512" height="512" src="' + esc(ui.cover) + '" alt="">' +
-      heading([{ text: said.title, lang: lang }]) + note('by ' + p.author) + body([{ text: said.summary, lang: lang }]) + facts(p) +
-      '<div class="lt-main">' + button(yes, 'installFile', {}, off()) + '</div>' + button('Cancel', 'cancelFile', {}, off()));
+    const yes = p.kind === 'UPDATE' ? tr('Update to version {version}', { version: p.version })
+      : p.kind === 'REPAIR' ? tr('Install again') : tr('Install');
+    return card((p.otherAuthor ? strong(tr('Careful: the story you had under this name was by {other}. This one is by {author}.',
+      { other: p.otherAuthor, author: p.author })) : '') +
+      '<img class="lt-pic lt-banner" width="512" height="512" src="' + esc(ui.cover) + '" alt="">' +
+      heading([{ text: said.title, lang: lang }]) + note(tr('by {author}', { author: p.author })) +
+      body([{ text: said.summary, lang: lang }]) + facts(p) +
+      '<div class="lt-main">' + button(yes, 'installFile', {}, off()) + '</div>' + button(tr('Cancel'), 'cancelFile', {}, off()));
   }
 
   // The name of a language in that language, else its code.
@@ -724,32 +802,35 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     return code;
   }
 
-  // Only when a story here (on, with its files) has another language. A chosen one stays listed without one.
+  // Only when a story here (on, with its files) or, on a device that wants it, the screens have another language.
+  // A chosen one stays listed without one.
   function languageRow(game, ids){
     const there = new Set();
     for (const id of ids){
       const row = game && L.packOf(game, id);
       if (!game || row && row.on[0] === 1) for (const code of languagesOf(id)) if (code !== 'en') there.add(code);
     }
+    const now = storyChoice(), wanted = LanternPack.pick('', deviceLangs(), ['en', ...screenTexts.keys()]);
+    if (wanted !== 'en') there.add(wanted);
+    if (screenTexts.has(now)) there.add(now);
     if (!there.size) return '';
-    const now = storyChoice();
     if (now && now !== 'en') there.add(now);
     const choice = (code, label) => '<button type="button" class="lt-btn" data-act="storyLang" data-code="' + code +
       '" data-key="lang:' + code + '" aria-pressed="' + (now === code) + '"' + (code ? ' lang="' + code + '"' : '') + '>' +
       esc(label) + '</button>';
-    return strong('Story language') + note('For the text of the stories, on this device only.') +
-      '<div class="lt-row" role="group" aria-label="Story language">' + choice('', 'Same as this device') +
+    return strong(tr('Story language')) + note(tr('For the stories and their screens, on this device only.')) +
+      '<div class="lt-row" role="group" aria-label="' + esc(tr('Story language')) + '">' + choice('', tr('Same as this device')) +
       choice('en', 'English') + [...there].sort().map(code => choice(code, languageName(code))).join('') + '</div>';
   }
 
   // game: null before the first Begin.
   function storiesPage(game){
-    if (ui.asked) return heading('Stories') + installQuestion(ui.asked);
+    if (ui.asked) return heading(tr('Stories')) + installQuestion(ui.asked);
     const ids = listed(game), sizes = ids.map(id => Packs.info(id)).filter(Boolean).map(info => info.size);
-    return heading('Stories') + (ui.checking ? '<p class="lt-note" role="status">Checking the story...</p>' : '') +
+    return heading(tr('Stories')) + (ui.checking ? '<p class="lt-note" role="status">' + esc(tr('Checking the story...')) + '</p>' : '') +
       (ui.said ? problemCard(ui.said) : '') + ids.map(id => storyCard(game, id)).join('') + languageRow(game, ids) +
-      (sizes.length ? note('Stories use ' + sizeText(sizes.reduce((a, b) => a + b, 0)) + ' on this device.') : '') +
-      button('Install a story from a file', 'file', {}, off());
+      (sizes.length ? note(tr('Stories use {size} on this device.', { size: sizeText(sizes.reduce((a, b) => a + b, 0)) })) : '') +
+      button(tr('Install a story from a file'), 'file', {}, off());
   }
 
   const storiesKey = () => 'stories' + (ui.asked ? '|ask' : ui.checking ? '|checking' : ui.said ? '|said' : '');
@@ -786,21 +867,20 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   }
 
   const MESSAGES = {
-    loading: () => note('The lantern is being lit...'),
-    nobook: () => body('The story could not be loaded. Your tasks are not affected.') + button('Try again', 'retry'),
-    blocked: () => body('The game\'s storage can\'t be opened. Close other Questa tabs and try again. Your tasks are not affected.') +
-      button('Try again', 'retry'),
-    damaged: () => body('The game on this device could not be read. To get it back, import a backup in Settings, or Force pull from Dropbox.'),
-    failed: () => body('Something went wrong. Your tasks are not affected.') + button('Try again', 'retry'),
-    newer: () => body(UPDATE_APP),
-    none: () => rules() + button('Begin', 'begin') + button('Stories', 'stories'),
+    loading: () => note(tr('The lantern is being lit...')),
+    nobook: () => body(tr('The story could not be loaded. Your tasks are not affected.')) + button(tr('Try again'), 'retry'),
+    blocked: () => body(tr('The game\'s storage can\'t be opened. Close other Questa tabs and try again. Your tasks are not affected.')) +
+      button(tr('Try again'), 'retry'),
+    damaged: () => body(tr('The game on this device could not be read. To get it back, import a backup in Settings, or Force pull from Dropbox.')),
+    failed: () => body(tr('Something went wrong. Your tasks are not affected.')) + button(tr('Try again'), 'retry'),
+    newer: () => body(tr(UPDATE_APP)),
+    none: () => rules() + button(tr('Begin'), 'begin') + button(tr('Stories'), 'stories'),
   };
 
   function viewNow(){
     const v = Story.view(held.game, books(), host.tasks(), held.notes, host.now(), host.zone(), screenOf(held.game));
     pack = v.pack;
     book = v.next.type === 'none' ? null : shownBook(pack);
-    say = wordsOf(pack);
     art = drawing();
     return v;
   }
@@ -818,7 +898,6 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     if (state !== 'ok'){
       pack = ROAD;
       book = roadBook && shownBook(ROAD);
-      say = wordsOf(ROAD);
       if (state === 'none' && ui.page === 'stories') return { key: storiesKey(), embers: null, back: true, html: storiesPage(null) + error };
       return { key: state, embers: null, html: MESSAGES[state]() + error };
     }
@@ -833,7 +912,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       chronicle: () => chroniclePage(v),
       stories: () => storiesPage(held.game),
     };
-    const top = ui.continued ? card(body('Your story continued from your other device'), true) : '';
+    const top = ui.continued ? card(body(tr('Your story continued from your other device')), true) : '';
     const key = page === 'stories' ? storiesKey() : page + (v.scene ? '|' + v.scene.scene.id + '|' + !!v.scene.result : '');
     return { key: key, embers: v.embers, back: ui.page !== 'road', html: top + pages[page]() + error };
   }
@@ -842,13 +921,19 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     let c;
     try { c = content(); }
     catch (e) { console.warn('lantern page', e); c = { key: 'failed', embers: null, html: MESSAGES.failed() }; }
-    const title = book && book.title ? book.title : pack === ROAD ? titleOf(null, ROAD) : 'Stories';
-    const bar = c.embers === null ? '' : '<div class="lt-row"><span class="lt-embers" aria-label="' +
-      esc(count(c.embers, say.ember) + (pack === ROAD ? ' in your lantern' : '')) + '">' + esc(count(c.embers, say.ember)) + '</span></div><div class="lt-nav">' +
-      button('Hero', 'hero') + button('Gear', 'gear') + button('Chronicle', 'chronicle') + button('Stories', 'stories') + '</div>';
-    return { key: c.key, html: '<div class="lt-page"><div class="lt-top">' +
-      (c.back ? button('Back', ui.asked ? 'cancelFile' : 'road', { from: 'top' }) : '') +
-      '<h2 id="lt-title"' + (book && book.title || pack === ROAD ? langAttr(pack) : '') + '>' + esc(title) + '</h2>' + button('Close', 'close') + '</div>' + bar + c.html + '</div>' };
+    const title = book && book.title ? book.title : pack === ROAD ? titleOf(null, ROAD) : tr('Stories');
+    let bar = '';
+    if (c.embers !== null){
+      const n = { n: c.embers }, shown = trn('{n} {ember}', '{n} {embers}', n);
+      const spoken = pack === ROAD ? trn('{n} ember in your lantern', '{n} embers in your lantern', n) : shown;
+      bar = '<div class="lt-row"><span class="lt-embers" aria-label="' + esc(spoken) + '">' + esc(shown) + '</span></div><div class="lt-nav">' +
+        button(tr('Hero'), 'hero') + button(tr('Gear'), 'gear') + button(tr('Chronicle'), 'chronicle') + button(tr('Stories'), 'stories') + '</div>';
+    }
+    const lang = uiLang();
+    return { key: c.key, html: '<div class="lt-page"' + (lang === 'en' ? '' : ' lang="' + lang + '"') + '><div class="lt-top">' +
+      (c.back ? button(tr('Back'), ui.asked ? 'cancelFile' : 'road', { from: 'top' }) : '') +
+      '<h2 id="lt-title"' + (book && book.title || pack === ROAD ? langAttr(pack) : '') + '>' + esc(title) + '</h2>' +
+      button(tr('Close'), 'close') + '</div>' + bar + c.html + '</div>' };
   }
 
   function render(){
@@ -912,6 +997,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   }
 
   function loadBook(){
+    loadScreenTexts();
     if (roadBook){ loadArt(); loadRoadTexts(); return Promise.resolve(roadBook); }
     if (!loadingBook){
       loadingBook = Story.load(fetchJson).then(b => {
@@ -1031,7 +1117,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       if (was && was.open && was.open.kind === 'comeback' && !storyNow(game).open) h.local.comebackOpen = null;
       return h;
     });
-    if (after.status === 'blocked'){ host.toast('That did not work. Try again.'); return null; }
+    if (after.status === 'blocked'){ host.toast(tr('That did not work. Try again.')); return null; }
     Store.askSync();
     return result;
   }
@@ -1050,15 +1136,15 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   // A forge or shop step. It asks once, then the app takes the gold, writes the gear and gives the gold
   // back when that failed. offer: {cost, item (its English name, which is saved), shown, ask, effect}.
   async function spend(el, step, offer){
-    if (host.gold() < offer.cost){ host.toast('Not enough gold'); return false; }
-    const yes = await host.confirm(offer.shown, offer.ask);
+    if (host.gold() < offer.cost){ host.toast(tr('Not enough gold')); return false; }
+    const yes = await host.confirm(offer.shown, offer.ask, tr('Yes'), tr('Cancel'));
     if (root) el.focus();
     if (!yes) return false;
     const seen = await Store.read();
     if (seen.status !== 'ok' || seen.local.newer || L.canon(step(seen.game).game) === L.canon(seen.game)) return false;
     const done = await host.spend({ cost: offer.cost, title: offer.item, effect: offer.effect }, () => writeGear(step));
-    if (done === 'short') host.toast('Not enough gold');
-    else if (done !== 'done') host.toast('That did not work. Try again.');
+    if (done === 'short') host.toast(tr('Not enough gold'));
+    else if (done !== 'done') host.toast(tr('That did not work. Try again.'));
     return done === 'done';
   }
 
@@ -1078,7 +1164,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     const seen = await Store.read();
     if (seen.status !== 'ok') return null;
     const history = await readHistory(seen.game);
-    if (!history){ host.toast('Your task log could not be read. Try again.'); return null; }
+    if (!history){ host.toast(tr('Your task log could not be read. Try again.')); return null; }
     return act((game, local) => step(game, { now: host.now(), history: history, zone: host.zone(), fitShade: !local.known }, local));
   }
 
@@ -1134,9 +1220,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const askedStep = (step, questions, act) => async el => {
     const id = el.getAttribute('data-pack'), before = await offered(id, step);
     if (!before) return;
-    for (const [title, text, yes] of questions(titleOf(before, id))) if (!await host.confirm(title, text, yes)) return;
+    for (const [title, text, yes] of questions(titleOf(before, id))) if (!await host.confirm(title, text, yes, tr('Cancel'))) return;
     const now = await offered(id, step);
-    if (!now || markOf(now, id) !== markOf(before, id) || !await act(id)) host.toast(NOTHING);
+    if (!now || markOf(now, id) !== markOf(before, id) || !await act(id)) host.toast(tr(NOTHING));
   };
 
   // Into the story: to what is on the table, else to the road, where the next scene costs an ember.
@@ -1146,7 +1232,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     if (!await offered(id, 'play')) return;
     await Store.countNow();   // the strikes so far belong to the old story
     const now = await offered(id, 'play');
-    if (!now || L.activePack(now) !== id && !await Store.activate(id)) return host.toast(NOTHING);
+    if (!now || L.activePack(now) !== id && !await Store.activate(id)) return host.toast(tr(NOTHING));
     await openStep(id, true);
     const got = await Store.read();
     if (ui !== mine || ui.page !== 'stories' || got.status !== 'ok' || L.activePack(got.game) !== id) return;   // left meanwhile
@@ -1158,7 +1244,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     const seen = await Store.read();
     if (seen.status !== 'ok' || seen.local.newer || !storySteps(seen.game, ROAD).some(step => INSTALLS.includes(step))) return;
     const saved = await Store.install({ id: ROAD, version: 1, title: ROAD_TITLE, author: '', content: L.CONTENT });
-    host.toast(saved ? 'Installed: ' + titleOf(null, ROAD) : NOTHING);
+    host.toast(saved ? tr('Installed: {title}', { title: titleOf(null, ROAD) }) : tr(NOTHING));
   }
 
   // The user picked a file: check it, then ask.
@@ -1191,36 +1277,39 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     const got = await Packs.install(asked);
     if (ui === mine) dropQuestion();
     if (got.ok){
-      host.toast('Installed: ' + said.title);
+      host.toast(tr('Installed: {title}', { title: said.title }));
       Packs.freePictures();   // a repair brings back pictures that were not there
       ui.html = '';
     } else if (ui === mine) ui.said = got;
-    else host.toast(NOTHING);
+    else host.toast(tr(NOTHING));
   }
 
   async function exportFile(el){
     const got = await Packs.exportPack(el.getAttribute('data-pack'));
-    if (!got.ok) return host.toast(got.code === 'E_HASH' ? 'A file of this story is damaged. Install the story again, then export it.' : NOTHING);
+    if (!got.ok) return host.toast(got.code === 'E_HASH' ? tr('A file of this story is damaged. Install the story again, then export it.')
+      : tr(NOTHING));
     const url = URL.createObjectURL(got.blob), link = document.createElement('a');
     link.href = url;
     link.download = got.name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);   // a big file on a slow phone
-    host.toast('Download started. Check your Downloads folder.');   // the browser does not say whether it was saved
+    host.toast(tr('Download started. Check your Downloads folder.'));   // the browser does not say whether it was saved
   }
 
   // These are the buttons of the stories page that are off while one of them runs.
   const STORY_ACTIONS = {
     play: play,
-    restart: askedStep('restart', title => [['Start ' + title + ' again from the beginning?',
-      'Gear and finds stay. Embers you spent stay spent. This can\'t be undone.', 'Start again']], id => Store.restart(id)),
-    uninstall: askedStep('uninstall', title => [['Uninstall ' + title + '?', 'The story and its gear go from all your devices.\n\n' +
-      'Your place, gear and finds are remembered. They come back when you install it again.', 'Uninstall']], id => Packs.uninstall(id)),
-    forget: askedStep('forget', title => [['Forget ' + title + '?', 'This deletes the story, your place, its gear and your finds on ' +
-      'all your devices. If you install it again, it starts as new.\n\nYour tasks, gold, level and other stories stay. ' +
-      'Embers you spent stay spent. A copy of the present game is kept first.', 'Forget'],
-    ['Really forget ' + title + '?', 'Installing it again will not bring your place, gear or finds back.', 'Yes, forget it']],
-    id => Packs.forget(id)),
+    restart: askedStep('restart', title => [[tr('Start {title} again from the beginning?', { title: title }),
+      tr('Gear and finds stay. Embers you spent stay spent. This can\'t be undone.'), tr('Start again')]], id => Store.restart(id)),
+    uninstall: askedStep('uninstall', title => [[tr('Uninstall {title}?', { title: title }),
+      tr('The story and its gear go from all your devices.\n\nYour place, gear and finds are remembered. They come back when ' +
+        'you install it again.'), tr('Uninstall')]], id => Packs.uninstall(id)),
+    forget: askedStep('forget', title => [[tr('Forget {title}?', { title: title }),
+      tr('This deletes the story, your place, its gear and your finds on all your devices. If you install it again, it starts as ' +
+        'new.\n\nYour tasks, gold, level and other stories stay. Embers you spent stay spent. A copy of the present game is kept first.'),
+      tr('Forget')],
+    [tr('Really forget {title}?', { title: title }), tr('Installing it again will not bring your place, gear or finds back.'),
+      tr('Yes, forget it')]], id => Packs.forget(id)),
     installRoad: installRoad,
     installFile: installFile,
     exportFile: exportFile,
@@ -1270,23 +1359,24 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       const item = itemOf(el);
       if (!item) return;
       if (await spend(el, gearStep(Story.buy, { itemId: item.id }), { cost: Story.price('buy', item), item: item.name, shown: item.shown,
-        ask: 'Buy ' + item.shown + ' for ' + Story.price('buy', item) + ' gold?',
+        ask: tr('Buy {item} for {price} gold?', { item: item.shown, price: Story.price('buy', item) }),
         effect: 'Gear for ' + (item.from === ROAD ? 'the Lantern Road' : englishTitle(held.game, item.from)) })){
-        host.toast('Bought: ' + item.shown);
+        host.toast(tr('Bought: {item}', { item: item.shown }));
       }
     },
     attune: async el => {
       const item = itemOf(el), virtue = el.getAttribute('data-virtue');
       if (!item) return;
       await spend(el, gearStep(Story.attune, { itemId: item.id, virtue: virtue }), { cost: Story.price('attune', item),
-        item: item.name, shown: item.shown, ask: 'Change ' + item.shown + ' to ' + virtueLabel(virtue) + ' for ' + Story.price('attune', item) +
-        ' gold?', effect: 'Now for ' + virtueLabel(virtue) });
+        item: item.name, shown: item.shown, ask: tr('Change {item} to {virtue} for {price} gold?',
+          { item: item.shown, virtue: virtueShown(virtue), price: Story.price('attune', item) }), effect: 'Now for ' + virtueLabel(virtue) });
     },
     temper: async el => {
       const item = itemOf(el);
       if (!item) return;
       await spend(el, gearStep(Story.temper, { itemId: item.id }), { cost: Story.price('temper', item), item: item.name,
-        shown: item.shown, ask: 'Temper ' + item.shown + ' to +2 for ' + Story.price('temper', item) + ' gold?', effect: 'Tempered' });
+        shown: item.shown, ask: tr('Temper {item} to +2 for {price} gold?', { item: item.shown, price: Story.price('temper', item) }),
+        effect: 'Tempered' });
     },
     linkTask: el => act(game => Story.linkTask(game, books(), { taskId: el.getAttribute('data-id'),
       virtue: el.getAttribute('data-virtue'), now: host.now() })),
@@ -1324,7 +1414,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   // meanwhile.
   function run(name, key, job, failure){
     if (busy){
-      if (slow) host.toast('One moment, a story file is being read.');
+      if (slow) host.toast(tr('One moment, a story file is being read.'));
       return;
     }
     busy = true;
@@ -1337,7 +1427,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
         await refresh();
       } catch (e) {
         console.warn('lantern ' + name, e);
-        host.toast(failure || 'That did not work. Try again.');
+        host.toast(failure ? tr(failure) : tr('That did not work. Try again.'));
         await refresh().catch(() => { ui.failed = true; render(); });
       } finally { busy = slow = false; }
       // The button was off, or a question was on top: neither keeps the focus.
@@ -1537,6 +1627,6 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const isOpen = () => root !== null;
   const settled = () => work;   // for tests: the work started by the last open or tap
 
-  return { use, open, close, isOpen, wordsOf, count, loadBook, portrait, book: () => roadBook, screen: screenOf, settled, hasDrafts, emberCount };
+  return { use, open, close, isOpen, wordsOf, count, tr, trn, lang: uiLang, loadBook, portrait, book: () => roadBook, screen: screenOf, settled, hasDrafts, emberCount };
 })();
 if(typeof module!=="undefined") module.exports=LanternUI;

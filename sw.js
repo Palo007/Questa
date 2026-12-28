@@ -13,7 +13,8 @@ const SHELL = ["./index.html", "./app.js", "./sync.js", "./lantern.js", "./lante
 const LANGS = ["sk"];   // the other languages of The Lantern Road, as in story/files.json
 const ASSETS = SHELL.concat(["./manifest.json", "./icon.svg", "./icon-192.png", "./icon-512.png"],
   ["files", "hero-art", "en/book", "en/extras", "en/gear", "en/prologue", "en/shades", "en/stage1", "en/stage2", "en/stage3", "en/stage4", "en/stage5"]
-    .concat(LANGS.map(l => l + "/text")).map(n => "./story/" + n + ".json"));
+    .concat(LANGS.map(l => l + "/text")).map(n => "./story/" + n + ".json"),
+  LANGS.map(l => "./lantern-ui/" + l + ".json"));
 const SCOPE = self.registration.scope;
 const at = file => new URL(file, SCOPE).href;
 

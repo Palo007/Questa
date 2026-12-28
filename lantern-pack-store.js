@@ -243,6 +243,12 @@ var LanternPackStore = (function(){   // var: after a failed load typeof Lantern
     return { title: texts.get('manifest/title') || got.manifest.title, summary: texts.get('manifest/summary') || got.manifest.summary };
   }
 
+  // The forms {one, few, other} of a word of the story (ember, opponent, road) in another language, or null.
+  function word(id, lang, name){
+    const got = packs && packs.get(id), texts = got && got.langs.get(lang), at = 'manifest/words/' + name + '/';
+    return texts && texts.has(at + 'one') ? { one: texts.get(at + 'one'), few: texts.get(at + 'few'), other: texts.get(at + 'other') } : null;
+  }
+
   // ---------------------------------------------------------------- one at a time
 
   // Everything that changes files runs alone, over all tabs with navigator.locks. A closed tab lets go of the lock.
@@ -526,6 +532,6 @@ var LanternPackStore = (function(){   // var: after a failed load typeof Lantern
     ready().then(() => clean());
   }
 
-  return { start, check, install, exportPack, uninstall, forget, ready, books, info, shown, named, picture, freePictures, clean, clear, onChange };
+  return { start, check, install, exportPack, uninstall, forget, ready, books, info, shown, named, word, picture, freePictures, clean, clear, onChange };
 })();
 if(typeof module!=="undefined") module.exports=LanternPackStore;

@@ -19,9 +19,14 @@ function real(el){
 async function start(opt){
   const A = open(profile(), cloud(), Object.assign({ lantern: true, id: 'dev-a', enabled: false }, opt));
   A.ui = { host: null, opened: 0, drafts: false, isUp: false };
-  A.sb.LanternUI = { use: h => { A.ui.host = h; }, open: page => { A.ui.opened++; A.ui.page = page; }, isOpen: () => A.ui.isUp, screen: () => undefined, hasDrafts: () => A.ui.drafts,
+  A.sb.LanternUI = { use: h => { A.ui.host = h; }, open: page => { A.ui.opened++; A.ui.page = page; }, isOpen: () => A.ui.isUp, lang: () => 'en', screen: () => undefined, hasDrafts: () => A.ui.drafts,
     count: (n, one) => n + ' ' + one + (n === 1 ? '' : 's'),
-    wordsOf: id => id === 'moss' ? { ember: 'spore', opponent: 'sleeper', road: 'stair' } : { ember: 'ember', opponent: 'Shade', road: 'road' } };
+    wordsOf: id => id === 'moss' ? { ember: 'spore', opponent: 'sleeper', road: 'stair' } : { ember: 'ember', opponent: 'Shade', road: 'road' },
+    tr: (text, values, id) => A.sb.LanternUI.trn(text, text, values, id),
+    trn: (one, other, values, id) => ((values || {}).n === 1 ? one : other).replace(/\{(\w+)\}/g, (all, k) => {
+      if (values && k in values) return values[k];
+      const words = A.sb.LanternUI.wordsOf(id);
+      return k === 'embers' ? words.ember + 's' : words[k]; }) };
   A.avatar = real(A.el('avatarFace'));
   A.packs = [];
   if (opt && opt.packStore) A.sb.LanternPackStore = { start(){}, onChange: f => { A.packs.push(f); } };

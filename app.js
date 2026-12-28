@@ -21,7 +21,7 @@ if(typeof window!=="undefined"){
 const DRAG_DELAY_DEFAULT = 200;
 // One dialog for questions and notices: a new one answers the open one first (a question with no).
 let _closeDialog = null;
-function confirmDialog(title, text, yes) {
+function confirmDialog(title, text, yes, no, lang) {
   return new Promise((resolve) => {
     const overlay = document.getElementById('confirmOverlay');
     const titleEl = document.getElementById('confirmTitle');
@@ -42,6 +42,8 @@ function confirmDialog(title, text, yes) {
     textEl.textContent = text || '';
     noBtn.style.display = ''; // Show cancel button
     yesBtn.textContent = yes || 'Yes';
+    noBtn.textContent = no || 'Cancel';
+    overlay.lang = lang || 'en';   // of a question of the story screens
     overlay.classList.add('show');
     try{ noBtn.focus(); }catch(e){}   // keys must not reach the field behind the question
 
@@ -3478,8 +3480,9 @@ function fxGain(xp,gold){
 }
 function bumpAvatar(){ const a=document.getElementById('avatarFace');
   a.classList.add('bump'); setTimeout(()=>a.classList.remove('bump'),150); }
-function toast(msg){
+function toast(msg, lang){
   const w=document.getElementById('toast'); const e=document.createElement('div');
+  if(lang) e.lang=lang;
   e.className='toastMsg'; e.textContent=msg; w.appendChild(e);
   setTimeout(()=>e.remove(),2400);
 }
@@ -8899,11 +8902,11 @@ function lanternHost(){
     enabled: lanternOn,
     setClass: lanternSetClass,
     reborn: lanternReborn,
-    toast: function(msg){ toast(msg); },
+    toast: function(msg){ toast(msg, LanternUI.lang()); },
     // Gear of the story game, paid like a potion. write() gives true when the gear is stored; else
     // the gold comes back. Gives 'done', 'short' (not enough gold) or 'failed'.
     gold: function(){ return S.char.gold; },
-    confirm: function(title, text, yes){ return confirmDialog(title, text, yes); },
+    confirm: function(title, text, yes, no){ return confirmDialog(title, text, yes, no, LanternUI.lang()); },
     spend: async function(item, write){
       if(S.char.gold < item.cost) return 'short';
       S.char.gold = +(S.char.gold-item.cost).toFixed(2);
@@ -9079,21 +9082,27 @@ function lanternShow(page){
 
 // The one short message after a task, as on Android; '' when there is nothing to say.
 function lanternChipText(report, before, after, books){
-  const parts = [], say = lanternWords(after);
-  if(report.embers > 0) parts.push('+' + lanternCount(report.embers, say.ember));
+  if(typeof LanternUI==="undefined") return '';
+  // In the language and the words of the story that is played.
+  const parts = [], id = after && after.status==='ok' ? Lantern.activePack(after.game) : undefined;
+  const say = function(text, values){ return LanternUI.tr(text, values, id); };
+  const some = function(one, other, values){ return LanternUI.trn(one, other, values, id); };
+  if(report.embers > 0) parts.push(some('+{n} {ember}', '+{n} {embers}', { n: report.embers }));
   const shadeOf = function(got){
     return got && got.status==='ok' && books && typeof LanternStory!=="undefined"
       ? LanternStory.view(got.game, books, S.tasks || [], got.notes, Date.now(), lanternZone(),
-          typeof LanternUI!=="undefined" ? LanternUI.screen(got.game) : undefined).shade : null;
+          LanternUI.screen(got.game)).shade : null;
   };
   const shade = shadeOf(after), was = shadeOf(before);
   const fellBefore = !!(shade && was && was.fallen && was.name===shade.name);
   const forNext = fellBefore && shade.moreToCome;
-  if(shade && report.fell) parts.push(shade.name + ' has fallen!');
+  if(shade && report.fell) parts.push(say('{name} has fallen!', { name: shade.name }));
   else if(shade && report.strikes > 0 && (!fellBefore || forNext))
-    parts.push((report.fullLantern ? 'All dailies done! ' : '') + lanternCount(report.strikes, 'strike') +
-      (forNext ? ' for the next ' + say.opponent : ', ' + shade.name + ' ' + shade.damage + '/' + shade.health));
-  if(report.find) parts.push('A find on the ' + say.road);
+    parts.push((report.fullLantern ? say('All dailies done!') + ' ' : '') + (forNext
+      ? some('{n} strike for the next {opponent}', '{n} strikes for the next {opponent}', { n: report.strikes })
+      : some('{n} strike, {name} {damage}/{health}', '{n} strikes, {name} {damage}/{health}',
+          { n: report.strikes, name: shade.name, damage: shade.damage, health: shade.health })));
+  if(report.find) parts.push(say('A find on the {road}'));
   return parts.join('\n');
 }
 // Above the toasts, so it never covers Undo. A newer message replaces the old one.
@@ -9107,6 +9116,7 @@ function lanternChip(text){
     chip.style.cssText = 'position:fixed;left:50%;top:60%;transform:translateX(-50%);z-index:200;pointer-events:none;white-space:pre-line;text-align:center;max-width:90%;width:max-content;background:var(--panel);border:1px solid var(--gold);color:var(--gold);border-radius:20px;padding:7px 14px;font-size:13px;font-weight:700';
     document.body.appendChild(chip);
   }
+  if(typeof LanternUI!=='undefined') chip.lang = LanternUI.lang();
   chip.textContent = text;
   chip.hidden = false;
   clearTimeout(_lanternChipTimer);

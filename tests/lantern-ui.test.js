@@ -108,6 +108,8 @@ const ART = { v: 1, size: [200, 250], colors: { skin: table(['1', '2', '3', '4',
 global.fetch = async url => {
   if (story.fail) return { ok: false };
   if (url === 'story/hero-art.json') return { ok: true, json: async () => ART };
+  // The screens stay English here, also in Slovak stories: lantern-screen-text.test.js has the translated ones.
+  if (url.startsWith('lantern-ui/')) return { ok: true, json: async () => ({}) };
   const data = JSON.parse(fs.readFileSync(path.join(__dirname, '..', url), 'utf8'));
   // The Lantern Road only in English here; roadLanguage() brings a language of its own.
   if (url === 'story/files.json') data.files = data.files.filter(f => !/^story\/(?!en\/)[a-z]{2}\/text\.json$/.test(f.path));
@@ -299,7 +301,7 @@ async function languageScreens(){
   await press('installFile');
   check('... and "Installed" names it so', h.toasts.includes('Installed: Machové schody'), h.toasts);
   check('a device in Slovak picks Slovak', shows('Machové schody') && !shows(MOSS) && html().includes('lang="sk">Machové schody</p>'), text());
-  check('the row of choices', shows('Story language') && shows('For the text of the stories, on this device only.') &&
+  check('the row of choices', shows('Story language') && shows('For the stories and their screens, on this device only.') &&
     langButtons().join() === '*,en,sk' && shows('Same as this device') && shows('English') && shows('Slovenčina') &&
     html().includes('role="group" aria-label="Story language"'), langButtons().join() + text());
   check('... under the cards, above the size', at('Story language') > at('Machové schody') && at('Story language') < at('Stories use '));

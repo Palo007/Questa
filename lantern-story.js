@@ -907,7 +907,7 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     const weekday = weekdayOf(today);
     const due = tasks.filter(t => t.type === 'daily' && (!t.repeat || !!t.repeat[weekday]));
     const next = EMBER_AT.find(n => n > count);
-    return { strikes: todayStrikes(game, tasks, notes, today, screen && screen.lang),
+    return { strikes: todayStrikes(game, tasks, notes, today, screen && (screen.wording || screen.lang)),
       toNextEmber: L.embersOf(row) >= DAILY_CAP || next === undefined ? null : next - count,
       toFind: found || !book || !book.finds.length ? null : Math.max(1, FIND_AT - count),
       find: found && itsBook ? (itsBook.finds.find(x => x.id === found[1]) || { text: null }).text : null,

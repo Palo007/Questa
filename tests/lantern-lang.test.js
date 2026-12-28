@@ -163,6 +163,7 @@ async function play(){
   const titles = s => see(struck, s).today.strikes.map(x => x.title).sort();
   check('the fixed task titles', same(titles(screen), ['Úloha', 'Všetky denné úlohy dňa'].sort()) &&
     same(titles(), ['A task', 'Every daily of the day'].sort()), [titles(screen), titles()]);
+  check('... in the language of the screens, not of the story', same(titles({ books: screen.books, lang: 'en', wording: 'sk' }), titles(screen)));
   const mine = S.view(struck, books, [{ id: 'gone', title: 'A task', type: 'todo' }], [], now, 'd1', screen).today.strikes;
   check('a task the user typed is not changed', mine.some(x => x.task === 'gone' && x.title === 'A task'), mine);
 }

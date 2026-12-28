@@ -1,6 +1,6 @@
 // Questa app logic — extracted from index.html on 2026-06-24 18:48
 // APP_VERSION is stamped on every edit; it is shown at the bottom of Settings. It must equal sw.js VERSION.
-const APP_VERSION = "v2026.12.28-2033";
+const APP_VERSION = "v2026.12.28-2144";
 // Global diagnostic error ring buffer (2026-07-12): mobile has no console, so
 // capture uncaught errors + promise rejections into a bounded buffer that the
 // full diagnostic export (questaFullDiagnostic) includes. Last 50 only.
@@ -7797,6 +7797,18 @@ function buyShopItem(id){
 function infoIcon(tip){
   return '<span class="infoTip" '+btnA(tr('More info'))+' data-tip="'+esc(tip)+'">&#9432;</span>';
 }
+// The choice of language, on the settings sheet itself
+function langRow(){
+  const chosen = appLangChoice();
+  return '<div class="catSetting">'+
+    '<div class="catSettingMain"><div class="catSettingLabel">'+esc(tr('Language'))+'</div></div>'+
+    '<div class="catSettingDesc">'+esc(tr('For the whole app and the stories, on this device only.'))+'</div>'+
+    '<div class="seg" role="group" aria-label="'+esc(tr('Language'))+'" style="margin-top:8px">'+
+    [['', tr('Same as this device')], ['en', 'English'], ['sk', 'Slovenčina']].map(function(o){
+      return '<button type="button" class="'+(chosen===o[0]?'on':'')+'" aria-pressed="'+(chosen===o[0])+'"'+(o[0]?' lang="'+o[0]+'"':'')+' onclick="chooseAppLang(\''+o[0]+'\')">'+esc(o[1])+'</button>';
+    }).join('')+'</div></div>';
+}
+
 function openSettings(){
   const sheet=document.getElementById('sheet');
   // Fix 4 (plan §4): a background sync can trigger render()/openSettings() while
@@ -7836,6 +7848,7 @@ function openSettings(){
   h+='<button class="catBtn" type="button" onclick="openCat(\'interaction\')"><span class="catIcon">⚙️</span><span class="catLabel">'+esc(tr('Interaction'))+'</span><span class="catChev">›</span></button>';
   h+='<button class="catBtn" type="button" onclick="openCat(\'activityFeed\')"><span class="catIcon">📋</span><span class="catLabel">'+esc(tr('Activity Feed'))+'</span><span class="catChev">›</span></button>';
   h+='</div>';
+  h+=langRow();
   if(typeof lanternRow==="function") h+=lanternRow();
   const syncTip=tr('Sync via Dropbox (your account, no server) keeps this device and your other devices up to date automatically.');
   h+='<div class="colTitle"><h2 style="font-size:13px;flex:none">'+esc(tr('Sync'))+'</h2>'+infoIcon(tr('Sync')+'\n'+syncTip)+'</div>';
@@ -8373,16 +8386,6 @@ function openCat(catKey){
   const cat = CATS[catKey];
   if(!cat) return;
   let h = '<h4>'+cat.icon+' '+esc(tr(cat.title))+'</h4>';
-  if(catKey === 'appearance'){
-    const chosen = appLangChoice();
-    h += '<div class="catSetting">'+
-      '<div class="catSettingMain"><div class="catSettingLabel">'+esc(tr('Language'))+'</div></div>'+
-      '<div class="catSettingDesc">'+esc(tr('For the whole app and the stories, on this device only.'))+'</div>'+
-      '<div class="seg" role="group" aria-label="'+esc(tr('Language'))+'" style="margin-top:8px">'+
-      [['', tr('Same as this device')], ['en', 'English'], ['sk', 'Slovenčina']].map(function(o){
-        return '<button type="button" class="'+(chosen===o[0]?'on':'')+'" aria-pressed="'+(chosen===o[0])+'"'+(o[0]?' lang="'+o[0]+'"':'')+' onclick="chooseAppLang(\''+o[0]+'\')">'+esc(o[1])+'</button>';
-      }).join('')+'</div></div>';
-  }
   cat.settings.forEach(function(s){
     if(s.type === 'toggle'){
       let val;
@@ -8438,7 +8441,7 @@ function openCat(catKey){
 
 // Helper to set toggle values from category modal
 function chooseAppLang(code){
-  setAppLang(code).then(function(){ openSettings(); openCat('appearance'); });
+  setAppLang(code).then(function(){ openSettings(); });
 }
 
 function setCatToggle(key, val){

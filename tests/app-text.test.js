@@ -104,6 +104,11 @@ const settled = () => new Promise(r => setTimeout(r, 5));
   slow.later.forEach(f => f());
   check('a slow file does not hide the page for long', slow.page.style.visibility === '');
 
+  const code = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  const part = (from, to) => code.slice(code.indexOf(from), code.indexOf(to, code.indexOf(from)));
+  check('the language choice is on the settings sheet', part('function openSettings(){', 'function openCat(').includes('h+=langRow();'));
+  check('and not in a category', !part('function openCat(', 'function chooseAppLang(').includes('chooseAppLang('));
+
   console.log(failed ? failed + ' failed' : 'all passed');
   process.exit(failed ? 1 : 0);
 })();

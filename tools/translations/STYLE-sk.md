@@ -28,7 +28,7 @@ Status: names, glossary and tone approved by the user on 2026-12-28 (sample: pro
 | Lantern of the First Mile | Lampáš prvej míle | |
 | the stranger | pocestný | |
 | Ysolde / Perrin / Obb | Izolda / Perrin / Obb | Izolda is the Slovak form |
-| Warrior, Mage, Ranger, Bard | bojovník, mág, hraničiar, bard | the class names on the screens stay English until T7 |
+| Warrior, Mage, Ranger, Bard | bojovník, mág, hraničiar, bard | also on the screens (`lantern-ui/sk.json`) |
 | Stand Firm, Foresight, Pathfinding, Rally | Pevný postoj, Predvídavosť, Cit pre cestu, Spoločnými silami | |
 | fox, fox cub / heron | líška, malá líška / volavka | |
 | ward | ochranná páska, páska | "Keď {wardIf}, tak {wardThen}." The player writes in the first person |

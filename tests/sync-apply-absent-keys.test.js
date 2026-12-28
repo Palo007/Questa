@@ -18,6 +18,7 @@
 //
 // Run: node tests/sync-apply-absent-keys.test.js  (also run by node tests/run.js)
 
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 let src = fs.readFileSync(path.join(__dirname, '../sync.js'), 'utf8');

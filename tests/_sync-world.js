@@ -1,6 +1,7 @@
 // Simulated devices with one simulated Dropbox, for the sync tests: the real _syncNowAttempt,
 // _pushWithConflictRetry and merge run on each. QUESTA_SYNC_JS=/path/sync.js runs a test against
 // another version, QUESTA_SYNC_JS2 gives every second device a different one (mixed versions).
+require('./_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const read = f => fs.readFileSync(f, 'utf8').replace(/\/\* BEGIN_BOOT_GATE \*\/[\s\S]*?\/\* END_BOOT_GATE \*\//, '').replace(/\r?\nsyncInit\(\);\s*$/, '\n');
 const FILE = process.env.QUESTA_SYNC_JS || path.join(__dirname, '../sync.js');

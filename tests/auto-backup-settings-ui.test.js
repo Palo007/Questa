@@ -12,6 +12,7 @@
 //
 // Run: node tests/auto-backup-settings-ui.test.js  (also run by node tests/run.js)
 
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 const appSrc = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');
@@ -35,10 +36,10 @@ assert('openOpt autoBackup renders optTier checkboxes',
   /optTier.*setAutoBackupTiers/.test(appSrc));
 
 assert('openOpt autoBackup has 4 tier entries (fourHour, daily, weekly, monthly)',
-  /\['fourHour','4-hourly'/.test(appSrc) &&
-  /\['daily','Daily'/.test(appSrc) &&
-  /\['weekly','Weekly'/.test(appSrc) &&
-  /\['monthly','Monthly'/.test(appSrc));
+  /\['fourHour',trKey\('backup\|4-hourly'\)/.test(appSrc) &&
+  /\['daily',trKey\('backup\|Daily'\)/.test(appSrc) &&
+  /\['weekly',trKey\('backup\|Weekly'\)/.test(appSrc) &&
+  /\['monthly',trKey\('backup\|Monthly'\)/.test(appSrc));
 
 assert('setAutoBackupTiers function exists',
   /function setAutoBackupTiers\(patch\)/.test(appSrc));

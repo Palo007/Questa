@@ -1,5 +1,6 @@
 // lantern-sync.test.js -- the sync step of the shared story game: fake devices over one fake Dropbox.
 // Real lantern.js, lantern-store.js and sync.js. Run: node tests/lantern-sync.test.js
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const L = require('../lantern.js'), Story = require('../lantern-story.js');
 const source = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');

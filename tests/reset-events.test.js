@@ -2,6 +2,7 @@
 // Verifies syncEventsDeleteDevice() lists /events and deletes ONLY the matching
 // device's files (and tolerates a 409 path/not_found), so a reset cannot leave
 // stale event files in Dropbox to be re-pulled into the Activity Feed.
+require('./_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 let src = fs.readFileSync(path.join(__dirname, '../sync.js'), 'utf8');

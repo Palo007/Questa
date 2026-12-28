@@ -264,7 +264,7 @@ async function pages(){
   await press('pick'); await press('class');
   slovak('the road', 'Dnes', 'Cesta lampášov', '1 iskra', 'Otvoriť ďalšiu scénu (1 iskra)', 'Prejdené scény: ');
   await press('hero');
-  slovak('the hero', 'Cnosti', 'Úlohy do ďalšieho bodu: 0 z 12', 'Tvoje návyky a denné úlohy', 'Spomienky', 'Tvoja postava, ');
+  slovak('the hero', 'Cnosti', 'Úlohy do ďalšieho bodu: 0 z 12', 'Tvoje zvyky a denné úlohy', 'Spomienky', 'Tvoja postava, ');
   await press('chronicle');
   slovak('the chronicle', 'Kronika', 'Tvoja voľba: ');
 
@@ -284,7 +284,7 @@ async function pages(){
     'Kúpiť za ');
   await press('stories');
   await press('fold', e => e.getAttribute('data-part') === 'about');
-  slovak('the stories', 'Tento príbeh práve hráš.', 'Jazyk príbehov', 'Pre príbehy a ich obrazovky, iba v tomto zariadení.',
+  slovak('the stories', 'Tento príbeh práve hráš.', 'Jazyk', 'Pre celú aplikáciu aj príbehy, iba v tomto zariadení.',
     'Je súčasťou Questy.', 'Nainštalovať príbeh zo súboru', 'O príbehu');
   h.questions.length = 0; h.yes = false;
   await press('fold', e => e.getAttribute('data-part') === 'manage');
@@ -317,7 +317,7 @@ async function pages(){
 
   await press('stories');
   await press('storyLang', e => e.getAttribute('data-code') === 'en');
-  check('English chosen: English screens', shows('Story language') && shows('You are playing this story.') &&
+  check('English chosen: English screens', shows('For the whole app and the stories, on this device only.') && shows('You are playing this story.') &&
     html().startsWith('<div class="lt-page"><div'), text());
   await press('storyLang', e => e.getAttribute('data-code') === '');
   check('the screens tell the app their language', UI.lang() === 'sk', UI.lang());

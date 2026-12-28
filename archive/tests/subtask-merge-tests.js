@@ -4,6 +4,7 @@
 // Same vm-sandbox pattern as cron-merge-tests.js / sync-fixes-tests.js (loads
 // sync.js only — app.js's toggleSub/saveTask stamping is NOT exercised here,
 // only the pure sync.js merge functions they feed).
+require('../../tests/_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const code = fs.readFileSync(path.join(__dirname, '..', '..', 'sync.js'), 'utf8');
 const ctx = {

@@ -1,6 +1,6 @@
 // ============================================================================
 // sync.js — Dropbox-backed cross-device sync for Questa
-// build: v2026.12.28-1620   (the version stamp; sw.js refuses another one)
+// build: v2026.12.28-1847   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // Loads AFTER app.js (see index.html). References app.js globals directly:
 // S, save, uid, idbOpen, toast, render, esc, STORE_KEY. Every entry point that
@@ -174,7 +174,7 @@ async function syncConnect(keepPendingForcePush){
     location.href = "https://www.dropbox.com/oauth2/authorize?" + params.toString();
   }catch(e){
     syncCfgSave({ lastError: "connect failed: " + (e && e.message || e) });
-    if(typeof toast === "function") toast("Dropbox connect failed");
+    if(typeof toast === "function") toast(tr("Dropbox connect failed"));
   }
 }
 
@@ -220,7 +220,7 @@ async function syncHandleRedirect(){
       // in any bookmark or PWA shortcut made from there, and in the Referer of every
       // later outbound request, across every future reload.
       try{ history.replaceState(null, "", location.pathname); }catch(e){}
-      if(typeof toast === "function") toast("Dropbox was not connected");
+      if(typeof toast === "function") toast(tr("Dropbox was not connected"));
     }
     return;
   }
@@ -281,9 +281,9 @@ async function syncHandleRedirect(){
       throw new Error("could not save the Dropbox tokens (storage full?) — free some space and connect again");
     }
     if(!_sameAccount) _lanternUnlinkNow();
-    if(typeof toast === "function") toast("Dropbox connected");
+    if(typeof toast === "function") toast(tr("Dropbox connected"));
     if(pendingForcePush){
-      if(typeof toast === "function") toast("Performing initial force push\u2026");
+      if(typeof toast === "function") toast(tr("Performing initial force push\u2026"));
       syncForcePush();
     } else {
       syncNow();
@@ -292,12 +292,12 @@ async function syncHandleRedirect(){
     try{ localStorage.removeItem(PKCE_KEY); }catch(e2){}
     localStorage.removeItem("questa.sync.pendingForcePush"); // never leave a sticky force-push intent behind on failure
     syncCfgSave({ lastError: "connect failed: " + (e && e.message || e) });
-    if(typeof toast === "function") toast("Dropbox connect failed");
+    if(typeof toast === "function") toast(tr("Dropbox connect failed"));
   }
 }
 
 // ---- 2.7 syncToken() — valid access token, refreshing as needed -----------
-const SYNC_LOST_TEXT = "Dropbox connection lost — connect again in Settings";
+const SYNC_LOST_TEXT = trKey("Dropbox connection lost — connect again in Settings");
 async function syncToken(forceRefresh){
   const cfg = syncCfg();
   if(!cfg.refreshToken) throw new Error("not connected");
@@ -320,7 +320,7 @@ async function syncToken(forceRefresh){
   if(!res.ok || !data.access_token){
     if(data && data.error === "invalid_grant"){
       syncCfgSave({ enabled: false, lastError: SYNC_LOST_TEXT });
-      if(typeof toast === "function") toast(SYNC_LOST_TEXT);
+      if(typeof toast === "function") toast(tr(SYNC_LOST_TEXT));
       throw new Error(SYNC_LOST_TEXT);
     }
     throw new HttpError((data && (data.error_description || data.error)) || ("refresh failed: " + res.status), res.status, _retryAfterMs(res));
@@ -2658,15 +2658,15 @@ async function syncUploadBackupBlob(blob){
 // showExportChooser). Mirrors exportShare()/exportSaveDevice() there, but
 // lives here since it needs the Dropbox upload machinery above.
 function exportSaveDropbox(blob, filename, eventCount){
-  if(typeof toast === "function") toast("Uploading backup to Dropbox\u2026");
+  if(typeof toast === "function") toast(tr("Uploading backup to Dropbox\u2026"));
   const still = typeof sheetStep === "function" ? sheetStep() : () => true;   // another sheet may be open by the end
   syncUploadBackupBlob(blob).then(() => {
     if(typeof checkExportStaleness === "function") checkExportStaleness();
-    if(typeof toast === "function") toast("Backup saved to Dropbox" + (eventCount ? (" (" + eventCount + " events)") : ""));
+    if(typeof toast === "function") toast(eventCount ? trn("Backup saved to Dropbox ({n} events)", "Backup saved to Dropbox ({n} events)", eventCount) : tr("Backup saved to Dropbox"));
     if(typeof logEvent === "function") logEvent({ kind: "export", taskTitle: "Export Data", notes: "Saved backup to Dropbox" });
     if(typeof closeSheet === "function" && still()) closeSheet();
   }).catch(e => {
-    if(typeof toast === "function") toast("Dropbox backup failed: " + _syncErrText(e));
+    if(typeof toast === "function") toast(tr("Dropbox backup failed: {error}", {error: syncShownError(_syncErrText(e))}));
   });
 }
 
@@ -3452,7 +3452,7 @@ async function syncEventsPush(opts){
   // T1: Surface blocked push to user
   if(anyBlocked){
     const msg = 'Sync blocked: ' + Object.keys(pushBlocked).length + ' month file(s) would shrink. Use "Force Push Events" in Settings to override.';
-    if(typeof toast === "function") toast(msg);
+    if(typeof toast === "function") toast(trn("Sync blocked: {n} month file(s) would shrink. Use \"Force Push Events\" in Settings to override.", "Sync blocked: {n} month file(s) would shrink. Use \"Force Push Events\" in Settings to override.", Object.keys(pushBlocked).length));
     return msg;
   }
 }
@@ -3720,13 +3720,13 @@ function scheduleSync(){
 
 // ---- 4.x Settings UI helpers (used by app.js's openSettings()) ------------
 function syncRelativeTime(ms){
-  if(!ms) return 'never';
+  if(!ms) return tr('never');
   const s = Math.max(0, Math.floor((Date.now()-ms)/1000));
-  if(s<10) return 'just now';
-  if(s<60) return s+'s ago';
-  const m = Math.floor(s/60); if(m<60) return m+'m ago';
-  const h = Math.floor(m/60); if(h<24) return h+'h ago';
-  const d = Math.floor(h/24); return d+'d ago';
+  if(s<10) return tr('just now');
+  if(s<60) return tr('{n}s ago', {n: s});
+  const m = Math.floor(s/60); if(m<60) return tr('{n}m ago', {n: m});
+  const h = Math.floor(m/60); if(h<24) return tr('{n}h ago', {n: h});
+  const d = Math.floor(h/24); return tr('{n}d ago', {n: d});
 }
 function syncRefreshSettingsUI(){
   try{
@@ -3745,23 +3745,90 @@ function syncRefreshSettingsUI(){
 function confirmSyncDisconnect(){
   const proceed = () => {
     syncDisconnect();
-    if(typeof toast==="function") toast('Dropbox disconnected');
+    if(typeof toast==="function") toast(tr('Dropbox disconnected'));
     if(typeof openSettings==="function") openSettings();
   };
   if(typeof confirmDialog==="function"){
-    confirmDialog('Disconnect Dropbox', 'Stop syncing this device? Local data is kept; other devices keep their own copy.').then(ok=>{ if(ok) proceed(); });
+    confirmDialog(tr('Disconnect Dropbox'), tr('Stop syncing this device? Local data is kept; other devices keep their own copy.')).then(ok=>{ if(ok) proceed(); });
   } else {
     proceed();
   }
+}
+// A sync or backup message in the app's language, for the screen. The messages are stored, logged and
+// compared in English; one that is not known here (a technical one) is shown as it is.
+function syncShownError(message){
+  const msg = String(message);
+  const known = [
+    trKey("Dropbox connection lost — connect again in Settings"),
+    trKey("Dropbox did not answer in time — the next sync tries again"),
+    trKey("could not save the Dropbox tokens (storage full?) — free some space and connect again"),
+    trKey("not connected"),
+    trKey("not connected to Dropbox"),
+    trKey("the Dropbox connection changed"),
+    trKey("merge produced invalid state; sync aborted"),
+    trKey("base snapshot write failed — sync degraded"),
+    trKey("sync conflict — retry later"),
+    trKey("upload conflict: rev"),
+    trKey("could not read this device's copy of the last sync — the next sync tries again. If this stays, close and reopen the app, twice if needed"),
+    trKey("nothing in Dropbox yet to pull"),
+    trKey("remote corrupt"),
+    trKey("remote corrupt — force pull aborted, local data untouched"),
+    trKey("the safety copy could not be saved — force pull aborted, local data untouched"),
+    trKey("another tab saved at the same moment — nothing was replaced, force pull again"),
+    trKey("Dropbox data was written by a newer Questa. Update this device."),
+    trKey("event log could not be read"),
+    trKey("backup skipped: the history could not be read"),
+    trKey("fourHour backup was saved, but its time was not: the storage of this browser is full"),
+    trKey("daily backup was saved, but its time was not: the storage of this browser is full"),
+    trKey("weekly backup was saved, but its time was not: the storage of this browser is full"),
+    trKey("monthly backup was saved, but its time was not: the storage of this browser is full")
+  ];
+  if(known.indexOf(msg) >= 0) return tr(msg);
+  let m = /^(fourHour|daily|weekly|monthly) backup failed: ([\s\S]*)$/.exec(msg);
+  if(m){
+    const values = {error: syncShownError(m[2])};
+    if(m[1] === "fourHour") return tr("fourHour backup failed: {error}", values);
+    if(m[1] === "daily") return tr("daily backup failed: {error}", values);
+    if(m[1] === "weekly") return tr("weekly backup failed: {error}", values);
+    return tr("monthly backup failed: {error}", values);
+  }
+  m = /^Sync blocked: (\d+) month file\(s\) would shrink\. Use "Force Push Events" in Settings to override\.$/.exec(msg);
+  if(m) return trn("Sync blocked: {n} month file(s) would shrink. Use \"Force Push Events\" in Settings to override.", "Sync blocked: {n} month file(s) would shrink. Use \"Force Push Events\" in Settings to override.", Number(m[1]));
+  m = /^Dropbox is rate limiting this app — try again in (\d+)s$/.exec(msg);
+  if(m) return tr("Dropbox is rate limiting this app — try again in {n}s", {n: m[1]});
+  m = /^events of ([\s\S]*) could not be stored$/.exec(msg);
+  if(m) return tr("events of {file} could not be stored", {file: m[1]});
+  const after = prefix => msg.indexOf(prefix) === 0 ? msg.slice(prefix.length) : null;
+  let rest;
+  if((rest = after("connect failed: ")) !== null) return tr("connect failed: {error}", {error: syncShownError(rest)});
+  if((rest = after("force push failed: ")) !== null) return tr("force push failed: {error}", {error: syncShownError(rest)});
+  if((rest = after("force pull failed: ")) !== null) return tr("force pull failed: {error}", {error: syncShownError(rest)});
+  if((rest = after("event force push failed: ")) !== null) return tr("event force push failed: {error}", {error: syncShownError(rest)});
+  if((rest = after("event sync failed: ")) !== null) return tr("event sync failed: {error}", {error: syncShownError(rest)});
+  if((rest = after("backup failed: ")) !== null) return tr("backup failed: {error}", {error: syncShownError(rest)});
+  if((rest = after("Dropbox backup upload failed: ")) !== null) return tr("Dropbox backup upload failed: {error}", {error: rest});
+  if((rest = after("download failed: ")) !== null) return tr("download failed: {error}", {error: rest});
+  if((rest = after("upload failed: ")) !== null) return tr("upload failed: {error}", {error: rest});
+  if((rest = after("delete failed: ")) !== null) return tr("delete failed: {error}", {error: rest});
+  if((rest = after("list failed: ")) !== null) return tr("list failed: {error}", {error: rest});
+  if((rest = after("refresh failed: ")) !== null) return tr("refresh failed: {status}", {status: rest});
+  if((rest = after("token exchange failed: ")) !== null) return tr("token exchange failed: {status}", {status: rest});
+  return msg;
 }
 // The force functions record their outcome in lastError instead of throwing.
 function _toastForceResult(what, done){
   if(typeof toast!=="function") return;
   const err = syncCfg().lastError;
-  if(!err) toast(done);
+  const pull = what === 'Force pull';
+  if(!err) toast(tr(done));
   // the data did arrive; only the merge base could not be stored
-  else if(err.indexOf("base snapshot") === 0) toast(done + ", but " + err);
-  else toast(what + ' failed: ' + err.replace(/^force (push|pull) failed: /, ''));
+  else if(err.indexOf("base snapshot") === 0){
+    const values = {error: syncShownError(err)};
+    toast(pull ? tr("This device now matches Dropbox, but {error}", values) : tr("Dropbox now matches this device, but {error}", values));
+  } else {
+    const values = {error: syncShownError(err.replace(/^force (push|pull) failed: /, ''))};
+    toast(pull ? tr("Force pull failed: {error}", values) : tr("Force push failed: {error}", values));
+  }
 }
 // Force push is destructive (it can permanently discard other devices' not-
 // yet-synced changes), so unlike confirmSyncDisconnect above it does NOT
@@ -3769,7 +3836,7 @@ function _toastForceResult(what, done){
 // any reason — refusing is the safe default for a hard-to-undo action.
 async function confirmForcePush(){
   if(typeof confirmDialog!=="function"){
-    if(typeof toast==="function") toast('Force push unavailable right now (confirmation dialog missing).');
+    if(typeof toast==="function") toast(tr('Force push unavailable right now (confirmation dialog missing).'));
     return;
   }
   // Surface the local event count so the user has a signal for whether THIS
@@ -3786,20 +3853,20 @@ async function confirmForcePush(){
     try{ const c = await countEvents(); if(typeof c === "number" && !isNaN(c)) n = c; }
     catch(e){ n = null; }
   }
-  let text = "This replaces the data in Dropbox with what's on THIS device. Your other devices take it over at their next sync: tasks that are missing here are deleted there too. This cannot be undone.";
+  let text = tr("This replaces the data in Dropbox with what's on THIS device. Your other devices take it over at their next sync: tasks that are missing here are deleted there too. This cannot be undone.");
   if(n !== null){
-    text += " This device has " + n + " local event" + (n === 1 ? "" : "s") + ".";
+    text += " " + trn("This device has {n} local event.", "This device has {n} local events.", n);
     // Advisory only, not a hard gate: below this, THIS device's own event
     // history looks thin, which can mean it hasn't been the synced device in
     // a while -- worth a second look before overwriting Dropbox's state.
     if(n < 50){
-      text += " If that looks low, it may not be the most up-to-date device.";
+      text += " " + tr("If that looks low, it may not be the most up-to-date device.");
     }
   }
-  confirmDialog('Force push — overwrite Dropbox?', text).then(ok=>{
+  confirmDialog(tr('Force push — overwrite Dropbox?'), text).then(ok=>{
     if(!ok) return;
-    if(typeof toast==="function") toast('Pushing this device\'s data to Dropbox\u2026');
-    return syncForcePush().then(()=>_toastForceResult('Force push', 'Dropbox now matches this device'));
+    if(typeof toast==="function") toast(tr("Pushing this device's data to Dropbox\u2026"));
+    return syncForcePush().then(()=>_toastForceResult('Force push', trKey('Dropbox now matches this device')));
   });
 }
 // F4 (2026-08-18): the shrink-block toast tells the user to press "Force Push Events"
@@ -3809,14 +3876,14 @@ async function confirmForcePush(){
 // below stays calm for that reason -- do not reuse confirmForcePush's warning text.
 async function confirmEventsForcePush(){
   if(typeof confirmDialog!=="function"){
-    if(typeof toast==="function") toast('Force push unavailable right now (confirmation dialog missing).');
+    if(typeof toast==="function") toast(tr('Force push unavailable right now (confirmation dialog missing).'));
     return;
   }
-  let text = "This re-uploads this device's event history to Dropbox, overriding a blocked push. Event files only ever get added together, so nothing on your other device can be deleted by this.";
+  let text = tr("This re-uploads this device's event history to Dropbox, overriding a blocked push. Event files only ever get added together, so nothing on your other device can be deleted by this.");
   try{
     const _blocked = Object.keys((syncCfg().evtPushBlocked) || {}).length;
     if(_blocked > 0){
-      text += " " + _blocked + " month file" + (_blocked === 1 ? " is" : "s are") + " blocked right now.";
+      text += " " + trn("{n} month file is blocked right now.", "{n} month files are blocked right now.", _blocked);
     }
   }catch(e){ /* advisory only, never block the dialog */ }
   // 2026-09-19: the call was bare \u2014 the returned promise was dropped, so a
@@ -3825,15 +3892,15 @@ async function confirmEventsForcePush(){
   // the button the shrink-block toast tells people to press, so "nothing further
   // happened" reads as success. Report both outcomes, and record a failure the
   // same way syncEventsSync does so Settings can show it.
-  return confirmDialog('Force Push Events?', text).then(ok=>{
+  return confirmDialog(tr('Force Push Events?'), text).then(ok=>{
     if(!ok) return;
-    if(typeof toast==="function") toast('Re-uploading events to Dropbox\u2026');
+    if(typeof toast==="function") toast(tr('Re-uploading events to Dropbox\u2026'));
     return syncEventsForcePush().then(()=>{
-      if(typeof toast==="function") toast('Event history re-uploaded to Dropbox.');
+      if(typeof toast==="function") toast(tr('Event history re-uploaded to Dropbox.'));
     }).catch(e=>{
       const msg = (e && e.message) || String(e);
       try{ syncCfgSave({ lastError: "event force push failed: " + msg }); }catch(_){}
-      if(typeof toast==="function") toast('Force push failed: ' + msg);
+      if(typeof toast==="function") toast(tr('Force push failed: {error}', {error: syncShownError(msg)}));
     });
   });
 }
@@ -3846,21 +3913,21 @@ async function confirmEventsForcePush(){
 // since it is equally destructive to whatever is already in Dropbox.
 function confirmConnectForForcePush(){
   if(typeof confirmDialog!=="function"){
-    if(typeof toast==="function") toast('Connect & Force Push unavailable right now (confirmation dialog missing).');
+    if(typeof toast==="function") toast(tr('Connect & Force Push unavailable right now (confirmation dialog missing).'));
     return;
   }
   confirmDialog(
-    'Connect and overwrite Dropbox?',
-    "This connects to Dropbox and IMMEDIATELY overwrites the remote backup with THIS device's data, skipping the normal merge. Anything already saved in Dropbox will be permanently lost. This cannot be undone."
+    tr('Connect and overwrite Dropbox?'),
+    tr("This connects to Dropbox and IMMEDIATELY overwrites the remote backup with THIS device's data, skipping the normal merge. Anything already saved in Dropbox will be permanently lost. This cannot be undone.")
   ).then(ok=>{
     if(!ok) return;
     try{
       localStorage.setItem("questa.sync.pendingForcePush", "true");
     }catch(e){
-      if(typeof toast==="function") toast('Could not start connect (storage unavailable).');
+      if(typeof toast==="function") toast(tr('Could not start connect (storage unavailable).'));
       return;
     }
-    if(typeof toast==="function") toast('Connecting to Dropbox\u2026');
+    if(typeof toast==="function") toast(tr('Connecting to Dropbox\u2026'));
     syncConnect(true);
   });
 }
@@ -3869,21 +3936,21 @@ function confirmConnectForForcePush(){
 // the same hard confirmation gate.
 function confirmForcePull(){
   if(typeof confirmDialog!=="function"){
-    if(typeof toast==="function") toast('Force pull unavailable right now (confirmation dialog missing).');
+    if(typeof toast==="function") toast(tr('Force pull unavailable right now (confirmation dialog missing).'));
     return;
   }
   confirmDialog(
-    'Force pull — overwrite this device?',
-    "This replaces what's on THIS device with whatever is in Dropbox. Anything on this device that hasn't synced yet will be lost. A copy of this device is saved first; to go back, use Restore Snapshot in Settings.\n\nNote: a Force Push from another device reaches this one at its next normal sync, so you rarely need this. Only what was changed here after that push stays."
+    tr('Force pull — overwrite this device?'),
+    tr("This replaces what's on THIS device with whatever is in Dropbox. Anything on this device that hasn't synced yet will be lost. A copy of this device is saved first; to go back, use Restore Snapshot in Settings.\n\nNote: a Force Push from another device reaches this one at its next normal sync, so you rarely need this. Only what was changed here after that push stays.")
   ).then(async ok=>{
     if(!ok) return;
     if(_syncInFlight){   // F10: this can take a while, and what the user does meanwhile would be lost
-      if(typeof toast==="function") toast('Waiting for the running sync\u2026');
+      if(typeof toast==="function") toast(tr('Waiting for the running sync\u2026'));
       while(_syncInFlight) await _syncInFlight.catch(() => {});
-      if(!(await confirmDialog('Force pull now?', "The running sync is finished. Anything you changed on this device in the meantime will be replaced too."))) return;
+      if(!(await confirmDialog(tr('Force pull now?'), tr("The running sync is finished. Anything you changed on this device in the meantime will be replaced too.")))) return;
     }
-    if(typeof toast==="function") toast('Pulling Dropbox\'s data onto this device\u2026');
-    return syncForcePull().then(()=>_toastForceResult('Force pull', 'This device now matches Dropbox'));
+    if(typeof toast==="function") toast(tr("Pulling Dropbox's data onto this device\u2026"));
+    return syncForcePull().then(()=>_toastForceResult('Force pull', trKey('This device now matches Dropbox')));
   });
 }
 
@@ -3986,7 +4053,7 @@ function syncInit(){
                   }
                   // Surface to user: toast + persistent Settings note
                   if(typeof toast === "function"){
-                    toast('Sync repaired: upload watermark was in the future (' + new Date(watermark).toISOString() + '). Reset to ' + new Date(resetTo).toISOString() + '. Events will upload on next sync.');
+                    toast(tr('Sync repaired: upload watermark was in the future ({was}). Reset to {now}. Events will upload on next sync.', {was: new Date(watermark).toISOString(), now: new Date(resetTo).toISOString()}));
                   }
                   // Persistent Settings note - store in localStorage for Settings to read
                   try{

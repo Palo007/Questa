@@ -7,6 +7,7 @@
 // Imports the real helpers from app.js via the same sandbox-boot strip the
 // other tests use (top diagnostic window block needs real DOM).
 
+require('./_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 let src = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');

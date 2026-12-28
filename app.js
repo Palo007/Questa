@@ -1,6 +1,6 @@
 // Questa app logic — extracted from index.html on 2026-06-24 18:48
 // APP_VERSION is stamped on every edit; it is shown at the bottom of Settings. It must equal sw.js VERSION.
-const APP_VERSION = "v2026.12.28-1620";
+const APP_VERSION = "v2026.12.28-1847";
 // Global diagnostic error ring buffer (2026-07-12): mobile has no console, so
 // capture uncaught errors + promise rejections into a bounded buffer that the
 // full diagnostic export (questaFullDiagnostic) includes. Last 50 only.
@@ -10,6 +10,88 @@ if(typeof window!=="undefined"){
   window.addEventListener("error", function(e){ _qDiagPush("error", {message:e.message, src:e.filename, line:e.lineno, col:e.colno, stack:(e.error&&e.error.stack)||null}); });
   window.addEventListener("unhandledrejection", function(e){ _qDiagPush("unhandledrejection", {reason:(e.reason&&(e.reason.stack||e.reason.message))||String(e.reason)}); });
 }
+
+/* APP_TEXT */
+// The wording of the app. The English sentence in the code is the key of its translation in app-text/LL.json (the same
+// file as in the Android app); without one the English is shown. A value of that file is a text, or {one, few, other} by
+// the number {n}. One English word that needs two translations gets a context: tr("difficulty|Log") shows "Log".
+// Anything that is saved, synced, exported, logged or compared stays English: never tr() there. A table that is built
+// when the page loads holds trKey("...") and goes through tr() where it is shown: the translation comes a moment later.
+// Values and texts are plain text: esc() them where they go into HTML.
+const APP_LANG_KEY = "questa.storyLang.v1";   // this device only; also the language of the stories (lantern-ui.js)
+const APP_LANGS = ["sk"];   // each has its app-text/LL.json, also in sw.js
+let _appWords = null, _appLangChoice = null;
+function appLangChoice(){
+  if(_appLangChoice === null){
+    try{ _appLangChoice = localStorage.getItem(APP_LANG_KEY) || ""; }catch(_){ _appLangChoice = ""; }
+    if(!/^([a-z]{2})?$/.test(_appLangChoice)) _appLangChoice = "";
+  }
+  return _appLangChoice;
+}
+function _appLangDevice(){
+  const n = typeof navigator === "undefined" ? {} : navigator;
+  return (n.languages && n.languages.length ? Array.from(n.languages) : n.language ? [n.language] : []).map(l => String(l).replace(/_/g, "-"));
+}
+function _appLangOf(locale){ return locale.split("-")[0].toLowerCase(); }
+function _appLangWanted(){
+  const has = ["en"].concat(APP_LANGS), choice = appLangChoice();
+  return has.includes(choice) ? choice : _appLangDevice().map(_appLangOf).find(l => has.includes(l)) || "en";
+}
+function appLang(){ return _appWords ? _appWords.lang : "en"; }
+// For dates and numbers: undefined = as the device, unless the user chose a language; then the device's own kind of it (en-GB).
+function appLocale(){
+  const c = appLangChoice();
+  return c === "en" || APP_LANGS.includes(c) ? _appLangDevice().find(l => _appLangOf(l) === c) || c : undefined;
+}
+function trKey(text){ return text; }
+function _appSentence(one, other, values){
+  const n = values.n, count = "count" in values ? values.count : n, entry = _appWords && _appWords.texts.get(other);
+  let text = entry || (count === 1 ? one : other).replace(/^[a-z][a-z ]*\|/, "");
+  if(typeof text !== "string") text = text[count === 1 ? "one" : count >= 2 && count <= 4 && count % 1 === 0 ? "few" : "other"] || text.other;
+  return text.replace(/\{([^{}]+)\}/g, (all, name) => Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : all);
+}
+function tr(text, values){ return _appSentence(text, text, values || {}); }
+// one, other: the English for 1 and for other numbers. {n} is the number; when it is shown in another way, count is it.
+function trn(one, other, values){ return _appSentence(one, other, typeof values === "number" ? { n: values } : values); }
+// index.html: data-tr = its text is a key, or the key is its value; data-tr-attr="title,placeholder" = these attributes are.
+function _appStaticTexts(){
+  if(typeof document === "undefined" || !document.querySelectorAll) return;
+  if(document.documentElement) document.documentElement.lang = appLang();
+  document.querySelectorAll("[data-tr],[data-tr-attr]").forEach(el => {
+    const en = el._trEnglish || (el._trEnglish = { text: el.getAttribute("data-tr") || el.textContent.trim(), attrs: {} });
+    if(el.hasAttribute("data-tr")) el.textContent = tr(en.text);
+    (el.getAttribute("data-tr-attr") || "").split(",").filter(Boolean).forEach(a => {
+      if(!(a in en.attrs)) en.attrs[a] = el.getAttribute(a) || "";
+      el.setAttribute(a, tr(en.attrs[a]));
+    });
+  });
+}
+function _loadAppWords(){
+  const lang = _appLangWanted();
+  if(lang === appLang()) return Promise.resolve(false);
+  const load = lang === "en" ? Promise.resolve(null)
+    : fetch("app-text/" + lang + ".json").then(r => { if(!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
+  return load.then(got => {
+    if(lang !== _appLangWanted()) return false;   // chosen anew meanwhile
+    _appWords = got ? { lang: lang, texts: new Map(Object.entries(got.texts)) } : null;
+    _appStaticTexts();
+    return true;
+  }).catch(e => { console.warn("app texts", e); return false; });
+}
+function setAppLang(code){
+  _appLangChoice = code;
+  try{ localStorage.setItem(APP_LANG_KEY, code); }catch(_){ /* it lasts until the app is closed */ }
+  if(typeof LanternUI !== "undefined" && LanternUI.choose) LanternUI.choose(code);
+  return _loadAppWords().then(() => { if(typeof render === "function") render(); });
+}
+// The first texts: the page stays hidden for a moment instead of showing English first.
+if(typeof document !== "undefined" && typeof fetch === "function" && _appLangWanted() !== "en"){
+  const page = document.documentElement, show = () => { if(page) page.style.visibility = ""; };
+  if(page) page.style.visibility = "hidden";
+  setTimeout(show, 1500);
+  _loadAppWords().then(did => { try{ if(did && typeof render === "function") render(); }finally{ show(); } }).catch(e => console.warn("app texts", e));
+}
+/* END_APP_TEXT */
 
 // Long-press delay (ms) before a stationary touch on a card is treated as a drag
 // pickup rather than a scroll. Configurable in Settings (S.prefs.dragDelay), default 100.
@@ -38,12 +120,12 @@ function confirmDialog(title, text, yes, no, lang) {
     }
 
     if(_closeDialog) _closeDialog();
-    titleEl.textContent = title || 'Are you sure?';
+    titleEl.textContent = title || tr('Are you sure?');
     textEl.textContent = text || '';
     noBtn.style.display = ''; // Show cancel button
-    yesBtn.textContent = yes || 'Yes';
-    noBtn.textContent = no || 'Cancel';
-    overlay.lang = lang || 'en';   // of a question of the story screens
+    yesBtn.textContent = yes || tr('Yes');
+    noBtn.textContent = no || tr('Cancel');
+    overlay.lang = lang || appLang();   // of a question of the story screens
     overlay.classList.add('show');
     try{ noBtn.focus(); }catch(e){}   // keys must not reach the field behind the question
 
@@ -75,13 +157,14 @@ function alertDialog(title, text, html) {
     }
 
     if(_closeDialog) _closeDialog();
-    titleEl.textContent = title || 'Info';
+    titleEl.textContent = title || tr('Info');
     // If an HTML body was provided (e.g. a structured import summary), render it
     // as markup; otherwise fall back to the safe plain-text path.
     if (html) { textEl.innerHTML = html; }
     else { textEl.textContent = text || ''; }
     noBtn.style.display = 'none'; // Hide cancel button
-    yesBtn.textContent = 'OK';
+    yesBtn.textContent = tr('OK');
+    overlay.lang = appLang();
     overlay.classList.add('show');
     try{ yesBtn.focus(); }catch(e){}   // keys must not reach the field behind the notice
 
@@ -89,7 +172,7 @@ function alertDialog(title, text, html) {
       _closeDialog = null;
       overlay.classList.remove('show');
       noBtn.style.display = ''; // Restore default display
-      yesBtn.textContent = 'Yes';
+      yesBtn.textContent = tr('Yes');
       yesBtn.onclick = null;
       resolve();
     };
@@ -279,7 +362,7 @@ function migrate(s){ const f=freshState();
     out.prefs.autoBackupEnabled = _ab;
     if(_ebd===14 && !out.prefs.autoBackupMigratedToast){
       out.prefs.autoBackupMigratedToast = true;
-      setTimeout(function(){ try{ toast('Auto-backup upgraded to Monthly tier'); }catch(e){} }, 600);
+      setTimeout(function(){ try{ toast(tr('Auto-backup upgraded to Monthly tier')); }catch(e){} }, 600);
     }
   }
   if(Array.isArray(out.tasks)){ out.tasks.forEach(normalizeTaskReminders); }
@@ -406,9 +489,9 @@ function checkStorageWarning(){
       if(_storageWarnLevel !== shown) return;
       try{ localStorage.setItem("questa.storageWarn.v1", String(shown)); }catch(_){}
     };
-    var msg = "Questa's saved data is " + u.pct + " % full (" + (u.chars/1e6).toFixed(1) + " of " + (u.budget/1e6) + " MB). Export a backup now. If it fills up, new changes may not be saved.";
+    var msg = tr("Questa's saved data is {percent} % full ({used} of {total} MB). Export a backup now. If it fills up, new changes may not be saved.", {percent: u.pct, used: (u.chars/1e6).toFixed(1), total: u.budget/1e6});
     if(shown >= 90 && typeof alertDialog==="function"){
-      var p = alertDialog("Storage almost full", msg);
+      var p = alertDialog(tr("Storage almost full"), msg);
       if(p && typeof p.then==="function") p.then(seen);
     } else if(typeof toastLong==="function") toastLong(msg, seen);
   }
@@ -485,11 +568,11 @@ function save(){
     // path in this file records itself. So a device where BOTH stores were failing
     // produced a diagnostic bundle with no evidence at all.
     _stateWritePromise = _idbWriteState(_json).then(function(){
-      if(_quotaHit){ try{ if(typeof toast==="function") toast("Storage quota exceeded — saved to the backup store instead"); }catch(_){} }
+      if(_quotaHit){ try{ if(typeof toast==="function") toast(tr("Storage quota exceeded — saved to the backup store instead")); }catch(_){} }
       return true;
     }, function(mirrorErr){
       try{ if(typeof _qDiagPush==="function") _qDiagPush('stateMirrorFailed', {error:String((mirrorErr&&mirrorErr.message)||mirrorErr), quota:!!_quotaHit}); }catch(_){}
-      if(_quotaHit){ try{ if(typeof toast==="function") toast("Storage full — THIS CHANGE WAS NOT SAVED. Free up space or export a backup."); }catch(_){} }
+      if(_quotaHit){ try{ if(typeof toast==="function") toast(tr("Storage full — THIS CHANGE WAS NOT SAVED. Free up space or export a backup.")); }catch(_){} }
       return !_quotaHit;   // false: neither store has this state
     });
     if(typeof scheduleSync==="function" && !applying) scheduleSync();
@@ -501,7 +584,7 @@ function save(){
     // Say so: this DISCARDS the caller's in-memory edit wholesale (completeTask's
     // XP/gold, a habit tap, a subtask toggle) and returns as if save() had persisted
     // it. multiTabClobberAvoided is in DIAGNOSTIC_KINDS, so the feed hides it too.
-    try{ if(typeof toast==='function') toast('Another tab saved first — your last change here was not kept'); }catch(_){}
+    try{ if(typeof toast==='function') toast(tr('Another tab saved first — your last change here was not kept')); }catch(_){}
     if(typeof render==='function') render();
     return;
   }
@@ -611,7 +694,7 @@ function _adoptMirror(raw){
   S = theirs;
   _adoptStateStamps();
   if(mineStored){ S.__seq = Math.max(top, seq); save(); }   // localStorage has the dropped state
-  try{ toast('Another tab saved first — your last change here was not kept'); }catch(_){}
+  try{ toast(tr('Another tab saved first — your last change here was not kept')); }catch(_){}
   render();
   throw new Error("another tab has stored a newer state");
 }
@@ -674,7 +757,7 @@ function _reconcileOnce(){
         _mirrorRead = true;
         _mirrorKnown = _stampOf(idbS);
         if(idbSeq >= S.__seq) S.__seq = idbSeq + 1;
-        alertDialog("A second copy of your data was found", "The backup store of this device answered late and holds changes that are not in what you see now. That copy was kept: Settings, Restore Snapshot, the newest entry.");
+        alertDialog(tr("A second copy of your data was found"), tr("The backup store of this device answered late and holds changes that are not in what you see now. That copy was kept: Settings, Restore Snapshot, the newest entry."));
       });
     }
     _mirrorRead = true;
@@ -875,7 +958,7 @@ function showSyncDebugOverlay(){
     // control to that other pathway.
     var backfillBox = document.createElement("div");
     backfillBox.style.cssText = "flex-shrink:0;width:100%;background:#111;color:#0f0;font-family:monospace;font-size:11px;border:1px solid #444;padding:8px;box-sizing:border-box;margin-top:8px;";
-    backfillBox.innerHTML = '<div style="font-weight:bold;margin-bottom:4px;">Load reconstructed events (device-local, backfill)</div>';
+    backfillBox.innerHTML = '<div style="font-weight:bold;margin-bottom:4px;">' + esc(tr("Load reconstructed events (device-local, backfill)")) + '</div>';
     var backfillInput = document.createElement("input");
     backfillInput.type = "file";
     backfillInput.accept = "application/json,.json";
@@ -891,9 +974,9 @@ function showSyncDebugOverlay(){
     // readout), deliberately NOT in Settings proper.
     var republishBox = document.createElement("div");
     republishBox.style.cssText = "flex-shrink:0;width:100%;background:#111;color:#0f0;font-family:monospace;font-size:11px;border:1px solid #444;padding:8px;box-sizing:border-box;margin-top:8px;";
-    republishBox.innerHTML = '<div style="font-weight:bold;margin-bottom:4px;">Republish imported history (opt-in)</div><div>Imported (Habitica backfill) events are excluded from sync by default. This re-publishes records owned by this device.</div>';
+    republishBox.innerHTML = '<div style="font-weight:bold;margin-bottom:4px;">' + esc(tr("Republish imported history (opt-in)")) + '</div><div>' + esc(tr("Imported (Habitica backfill) events are excluded from sync by default. This re-publishes records owned by this device.")) + '</div>';
     var republishBtn = document.createElement("button");
-    republishBtn.textContent = "Republish Imported Events";
+    republishBtn.textContent = tr("Republish Imported Events");
     republishBtn.style.cssText = "width:100%;padding:12px;font-size:16px;margin-top:6px;";
     republishBtn.onclick = function(){
       if(typeof republishImportedEvents==="function") republishImportedEvents();
@@ -902,23 +985,23 @@ function showSyncDebugOverlay(){
     var btnRow = document.createElement("div");
     btnRow.style.cssText = "display:flex;gap:8px;margin-top:8px;";
     var copyBtn = document.createElement("button");
-    copyBtn.textContent = "Copy";
+    copyBtn.textContent = tr("Copy");
     copyBtn.style.cssText = "flex:1;padding:12px;font-size:16px;";
     copyBtn.onclick = function(){
       ta.focus(); ta.select();
-      var ok = function(){ copyBtn.textContent = "Copied!"; };
+      var ok = function(){ copyBtn.textContent = tr("Copied!"); };
       var old = function(){
         var done = false; try{ done = document.execCommand("copy"); }catch(e){}
-        if(done) ok(); else copyBtn.textContent = "Copy failed - select manually";
+        if(done) ok(); else copyBtn.textContent = tr("Copy failed - select manually");
       };
       try{ navigator.clipboard.writeText(text).then(ok, old); }catch(e){ old(); }
     };
     var dlBtn = document.createElement("button");
-    dlBtn.textContent = "Download All";
+    dlBtn.textContent = tr("Download All");
     dlBtn.style.cssText = "flex:1;padding:12px;font-size:16px;";
     dlBtn.onclick = function(){ downloadFullDiagnostic(dlBtn); };
     var closeBtn = document.createElement("button");
-    closeBtn.textContent = "Close";
+    closeBtn.textContent = tr("Close");
     closeBtn.style.cssText = "flex:1;padding:12px;font-size:16px;";
     closeBtn.onclick = function(){ ov.remove(); };
     btnRow.appendChild(copyBtn); btnRow.appendChild(dlBtn); btnRow.appendChild(closeBtn);
@@ -1070,7 +1153,7 @@ function questaFullDiagnostic(){
   });
 }
 function downloadFullDiagnostic(btn){
-  if(btn) btn.textContent = "Gathering...";
+  if(btn) btn.textContent = tr("Gathering...");
   questaFullDiagnostic().then(function(bundle){
     var json = JSON.stringify(bundle, null, 2);
     var blob = new Blob([json], {type:"application/json"});
@@ -1079,8 +1162,8 @@ function downloadFullDiagnostic(btn){
     a.href = url; a.download = "questa-fulldiag-" + new Date().toISOString().replace(/[:.]/g,"-") + ".json";
     document.body.appendChild(a); a.click();
     setTimeout(function(){ try{ document.body.removeChild(a); }catch(e){} URL.revokeObjectURL(url); }, 2000);
-    if(btn) btn.textContent = "Downloaded!";
-  }).catch(function(e){ if(btn) btn.textContent = "Failed - use Copy"; });
+    if(btn) btn.textContent = tr("Downloaded!");
+  }).catch(function(e){ if(btn) btn.textContent = tr("Failed - use Copy"); });
 }
 // --- append-only event log (IndexedDB-backed) ------------------------
 // Unlike history (one merged point/day), events are NEVER merged: each tap,
@@ -1426,12 +1509,12 @@ function countRepublishEligible(myDev){
 }
 function republishImportedEvents(){
   const myDev = (typeof syncDeviceId==='function') ? syncDeviceId() : null;
-  if(!myDev){ toast('Cannot republish: no device id set.'); return Promise.resolve(0); }
+  if(!myDev){ toast(tr('Cannot republish: no device id set.')); return Promise.resolve(0); }
   return countRepublishEligible(myDev).then(n=>{
-    if(n===0){ toast('No imported records on this device are eligible to republish.'); return 0; }
-    const msg = 'Republish '+n+' imported event'+(n===1?'':'s')+' to Dropbox sync? This will make them visible to your other devices.';
-    return confirmDialog('Republish Imported History', msg).then(ok=>{
-      if(!ok){ toast('Republish cancelled.'); return 0; }
+    if(n===0){ toast(tr('No imported records on this device are eligible to republish.')); return 0; }
+    const msg = trn('Republish {n} imported event to Dropbox sync? This will make them visible to your other devices.', 'Republish {n} imported events to Dropbox sync? This will make them visible to your other devices.', n);
+    return confirmDialog(tr('Republish Imported History'), msg).then(ok=>{
+      if(!ok){ toast(tr('Republish cancelled.')); return 0; }
       return idbOpen().then(db=>new Promise((resolve)=>{
         let updated=0, tx;
         try{ tx = db.transaction(EVENTS_STORE,"readwrite"); }catch(e){ resolve({updated:0, ok:false}); return; }
@@ -1457,12 +1540,11 @@ function republishImportedEvents(){
         tx.onabort = ()=>resolve({updated:0, ok:false});
       })).then(res=>{
         if(!res.ok){
-          toast('Republish failed: nothing was changed.');
+          toast(tr('Republish failed: nothing was changed.'));
           return 0;
         }
         const updated = res.updated;
-        const label = 'Republished '+updated+' imported event'+(updated===1?'':'s');
-        if(updated===0){ toast(label+'.'); return 0; }
+        if(updated===0){ toast(trn('Republished {n} imported event.', 'Republished {n} imported events.', updated)); return 0; }
         // ROUND-1 FINDING 8, first half: flagging is not publishing. These records
         // are historical, so they sit BELOW the sync watermark and no ordinary push
         // selects them; syncEventsRepublishPush() re-scans from zero. Everything is
@@ -1473,18 +1555,18 @@ function republishImportedEvents(){
         const scfg = (typeof syncCfg==='function') ? (syncCfg()||{}) : {};
         const canPush = !!scfg.enabled && typeof syncEventsRepublishPush==='function';
         if(!canPush){
-          toast(label+'. They will go out when Dropbox sync is connected.');
+          toast(trn('Republished {n} imported event. They will go out when Dropbox sync is connected.', 'Republished {n} imported events. They will go out when Dropbox sync is connected.', updated));
           return updated;
         }
-        toast(label+'. Pushing to Dropbox…');
+        toast(trn('Republished {n} imported event. Pushing to Dropbox…', 'Republished {n} imported events. Pushing to Dropbox…', updated));
         return Promise.resolve().then(()=>syncEventsRepublishPush()).then(()=>{
-          toast(label+' and pushed them to Dropbox.');
+          toast(trn('Republished {n} imported event and pushed them to Dropbox.', 'Republished {n} imported events and pushed them to Dropbox.', updated));
           return updated;
         }).catch(e=>{
           // The flags are committed and durable, so the next ordinary round still
           // carries them. Say that instead of implying the opt-in was lost.
           if(typeof _qDiagPush==='function') _qDiagPush('republishPushFailed', { n: updated, err: (e && e.message) || String(e) });
-          toast(label+', but the push failed. They will go out on the next sync.');
+          toast(trn('Republished {n} imported event, but the push failed. They will go out on the next sync.', 'Republished {n} imported events, but the push failed. They will go out on the next sync.', updated));
           return updated;
         });
       });
@@ -1714,17 +1796,17 @@ function eventImportSummaryHTML(sum){
   const row = (k,v) => '<tr><td class="evsK">'+k+'</td><td class="evsV">'+v+'</td></tr>';
   return '<div class="evSummary">'
     + '<table class="evSummaryTbl">'
-    + row('Stored total', sum.total)
-    + row('Visible in feed', sum.visible)
-    + row('System / diagnostic hidden', sum.diagnostic)
+    + row(esc(tr('Stored total')), sum.total)
+    + row(esc(tr('Visible in feed')), sum.visible)
+    + row(esc(tr('System / diagnostic hidden')), sum.diagnostic)
     + '</table>'
     + '<div class="evSummaryCat">'
-    + '<span>Habits <b>'+(c.habit||0)+'</b></span>'
-    + '<span>Dailies <b>'+(c.daily||0)+'</b></span>'
-    + '<span>To-dos <b>'+(c.todo||0)+'</b></span>'
-    + '<span>System <b>'+(c.system||0)+'</b></span>'
+    + '<span>'+esc(tr('tab|Habits'))+' <b>'+(c.habit||0)+'</b></span>'
+    + '<span>'+esc(tr('tab|Dailies'))+' <b>'+(c.daily||0)+'</b></span>'
+    + '<span>'+esc(tr('tab|To-dos'))+' <b>'+(c.todo||0)+'</b></span>'
+    + '<span>'+esc(tr('System'))+' <b>'+(c.system||0)+'</b></span>'
     + '</div>'
-    + '<p class="evSummaryNote">The feed hides '+sum.diagnostic+' system/diagnostic events and follows the date window, so its count (under \u201cAll\u201d) may be lower than stored. Imported events stay on this device \u2014 they are not synced to your other devices unless you use \u201cRepublish imported events\u201d, and events older than about 18 months are pruned.</p>'
+    + '<p class="evSummaryNote">'+esc(trn('The feed hides {n} system/diagnostic events and follows the date window, so its count (under “All”) may be lower than stored. Imported events stay on this device — they are not synced to your other devices unless you use “Republish imported events”, and events older than about 18 months are pruned.', 'The feed hides {n} system/diagnostic events and follows the date window, so its count (under “All”) may be lower than stored. Imported events stay on this device — they are not synced to your other devices unless you use “Republish imported events”, and events older than about 18 months are pruned.', sum.diagnostic))+'</p>'
     + '</div>';
 }
 function bulkAddEvents(list){
@@ -2115,11 +2197,11 @@ function importEventsBackfill(ev){
   const rd=new FileReader();
   rd.onload=()=>{
     let blob;
-    try{ blob=JSON.parse(rd.result); }catch(e){ alertDialog('Error', 'That file is not valid JSON.'); return; }
+    try{ blob=JSON.parse(rd.result); }catch(e){ alertDialog(tr('Error'), tr('That file is not valid JSON.')); return; }
     const list = Array.isArray(blob) ? blob : (blob && Array.isArray(blob.events) ? blob.events : null);
-    if(!list){ alertDialog('Error', 'That file does not look like a Questa event backfill (no events array).'); return; }
-    if(typeof indexedDB==="undefined"){ alertDialog('Error', 'IndexedDB is unavailable here (e.g. private browsing), so events cannot be loaded.'); return; }
-    confirmDialog('Load Synthesized Events', 'Load '+list.length+' synthesized events? This replaces any previously loaded backfill (your live taps are kept).').then(ok => {
+    if(!list){ alertDialog(tr('Error'), tr('That file does not look like a Questa event backfill (no events array).')); return; }
+    if(typeof indexedDB==="undefined"){ alertDialog(tr('Error'), tr('IndexedDB is unavailable here (e.g. private browsing), so events cannot be loaded.')); return; }
+    confirmDialog(tr('Load Synthesized Events'), trn('Load {n} synthesized events? This replaces any previously loaded backfill (your live taps are kept).', 'Load {n} synthesized events? This replaces any previously loaded backfill (your live taps are kept).', list.length)).then(ok => {
       if(!ok) return;
       // mark everything from this load as synthetic so a re-load can replace it
       list.forEach(e=>{ if(e && typeof e==="object" && e.synthetic===undefined) e.synthetic=true; });
@@ -2132,14 +2214,14 @@ function importEventsBackfill(ev){
       // showing the "~ backfill" badge in the Activity Feed.
       reparented.forEach(e=>{ if(e && typeof e==="object") e.synthetic = true; });
       clearSyntheticEvents().then(removedCount=>{
-        if(removedCount>0) toast('Replacing '+removedCount+' previously reconstructed events.');
+        if(removedCount>0) toast(trn('Replacing {n} previously reconstructed events.', 'Replacing {n} previously reconstructed events.', removedCount));
         return bulkAddEvents(reparented);
       }).then(result=>{
         const added = result.added;
         if(result.failed > 0 || result.aborted){
-          toast('Loaded ' + added + ' of ' + (reparented||[]).length + ' events (some failed)');
+          toast(tr('Loaded {added} of {total} events (some failed)', {added: added, total: (reparented||[]).length}));
         } else {
-          toast('Loaded '+added+' events');
+          toast(trn('Loaded {n} events', 'Loaded {n} events', added));
         }
         if(TAB==='analytics'||TAB==='activity') render();
       });
@@ -2311,18 +2393,29 @@ function isReminderMissed(t, r, now) {
   return r.time < currentTimeStr;
 }
 
+// Inside the Android wrapper (TWA)? Only its first page is told so; a reload keeps it from the session.
+function inAndroidWrapper() {
+  try {
+    if (/^android-app:/.test(document.referrer)) sessionStorage.setItem('questa.wrapper', '1');
+    return sessionStorage.getItem('questa.wrapper') === '1';
+  } catch (e) { return false; }
+}
+inAndroidWrapper();
+
 function getReminderNotificationPayload(t, r, missed) {
-  let title = t.title || 'Questa Reminder';
+  let title = t.title || tr('Questa Reminder');
   let body = '';
   if (t.type === 'habit') {
-    body = t.notes ? `Nudge: ${t.notes}` : 'Time to score your habit!';
+    body = t.notes ? tr("Nudge: {notes}", {notes: t.notes}) : tr("Time to score your habit!");
   } else if (t.type === 'daily') {
-    body = t.notes ? `Daily reminder: ${t.notes}` : 'Check off your daily task!';
+    body = t.notes ? tr("Daily reminder: {notes}", {notes: t.notes}) : tr("Check off your daily task!");
   } else {
-    body = t.notes ? `To-Do due: ${t.notes}` : 'Complete your to-do!';
+    body = t.notes ? tr("To-Do due: {notes}", {notes: t.notes}) : tr("Complete your to-do!");
   }
   if (missed) {
-    body = 'Missed at ' + r.time + ' - ' + body;
+    // The wrapper finds the slot by these English words, so there they stay in every language.
+    body = typeof inAndroidWrapper === 'function' && inAndroidWrapper() ? 'Missed at ' + r.time + ' - ' + body
+      : tr("Missed at {time} - {text}", {time: r.time, text: body});
   }
   return {
     title: title,
@@ -2499,8 +2592,9 @@ function missedReminderDayLabel(date, nowMs) {
   const p = String(date).split('-').map(Number);
   const d = new Date(p[0], p[1] - 1, p[2]);
   const diff = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime() - d.getTime()) / 86400000);
-  if (diff === 0) return 'today';
-  if (diff === 1) return 'yesterday';
+  if (diff === 0) return tr('today');
+  if (diff === 1) return tr('yesterday');
+  if (appLang() !== 'en') return d.toLocaleDateString(appLocale() || appLang(), { weekday: 'short', day: 'numeric', month: 'short' });
   return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()] + ' ' + d.getDate() + ' '
     + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()];
 }
@@ -2514,10 +2608,10 @@ function renderMissedReminders() {
   const head = document.createElement('div');
   head.className = 'mrHead';
   const h = document.createElement('b');
-  h.textContent = 'Missed reminders';
+  h.textContent = tr('Missed reminders');
   const all = document.createElement('button');
   all.type = 'button';
-  all.textContent = 'Dismiss all';
+  all.textContent = tr('Dismiss all');
   all.addEventListener('click', dismissAllMissedReminders);
   head.appendChild(h);
   head.appendChild(all);
@@ -2526,11 +2620,12 @@ function renderMissedReminders() {
   list.forEach(x => {
     const li = document.createElement('li');
     const span = document.createElement('span');
-    span.textContent = x.time + ' ' + x.title + ' (' + missedReminderDayLabel(x.date, nowMs) + ')';
+    const name = x.title === 'Questa Reminder' ? tr('Questa Reminder') : x.title;
+    span.textContent = x.time + ' ' + name + ' (' + missedReminderDayLabel(x.date, nowMs) + ')';
     const b = document.createElement('button');
     b.type = 'button';
-    b.textContent = 'Dismiss';
-    b.setAttribute('aria-label', 'Dismiss missed reminder: ' + x.title + ' at ' + x.time);
+    b.textContent = tr('Dismiss');
+    b.setAttribute('aria-label', tr('Dismiss missed reminder: {title} at {time}', { title: name, time: x.time }));
     b.addEventListener('click', () => dismissMissedReminder(x.k));
     li.appendChild(span);
     li.appendChild(b);
@@ -2738,7 +2833,7 @@ function uncompleteTodo(t){
   delete t.doneDay; // 2026-09-18: see uncompleteDaily
   delete t.completedAt; // CR-PWA-004 (RE-PWA-021 quirk a): retract the completion stamp too -- the analytics todo fallback counts it
   t.updatedAt = now(); // F1 (2026-07-11): see uncompleteDaily
-  toast('Reverted');
+  toast(tr('Reverted'));
   try{ logEvent(Object.assign({kind:'uncomplete', taskType:t.type, taskId:t.id, taskTitle:t.title}, _gr?{clawback:{xp:_gr.xp,gold:_gr.gold,mp:_gr.mp}}:{})); }catch(e){}
   save(); render();
 }
@@ -2764,7 +2859,7 @@ function quickLogMode(t){
 }
 /* END_QUICKLOG_HELPERS */
 function scoreHabit(id, dir, ev){
-  if(bootGateBlocksInput()){ toast('Syncing…'); return; } // D3 todo 11: MUST stay the first statement
+  if(bootGateBlocksInput()){ toast(tr('Syncing…')); return; } // D3 todo 11: MUST stay the first statement
   if(_suppressHabitClick===id){ _suppressHabitClick=null; return; }  // ignore the click fired right after a long-press
   const t=S.tasks.find(x=>x.id===id); if(!t)return;
   if(tapStartsNewDay()) return;
@@ -2818,7 +2913,7 @@ let REP=null;                 // active rep-sheet draft: {id, sign, value}
 let _suppressHabitClick=null; // id whose trailing click we must ignore after a long-press
 const REP_LONGPRESS_MS=350;
 function addReps(id, n){
-  const t=S.tasks.find(x=>x.id===id); if(!t){ toast('That task no longer exists'); return; }
+  const t=S.tasks.find(x=>x.id===id); if(!t){ toast(tr('That task no longer exists')); return; }
   // Reflect bulk reps on the habit's +/− counter (no scoring): positive reps
   // add to cUp, negative reps add to cDown. This is the on-card feedback the
   // reps panel needs; value/XP/gold/HP are intentionally untouched.
@@ -2827,7 +2922,7 @@ function addReps(id, n){
   logEvent({kind:'habitReps', dir:Math.sign(n), taskId:t.id, taskTitle:t.title, reps:n, value:t.value});
   t.updatedAt=now();
   save(); render();
-  toast((n>0?'+':'') + n + ' reps · no reward');
+  toast(n>0 ? trn('+{n} reps · no reward', '+{n} reps · no reward', n) : trn('-{n} reps · no reward', '-{n} reps · no reward', -n));
 }
 function openRepSheet(id, sign){
   const t=S.tasks.find(x=>x.id===id); if(!t) return;
@@ -2868,7 +2963,7 @@ function commitReps(){
 }
 function drawRepSheet(){
   const sheet=document.getElementById('sheet'); if(!sheet||!REP) return;
-  const t=S.tasks.find(x=>x.id===REP.id); if(!t){ closeRepSheet(); toast('That task no longer exists'); return; }   // deleted by a sync: do not leave a dead sheet
+  const t=S.tasks.find(x=>x.id===REP.id); if(!t){ closeRepSheet(); toast(tr('That task no longer exists')); return; }   // deleted by a sync: do not leave a dead sheet
   const pos=REP.sign>0;
   
   // Generate quick select buttons from +/- 2 up to +/- 10
@@ -2888,16 +2983,16 @@ function drawRepSheet(){
   
   let h = '<div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px">';
   h += '  <div style="min-width:0; flex:1">';
-  h += '    <h3 style="margin:0 0 2px; font-size:16px; font-weight:700">Log reps</h3>';
+  h += '    <h3 style="margin:0 0 2px; font-size:16px; font-weight:700">'+esc(tr('Log reps'))+'</h3>';
   h += '    <div class="small" style="margin:0; text-overflow:ellipsis; overflow:hidden; white-space:nowrap" title="' + esc(t.title) + '">' + esc(t.title) + '</div>';
   h += '  </div>';
-  h += '  <button type="button" class="btn primary" id="repConfirm" onclick="commitReps()" style="flex:none; width:auto; padding:0 16px; height:32px; font-size:13px" ' + ((REP.value === 0) ? 'disabled' : '') + '>Confirm</button>';
+  h += '  <button type="button" class="btn primary" id="repConfirm" onclick="commitReps()" style="flex:none; width:auto; padding:0 16px; height:32px; font-size:13px" ' + ((REP.value === 0) ? 'disabled' : '') + '>' + esc(tr('Confirm')) + '</button>';
   h += '</div>';
   
   h += '<div class="repRow" style="margin-top:10px">';
-  h += '  <button type="button" class="repSide" onclick="repAdjust(-1)" aria-label="remove one">−</button>';
+  h += '  <button type="button" class="repSide" onclick="repAdjust(-1)" aria-label="' + esc(tr('remove one')) + '">−</button>';
   h += '  <input type="number" id="repInput" class="repInput" value="' + (REP.value || 0) + '" onfocus="this.select()" oninput="repInput(this.value)">';
-  h += '  <button type="button" class="repSide" onclick="repAdjust(1)" aria-label="add one">+</button>';
+  h += '  <button type="button" class="repSide" onclick="repAdjust(1)" aria-label="' + esc(tr('add one')) + '">+</button>';
   h += '</div>';
   
   h += '<div class="repQuickRow">' + quick + '</div>';
@@ -3077,7 +3172,7 @@ function tapStartsNewDay(){
   const today = dayStamp(new Date());
   if(_newDayTap === today || !newDayOwed()) return false;
   _newDayTap = today;
-  toast("New day, loading today's board");
+  toast(tr("New day, loading today's board"));
   _startNewDay();
   return true;
 }
@@ -3090,21 +3185,20 @@ function toggleYesterTick(id){
 function drawYesterCheck(){
   const n=_yesterMissed.length;
   let h='<div class="ySheet">';
-  h+='<div class="yHead"><span class="yIcon">🌅</span><h3>New day — quick check</h3></div>';
-  h+='<p class="ySub">You had '+n+' '+(n===1?'daily':'dailies')+' due yesterday that '+(n===1?"isn't":"aren't")+
-     ' ticked. Tick anything you actually did to keep your 🔥 streak and avoid the HP hit.</p>';
+  h+='<div class="yHead"><span class="yIcon">🌅</span><h3>'+esc(tr('New day — quick check'))+'</h3></div>';
+  h+='<p class="ySub">'+esc(trn("You had {n} daily due yesterday that isn't ticked. Tick anything you actually did to keep your 🔥 streak and avoid the HP hit.", "You had {n} dailies due yesterday that aren't ticked. Tick anything you actually did to keep your 🔥 streak and avoid the HP hit.", n))+'</p>';
   h+='<div class="yList">';
   _yesterMissed.forEach(t=>{
     const on=!!_yesterTick[t.id];
     h+='<div class="yItem'+(on?' on':'')+'" onclick="toggleYesterTick(\''+jsq(t.id)+'\')"'+btnA('','checked',on)+'>'+
          '<span class="yBox">'+(on?'✓':'')+'</span>'+
          '<span class="yBody"><span class="yTitle">'+esc(t.title)+'</span>'+
-           '<span class="yNote">'+(on?'Will restore streak · +XP':'Leave unticked → counts as missed')+'</span>'+
+           '<span class="yNote">'+esc(on?tr('Will restore streak · +XP'):tr('Leave unticked → counts as missed'))+'</span>'+
          '</span></div>';
   });
   h+='</div>';
-  h+='<button class="btn primary yGo" onclick="commitYesterCheck()">Start my day</button>';
-  h+='<p class="yFine">Anything left unticked applies its miss damage now.</p>';
+  h+='<button class="btn primary yGo" onclick="commitYesterCheck()">'+esc(tr('Start my day'))+'</button>';
+  h+='<p class="yFine">'+esc(tr('Anything left unticked applies its miss damage now.'))+'</p>';
   h+='</div>';
   const _s = document.querySelector('.ySheet');
   const _sc = _s ? _s.scrollTop : 0;
@@ -3150,7 +3244,7 @@ function commitYesterCheck(){
   if(credited>0 && typeof save==='function') save();
   runCron();            // finalize the day; corrected dailies are now done, so cron skips them
   render();
-  if(credited>0) toast('Credited '+credited+(credited===1?' daily':' dailies')+' from yesterday');
+  if(credited>0) toast(trn('Credited {n} daily from yesterday', 'Credited {n} dailies from yesterday', credited));
 }
 // ---- boot gate, layer 1: keep task cards inert until the first sync round settles ----
 // D3 / todo 11, direction C. The first paint stays synchronous and UNGATED and
@@ -3174,8 +3268,8 @@ function bootGateBlocksInput(){ return _bootRolloverPending; }
 function _bootGateBanner(){
   if(!_bootRolloverPending) return '';
   return _bootWaitsForRound
-    ? '<div class="syncGate">Waiting for your other devices <button class="btn ghost" onclick="_runDayRollover()">Start now</button></div>'
-    : '<div class="syncGate">syncing…</div>';
+    ? '<div class="syncGate">'+esc(tr('Waiting for your other devices'))+' <button class="btn ghost" onclick="_runDayRollover()">'+esc(tr('Start now'))+'</button></div>'
+    : '<div class="syncGate">'+esc(tr('syncing…'))+'</div>';
 }
 // Mirrors the connected gate defined in sync.js:18 (SYNC_KEY = "questa.sync.v1") and
 // enforced in sync.js by `if(!cfg.enabled || !cfg.refreshToken) return Promise.resolve();`
@@ -3283,9 +3377,7 @@ function _noteClockSample(t0Local, serverModifiedIso){
   try{ if(typeof _qDiagPush === 'function') _qDiagPush('clockAhead', {aheadMs: ahead}); }catch(e){}
   var mins = Math.max(1, Math.round(ahead / 60000));
   try{
-    alertDialog('Clock ahead', "This device's clock is about " + mins + ' minute' + (mins === 1 ? '' : 's') +
-      " ahead of Dropbox's time. When you sync, changes made here may lose to older changes from your" +
-      " other devices. Turn on automatic date and time in this device's settings.");
+    alertDialog(tr('Clock ahead'), trn("This device's clock is about {n} minute ahead of Dropbox's time. When you sync, changes made here may lose to older changes from your other devices. Turn on automatic date and time in this device's settings.", "This device's clock is about {n} minutes ahead of Dropbox's time. When you sync, changes made here may lose to older changes from your other devices. Turn on automatic date and time in this device's settings.", mins));
   }catch(e){}
   return true;
 }
@@ -3448,13 +3540,13 @@ function runCron(){
   });
   _resetDailies(); // F4 (2026-07-11): never stamps touchedAt here either — cron is not a user edit; see mergeChecklist (sync.js)
   S.lastCron = today;
-  if(totalDmg>0){ takeDamage(totalDmg); toast('-'+totalDmg.toFixed(1)+' HP (missed dailies)'); }
+  if(totalDmg>0){ takeDamage(totalDmg); toast(tr('-{hp} HP (missed dailies)', {hp: totalDmg.toFixed(1)})); }
   logCharSnapshot();
   save();
 }
 function levelFlash(lvl){
   const f=document.getElementById('lvlFlash'); const t=document.getElementById('lvlFlashTxt');
-  t.textContent='⭐ Level '+lvl+'!'; f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+  t.textContent=tr('⭐ Level {n}!', {n: lvl}); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
 }
 function buzz(p){ try{ if(navigator.vibrate && !(S.prefs&&S.prefs.haptics===false)) return navigator.vibrate(p); }catch(_){} return false; }
 // Habitica-style floating gain/loss anchored to the tapped control.
@@ -3597,7 +3689,7 @@ function toggleSort(){ SORTOPEN=!SORTOPEN; S.prefs.sortOpen=SORTOPEN; save(); re
 const EXPANDED={}; // taskId -> bool (checklist expanded on card)
 function toggleExpand(id){ EXPANDED[id]=!EXPANDED[id]; render(); }
 function toggleSub(taskId, subId, idxFallback){
-  if(bootGateBlocksInput()){ toast('Syncing…'); return; } // D3 todo 11: MUST stay the first statement
+  if(bootGateBlocksInput()){ toast(tr('Syncing…')); return; } // D3 todo 11: MUST stay the first statement
   const t=S.tasks.find(x=>x.id===taskId); if(!t||!t.checklist)return;
   if(t.type==='daily' && tapStartsNewDay()) return;
   let c = (subId!=null) ? t.checklist.find(x=>x && x.id===subId) : null;
@@ -3617,7 +3709,7 @@ function checklistBlock(t){
   if(!EXPANDED[t.id]) return '';
   let h='<div class="sublist">';
   cl.forEach((c,i)=>{
-    h+='<div class="subitem" draggable="true" data-task-id="'+esc(String(t.id))+'" data-idx="'+i+'" onclick="event.stopPropagation();toggleSub(\''+jsq(t.id)+'\',\''+jsq(c.id||'')+'\','+i+')"'+btnA(c.text||'Subtask','checked',c.done)+'>'+
+    h+='<div class="subitem" draggable="true" data-task-id="'+esc(String(t.id))+'" data-idx="'+i+'" onclick="event.stopPropagation();toggleSub(\''+jsq(t.id)+'\',\''+jsq(c.id||'')+'\','+i+')"'+btnA(c.text||tr('Subtask'),'checked',c.done)+'>'+
        '<span class="subbox '+(c.done?'on':'')+'">'+(c.done?'✔':'')+'</span>'+
        '<span class="subtxt '+(c.done?'sdone':'')+'">'+esc(c.text)+'</span></div>';
   });
@@ -3639,7 +3731,7 @@ function renderStats(){
   })();
   document.getElementById('charName').textContent=c.name;
   document.getElementById('charLvl').textContent=c.lvl;
-  document.getElementById('charClass').textContent=c.cls;
+  document.getElementById('charClass').textContent=c.cls ? tr(c.cls) : c.cls;   // saved in English
   if(typeof lanternHeader==="function" && typeof lanternOn==="function") lanternHeader();
   document.getElementById('statGold').textContent=Math.floor(c.gold);
   document.getElementById('hpFill').style.width=clamp(c.hp/c.maxHp*100,0,100)+'%';
@@ -3656,7 +3748,7 @@ function renderStats(){
       if(!badge){
         badge = document.createElement('span');
         badge.className = 'pauseBadge';
-        badge.textContent = '⏸️ Paused';
+        badge.textContent = tr('⏸️ Paused');
         statsContainer.appendChild(badge);
       }
     } else if(badge){
@@ -3677,31 +3769,32 @@ function metaRow(t){
 function rail(t){
   let items = [];
   if(typeof attRailItem==='function') items.push(attRailItem(t)); // CR-KT-015: image thumbnail (+N)
-  items.push('<span class="railItem diff-'+esc(t.difficulty)+'">'+esc(t.difficulty)+'</span>');
+  const diffName = ({trivial:tr('difficulty|Trivial'), easy:tr('difficulty|Easy'), medium:tr('difficulty|Medium'), hard:tr('difficulty|Hard'), log:tr('difficulty|Log')})[t.difficulty];
+  items.push('<span class="railItem diff-'+esc(t.difficulty)+'">'+esc(diffName ? diffName.toLocaleLowerCase(appLocale()) : t.difficulty)+'</span>');   // the CSS writes it in capitals
   const hasRem = t.reminders && t.reminders[0] && t.reminders[0].enabled;
   if(hasRem){
-    items.push('<span class="railItem bell" title="Reminder set" style="color:var(--accent);border-color:transparent;background:transparent;padding:0 2px;font-size:11px">🔔</span>');
+    items.push('<span class="railItem bell" title="'+esc(tr('Reminder set'))+'" style="color:var(--accent);border-color:transparent;background:transparent;padding:0 2px;font-size:11px">🔔</span>');
   }
   if(t.type==='daily'){
     // Display-only gate (prefs.showStreaks, default on). Streaks keep being
     // counted, reset and synced while hidden — this only omits the badge.
     if(S.prefs.showStreaks !== false){
-      items.push('<span class="railItem streak" title="Day streak">🔥 '+(t.streak||0)+'</span>');
+      items.push('<span class="railItem streak" title="'+esc(tr('Day streak'))+'">🔥 '+(t.streak||0)+'</span>');
     }
     if(!t.done && !isDailyDueToday(t)){
       const nd=nextDueWeekday(t);
-      if(nd) items.push('<span class="railItem notdue" title="Not due yet">⏳ '+nd+'</span>');
+      if(nd) items.push('<span class="railItem notdue" title="'+esc(tr('Not due yet'))+'">⏳ '+esc(({Sun:tr('day|Sun'), Mon:tr('day|Mon'), Tue:tr('day|Tue'), Wed:tr('day|Wed'), Thu:tr('day|Thu'), Fri:tr('day|Fri'), Sat:tr('day|Sat'), Never:tr('Never')})[nd]||nd)+'</span>');
     }
   } else if(t.type==='habit'){
     const up=t.up!==false, down=t.down!==false;
-    if(up&&down) items.push('<span class="railItem cnt" title="Today + / −">+'+(t.cUp||0)+'|−'+(t.cDown||0)+'</span>');
-    else if(up)  items.push('<span class="railItem cnt" title="Today +">+'+(t.cUp||0)+'</span>');
-    else if(down)items.push('<span class="railItem cnt" title="Today −">−'+(t.cDown||0)+'</span>');
+    if(up&&down) items.push('<span class="railItem cnt" title="'+esc(tr('Today + / −'))+'">+'+(t.cUp||0)+'|−'+(t.cDown||0)+'</span>');
+    else if(up)  items.push('<span class="railItem cnt" title="'+esc(tr('Today +'))+'">+'+(t.cUp||0)+'</span>');
+    else if(down)items.push('<span class="railItem cnt" title="'+esc(tr('Today −'))+'">−'+(t.cDown||0)+'</span>');
   }
   const cl=(t.checklist||[]);
   if(cl.length){
     const doneCl=cl.filter(c=>c.done).length;
-    items.push('<span class="subFrac'+(doneCl===cl.length?' full':'')+'" onclick="event.stopPropagation();toggleExpand(\''+jsq(t.id)+'\')"'+btnA('Subtasks, '+doneCl+' of '+cl.length+' done')+' aria-expanded="'+!!EXPANDED[t.id]+'">'+
+    items.push('<span class="subFrac'+(doneCl===cl.length?' full':'')+'" onclick="event.stopPropagation();toggleExpand(\''+jsq(t.id)+'\')"'+btnA(tr('Subtasks, {done} of {total} done', {done: doneCl, total: cl.length}))+' aria-expanded="'+!!EXPANDED[t.id]+'">'+
         '<b>'+doneCl+'</b><i></i><b>'+cl.length+'</b></span>');
   }
   return '<div class="rail">'+items.join('')+'</div>';
@@ -3717,16 +3810,16 @@ function taskCard(t){
   const notDue = t.type==='daily' && !t.done && !isDailyDueToday(t);
   return '<div class="task '+esc(String(t.type))+' '+(t.done?'done':'')+(notDue?' notdue':'')+'" draggable="'+(dragOK(t.type)?'true':'false')+'" data-id="'+esc(String(t.id))+'" data-list="tasks">'+
     '<div class="valdot" style="background:'+ccol+'"></div>'+
-    '<div class="check" onclick="toggle(\''+jsq(t.id)+'\',event)"'+btnA(t.title||'Untitled','checked',t.done)+'>'+inner+'</div>'+
-    '<div class="body" onclick="openEdit(\''+jsq(t.id)+'\')"><div class="ttl"'+btnA()+'>'+esc(t.title||'Untitled')+'</div>'+metaRow(t)+'</div>'+rail(t)+'</div>';
+    '<div class="check" onclick="toggle(\''+jsq(t.id)+'\',event)"'+btnA(t.title||tr('Untitled'),'checked',t.done)+'>'+inner+'</div>'+
+    '<div class="body" onclick="openEdit(\''+jsq(t.id)+'\')"><div class="ttl"'+btnA()+'>'+esc(t.title||tr('Untitled'))+'</div>'+metaRow(t)+'</div>'+rail(t)+'</div>';
 }
 function habitCard(t){
   const ccol=valColor(t.value)[1];
   const up = t.up!==false, down = t.down!==false;
   return '<div class="task habit" draggable="'+(dragOK('habit')?'true':'false')+'" data-id="'+esc(String(t.id))+'" data-list="tasks"><div class="valdot" style="background:'+ccol+'"></div>'+
-    (up?'<div class="check hbtn up" onclick="scoreHabit(\''+jsq(t.id)+'\',1,event)"'+btnA('Plus: '+(t.title||'Untitled'))+'>+</div>':'<div class="check hbtn off">+</div>')+
-    '<div class="body" onclick="openEdit(\''+jsq(t.id)+'\')"><div class="ttl"'+btnA()+'>'+esc(t.title||'Untitled')+'</div>'+metaRow(t)+'</div>'+rail(t)+
-    (down?'<div class="check hbtn down" onclick="scoreHabit(\''+jsq(t.id)+'\',-1,event)"'+btnA('Minus: '+(t.title||'Untitled'))+'>−</div>':'<div class="check hbtn off">−</div>')+'</div>';
+    (up?'<div class="check hbtn up" onclick="scoreHabit(\''+jsq(t.id)+'\',1,event)"'+btnA(tr('Plus: {title}', {title: t.title||tr('Untitled')}))+'>+</div>':'<div class="check hbtn off">+</div>')+
+    '<div class="body" onclick="openEdit(\''+jsq(t.id)+'\')"><div class="ttl"'+btnA()+'>'+esc(t.title||tr('Untitled'))+'</div>'+metaRow(t)+'</div>'+rail(t)+
+    (down?'<div class="check hbtn down" onclick="scoreHabit(\''+jsq(t.id)+'\',-1,event)"'+btnA(tr('Minus: {title}', {title: t.title||tr('Untitled')}))+'>−</div>':'<div class="check hbtn off">−</div>')+'</div>';
 }
 function sortActiveFunc(tab){ return (SORT&&SORT[tab]&&SORT[tab]!=="manual"); }
 function colTitle(title, addType, customTabKey){
@@ -3744,18 +3837,18 @@ function colTitle(title, addType, customTabKey){
   if(tabKey) {
     const q = SEARCH_TERM[tabKey] || '';
     h += '<div class="searchBox"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" onclick="this.nextElementSibling.focus()"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>'+
-      '<input type="text" id="searchInput_'+tabKey+'" placeholder="Search..." value="'+esc(q)+'" oninput="SEARCH_TERM[\''+tabKey+'\']=this.value; render();">';
+      '<input type="text" id="searchInput_'+tabKey+'" placeholder="'+esc(tr('Search...'))+'" value="'+esc(q)+'" oninput="SEARCH_TERM[\''+tabKey+'\']=this.value; render();">';
     if (q) {
-      h += '<svg class="clearSearch" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" onclick="SEARCH_TERM[\''+tabKey+'\']=\'\'; render();"'+btnA('Clear search')+'><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
+      h += '<svg class="clearSearch" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" onclick="SEARCH_TERM[\''+tabKey+'\']=\'\'; render();"'+btnA(tr('Clear search'))+'><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
     }
     h += '</div>';
   }
   if (addType || customTabKey === 'rewards') {
     h += '<div class="colTitleActions">';
     if (addType) {
-      h += '<button class="filterIcon'+(FILTEROPEN?' open':'')+(filterActive?' active':'')+'" title="Filter" onclick="toggleFilter()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg></button>';
+      h += '<button class="filterIcon'+(FILTEROPEN?' open':'')+(filterActive?' active':'')+'" title="'+esc(tr('Filter'))+'" onclick="toggleFilter()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg></button>';
     }
-    h += '<button class="filterIcon'+(SORTOPEN?' open':'')+(sortActive?' active':'')+'" title="Sort" onclick="toggleSort()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><polyline points="19 12 12 19 5 12"></polyline></svg></button>';
+    h += '<button class="filterIcon'+(SORTOPEN?' open':'')+(sortActive?' active':'')+'" title="'+esc(tr('Sort'))+'" onclick="toggleSort()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><polyline points="19 12 12 19 5 12"></polyline></svg></button>';
     
     if (addType) {
       h += '<button class="addBtn" onclick="openEdit(null,\''+addType+'\')"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg></button>';
@@ -3815,11 +3908,11 @@ function tagFilterBar(tab){
   if(!FILTEROPEN) return ''; ensureTags(); if(!S.tags.length) return '';
   const sel=(TAGFILTER[tab]||[]).filter(id=>id==='none'||tagById(id));
   const noneActive = sel.indexOf('none') >= 0;
-  const noneBtn = '<button class="tagBtn' + (noneActive ? ' on' : '') + '" style="--tc:var(--muted)" onclick="toggleTagFilter(\''+tab+'\',\'none\')">None</button>';
-  return '<div class="filterBar tagFilterBar"><span class="sortLbl">Tags</span>'+
+  const noneBtn = '<button class="tagBtn' + (noneActive ? ' on' : '') + '" style="--tc:var(--muted)" onclick="toggleTagFilter(\''+tab+'\',\'none\')">' + esc(tr('tags|None')) + '</button>';
+  return '<div class="filterBar tagFilterBar"><span class="sortLbl">'+esc(tr('Tags'))+'</span>'+
     noneBtn+
     S.tags.map(g=>'<button class="tagBtn'+(sel.indexOf(g.id)>=0?' on':'')+'" style="--tc:'+esc(cssColor(g.color))+'" onclick="toggleTagFilter(\''+jsq(tab)+'\',\''+jsq(g.id)+'\')">'+esc(g.name)+'</button>').join('')+
-    (sel.length?'<button class="tagClear" onclick="clearTagFilter(\''+tab+'\')">clear</button>':'')+'</div>';
+    (sel.length?'<button class="tagClear" onclick="clearTagFilter(\''+tab+'\')">'+esc(tr('tags|clear'))+'</button>':'')+'</div>';
 }
 // tag editing inside the task sheet
 function addTagToEdit(){ const inp=document.getElementById('eTagInput'); if(!inp) return;
@@ -3839,14 +3932,14 @@ function toggleEditTag(id){ EDIT.tags=EDIT.tags||[]; const i=EDIT.tags.indexOf(i
   if(i<0) EDIT.tags.push(id); else EDIT.tags.splice(i,1); drawSheet(); }
 function tagEditorBlock(t){
   ensureTags(); const own=taskTags(t), all=S.tags.concat(t._newTags||[]);
-  let h='<label>Tags</label><div class="tagEdit">';
+  let h='<label>'+esc(tr('Tags'))+'</label><div class="tagEdit">';
   h+= own.length? own.map(id=>{ const g=all.find(x=>x.id===id); if(!g) return '';
-      return '<span class="tagChip on" style="--tc:'+esc(cssColor(g.color))+'" onclick="toggleEditTag(\''+jsq(id)+'\')"'+btnA('Remove tag '+g.name)+'>'+esc(g.name)+' \u00d7</span>'; }).join('')
-    : '<span class="tagNone">No tags yet.</span>';
+      return '<span class="tagChip on" style="--tc:'+esc(cssColor(g.color))+'" onclick="toggleEditTag(\''+jsq(id)+'\')"'+btnA(tr('Remove tag {name}', {name: g.name}))+'>'+esc(g.name)+' \u00d7</span>'; }).join('')
+    : '<span class="tagNone">'+esc(tr('No tags yet.'))+'</span>';
   h+='</div>';
   const others=all.filter(g=>own.indexOf(g.id)<0);
-  if(others.length){ h+='<div class="tagEdit tagPick">'+others.map(g=>'<span class="tagChip" style="--tc:'+esc(cssColor(g.color))+'" onclick="toggleEditTag(\''+jsq(g.id)+'\')"'+btnA('Add tag '+g.name)+'>+ '+esc(g.name)+'</span>').join('')+'</div>'; }
-  h+='<div class="tagAddRow"><input type="text" id="eTagInput" value="'+esc(t._tagText)+'" oninput="EDIT._tagText=this.value" placeholder="New tag\u2026" autocomplete="off" onkeydown="if(event.key===\'Enter\'){event.preventDefault();addTagToEdit();}"><button type="button" class="btn ghost" onclick="addTagToEdit()">+ Add</button></div>';
+  if(others.length){ h+='<div class="tagEdit tagPick">'+others.map(g=>'<span class="tagChip" style="--tc:'+esc(cssColor(g.color))+'" onclick="toggleEditTag(\''+jsq(g.id)+'\')"'+btnA(tr('Add tag {name}', {name: g.name}))+'>+ '+esc(g.name)+'</span>').join('')+'</div>'; }
+  h+='<div class="tagAddRow"><input type="text" id="eTagInput" value="'+esc(t._tagText)+'" oninput="EDIT._tagText=this.value" placeholder="'+esc(tr('New tag…'))+'" autocomplete="off" onkeydown="if(event.key===\'Enter\'){event.preventDefault();addTagToEdit();}"><button type="button" class="btn ghost" onclick="addTagToEdit()">'+esc(tr('+ Add'))+'</button></div>';
   return h;
 }
 function setFilter(tab,val){ FILTER[tab]=val; S.prefs.filter=FILTER; save(); render(); }
@@ -3884,9 +3977,9 @@ function sortBar(tab){
   const tog=(base,label)=>{ const active=cur.indexOf(base+'-')===0;
     const arrow=active?(cur===base+'-asc'?' \u2191':' \u2193'):'';
     return '<button class="'+(active?'on':'')+'" onclick="cycleSort(\''+tab+'\',\''+base+'\')">'+label+arrow+'</button>'; };
-  return '<div class="filterBar sortBar"><span class="sortLbl">Sort</span>'+
-    '<button class="'+(cur==='manual'?'on':'')+'" onclick="setSort(\''+tab+'\',\'manual\')">Manual</button>'+
-    tog('created','Created')+tog('updated','Updated')+'</div>';
+  return '<div class="filterBar sortBar"><span class="sortLbl">'+esc(tr('Sort'))+'</span>'+
+    '<button class="'+(cur==='manual'?'on':'')+'" onclick="setSort(\''+tab+'\',\'manual\')">'+esc(tr('Manual'))+'</button>'+
+    tog('created',esc(tr('Created')))+tog('updated',esc(tr('Updated')))+'</div>';
 }
 function viewHabits(){
   let habits=S.tasks.filter(t=>t.type==='habit');
@@ -3902,12 +3995,12 @@ function viewHabits(){
   } else { // 'all'
     habits=habits.filter(t=>!isLog(t) || !logged(t));     // hide already-logged Log habits
   }
-  const bar=filterBar('habits',[['All','all'],['Weak','weak'],['Strong','strong'],['Log','log']]);
+  const bar=filterBar('habits',[[esc(tr('All')),'all'],[esc(tr('Weak')),'weak'],[esc(tr('Strong')),'strong'],[esc(tr('difficulty|Log')),'log']]);
   habits=applyTagFilter(habits,'habits');
   habits=sortList(habits,'habits');
   habits=applySearch(habits,'habits');
-  return '<div class="stickyControls">' + colTitle('Habits','habit')+bar+sortBar('habits')+tagFilterBar('habits') + '</div>' +
-    (habits.length?habits.map(habitCard).join(''):'<div class="empty">Nothing matches this filter.</div>');
+  return '<div class="stickyControls">' + colTitle(esc(tr('tab|Habits')),'habit')+bar+sortBar('habits')+tagFilterBar('habits') + '</div>' +
+    (habits.length?habits.map(habitCard).join(''):'<div class="empty">'+esc(tr('Nothing matches this filter.'))+'</div>');
 }
 function viewDailies(){
   let dailies=S.tasks.filter(t=>t.type==='daily');
@@ -3915,16 +4008,16 @@ function viewDailies(){
   const isScheduledToday=t=> isDailyDueToday(t);
   if(fl==='due') dailies=dailies.filter(t=> isScheduledToday(t) && !t.done);
   else if(fl==='notdue') dailies=dailies.filter(t=> t.done || !isScheduledToday(t));
-  const bar=filterBar('dailies',[['All','all'],['Due','due'],['Not Due','notdue']]);
+  const bar=filterBar('dailies',[[esc(tr('All')),'all'],[esc(tr('Due')),'due'],[esc(tr('Not Due')),'notdue']]);
   dailies=applyTagFilter(dailies,'dailies');
   dailies=sortList(dailies,'dailies');
   dailies=applySearch(dailies,'dailies');
-  return '<div class="stickyControls">' + colTitle('Dailies','daily')+bar+sortBar('dailies')+tagFilterBar('dailies') + '</div>' +
-    (dailies.length?dailies.map(taskCard).join(''):'<div class="empty">Nothing matches this filter.</div>');
+  return '<div class="stickyControls">' + colTitle(esc(tr('tab|Dailies')),'daily')+bar+sortBar('dailies')+tagFilterBar('dailies') + '</div>' +
+    (dailies.length?dailies.map(taskCard).join(''):'<div class="empty">'+esc(tr('Nothing matches this filter.'))+'</div>');
 }
 function viewTodos(){
   const fl=FILTER.todos;
-  const bar=filterBar('todos',[['Active','active'],['Complete','complete'],['All','all']]);
+  const bar=filterBar('todos',[[esc(tr('filter|Active')),'active'],[esc(tr('filter|Complete')),'complete'],[esc(tr('All')),'all']]);
   let list;
   if(fl==='complete') list=S.tasks.filter(t=>t.type==='todo' && t.done);
   else if(fl==='all') list=S.tasks.filter(t=>t.type==='todo');
@@ -3932,29 +4025,29 @@ function viewTodos(){
   list=applyTagFilter(list,'todos');
   list=sortList(list,'todos');
   list=applySearch(list,'todos');
-  return '<div class="stickyControls">' + colTitle('To-Dos','todo')+bar+sortBar('todos')+tagFilterBar('todos') + '</div>' +
-    (list.length?list.map(taskCard).join(''):'<div class="empty">Nothing matches this filter.</div>');
+  return '<div class="stickyControls">' + colTitle(esc(tr('tab|To-Dos')),'todo')+bar+sortBar('todos')+tagFilterBar('todos') + '</div>' +
+    (list.length?list.map(taskCard).join(''):'<div class="empty">'+esc(tr('Nothing matches this filter.'))+'</div>');
 }
 function viewRewards(){
-  let h='<div class="colTitle"><h2>Shop</h2></div>'+
-    '<div class="small" style="margin:0 4px 10px">Built-in items. Drink a potion to recover HP before a death wipes your gold and level.</div>';
+  let h='<div class="colTitle"><h2>'+esc(tr('Shop'))+'</h2></div>'+
+    '<div class="small" style="margin:0 4px 10px">'+esc(tr('Built-in items. Drink a potion to recover HP before a death wipes your gold and level.'))+'</div>';
   h+=SHOP_ITEMS.map(i=>'<div class="task shopitem"><div class="valdot" style="background:var(--hp)"></div>'+
-    '<div class="check" onclick="buyShopItem(\''+i.id+'\')" title="Buy"'+btnA('Buy '+i.title)+'>'+i.icon+'</div>'+
-    '<div class="body" onclick="buyShopItem(\''+i.id+'\')"><div class="ttl">'+i.title+'</div>'+
-    '<div class="meta"><span class="pill">'+i.cost+' gold</span><span>'+i.desc+'</span></div></div></div>').join('');
+    '<div class="check" onclick="buyShopItem(\''+i.id+'\')" title="'+esc(tr('verb|Buy'))+'"'+btnA(tr('Buy {item}', {item: tr(i.title)}))+'>'+i.icon+'</div>'+
+    '<div class="body" onclick="buyShopItem(\''+i.id+'\')"><div class="ttl">'+esc(tr(i.title))+'</div>'+
+    '<div class="meta"><span class="pill">'+esc(trn('{n} gold', '{n} gold', i.cost))+'</span><span>'+esc(tr(i.desc))+'</span></div></div></div>').join('');
   h+='<div class="task shopitem"><div class="valdot" style="background:var(--hp)"></div>'+
-    '<div class="check" onclick="openRebirth()" title="Use"'+btnA('Use the '+REBIRTH.title)+'>🔮</div>'+
-    '<div class="body" onclick="openRebirth()"><div class="ttl">'+REBIRTH.title+'</div>'+
-    '<div class="meta"><span class="pill">'+(rebirthCost(S.char) ? rebirthCost(S.char)+' gold' : 'Free')+'</span><span>'+REBIRTH.desc+'</span></div></div></div>';
-  h+= colTitle('Your Rewards', null, 'rewards') +
-    '<div class="small" style="margin:0 4px 10px">Spend gold on real-life rewards you define yourself.</div>'+sortBar('rewards');
+    '<div class="check" onclick="openRebirth()" title="'+esc(tr('verb|Use'))+'"'+btnA(tr('Use the Orb of Rebirth'))+'>🔮</div>'+
+    '<div class="body" onclick="openRebirth()"><div class="ttl">'+esc(tr(REBIRTH.title))+'</div>'+
+    '<div class="meta"><span class="pill">'+esc(rebirthCost(S.char) ? trn('{n} gold', '{n} gold', rebirthCost(S.char)) : tr('price|Free'))+'</span><span>'+esc(tr(REBIRTH.desc))+'</span></div></div></div>';
+  h+= colTitle(esc(tr('Your Rewards')), null, 'rewards') +
+    '<div class="small" style="margin:0 4px 10px">'+esc(tr('Spend gold on real-life rewards you define yourself.'))+'</div>'+sortBar('rewards');
   const _rw=sortList(S.rewards,'rewards');
   const searchRw = applySearch(_rw, 'rewards');
   h+= searchRw.length ? searchRw.map(r=>'<div class="task" draggable="'+(dragOK('reward')?'true':'false')+'" data-id="'+esc(String(r.id))+'" data-list="rewards"><div class="valdot" style="background:var(--gold)"></div>'+
-    '<div class="check coin" onclick="buyReward(\''+jsq(r.id)+'\')" title="Buy"'+btnA('Buy '+(r.title||''))+'>'+COIN_SVG+'</div>'+
+    '<div class="check coin" onclick="buyReward(\''+jsq(r.id)+'\')" title="'+esc(tr('verb|Buy'))+'"'+btnA(tr('Buy {item}', {item: r.title||''}))+'>'+COIN_SVG.replace('aria-label="coin"', 'aria-label="'+esc(tr('coin'))+'"')+'</div>'+
     '<div class="body" onclick="openReward(\''+jsq(r.id)+'\')"><div class="ttl"'+btnA()+'>'+esc(r.title)+'</div>'+
-    '<div class="meta"><span class="pill">'+esc(String(r.cost))+' gold</span>'+(r.notes?'<span>📝</span>':'')+'</div></div></div>').join('')
-    : S.rewards.length ? '<div class="empty">No reward matches the search</div>' : '<div class="empty">No rewards yet. Create one to spend your gold on.</div>';
+    '<div class="meta"><span class="pill">'+esc(trn('{n} gold', '{n} gold', {n: Number.isFinite(+r.cost) ? +r.cost : r.cost}))+'</span>'+(r.notes?'<span>📝</span>':'')+'</div></div></div>').join('')
+    : S.rewards.length ? '<div class="empty">'+esc(tr('No reward matches the search'))+'</div>' : '<div class="empty">'+esc(tr('No rewards yet. Create one to spend your gold on.'))+'</div>';
   return h;
 }
 
@@ -4270,35 +4363,35 @@ function typeIcon(ty){ return ty==='habit'?'\uD83D\uDD01':ty==='daily'?'\uD83D\u
 // moves with an edit and with scoring/completion too (the merge needs that).
 function anLifecycleHTML(from,to){
   const inWin=ms=>!!ms&&ms>=from&&ms<=to;
-  const types=[['habit','Habits'],['daily','Dailies'],['todo','To-Dos']];
-  let h='<div class="anSection">\uD83D\uDDC2\uFE0F Items created &amp; updated</div>';
+  const types=[['habit',trKey('tab|Habits')],['daily',trKey('tab|Dailies')],['todo',trKey('To-Dos')]];
+  let h='<div class="anSection">\uD83D\uDDC2\uFE0F '+esc(tr('Items created & updated'))+'</div>';
   h+='<div class="anCards">';
   types.forEach(function(p){
     const items=(S.tasks||[]).filter(t=>t.type===p[0]);
     const c=items.filter(t=>inWin(createdMs(t))).length;
     const u=items.filter(t=>{const um=updatedMs(t);return um!==createdMs(t)&&inWin(um);}).length;
-    h+='<div class="anCard"><div class="k">'+p[1]+'</div><div class="v">'+items.length+'</div><div class="sub">'+c+' new \u00b7 '+u+' upd</div></div>';
+    h+='<div class="anCard"><div class="k">'+esc(tr(p[1]))+'</div><div class="v">'+items.length+'</div><div class="sub">'+esc(trn('{n} new', '{n} new', c)+' \u00b7 '+trn('{n} upd', '{n} upd', u))+'</div></div>';
   });
   const ritems=(S.rewards||[]);
   const rc=ritems.filter(r=>inWin(createdMs(r))).length;
   const ru=ritems.filter(r=>{const um=updatedMs(r);return um!==createdMs(r)&&inWin(um);}).length;
-  h+='<div class="anCard"><div class="k">Rewards</div><div class="v">'+ritems.length+'</div><div class="sub">'+rc+' new \u00b7 '+ru+' upd</div></div>';
+  h+='<div class="anCard"><div class="k">'+esc(tr('tab|Rewards'))+'</div><div class="v">'+ritems.length+'</div><div class="sub">'+esc(trn('{n} new', '{n} new', rc)+' \u00b7 '+trn('{n} upd', '{n} upd', ru))+'</div></div>';
   h+='</div>';
   const all=[].concat((S.tasks||[]).map(t=>({title:t.title,type:t.type,c:createdMs(t),u:updatedMs(t)})),
                       ritems.map(r=>({title:r.title,type:'reward',c:createdMs(r),u:updatedMs(r)})));
   const recentC=all.filter(x=>x.c).sort((a,b)=>b.c-a.c).slice(0,8);
   const recentU=all.filter(x=>x.u&&x.u!==x.c).sort((a,b)=>b.u-a.u).slice(0,8);
-  h+='<div class="anSection">Recently created</div>';
-  h+= recentC.length? recentC.map(x=>'<div class="anStreak"><span class="t">'+typeIcon(x.type)+' '+esc(x.title)+'</span><span class="s">'+fmtDate(x.c)+'</span></div>').join('') : '<div class="anNote">No dated items yet.</div>';
-  h+='<div class="anSection">Recently updated</div>';
-  h+= recentU.length? recentU.map(x=>'<div class="anStreak"><span class="t">'+typeIcon(x.type)+' '+esc(x.title)+'</span><span class="s">'+fmtDate(x.u)+'</span></div>').join('') : '<div class="anNote">No edits recorded yet (updates are tracked from now on).</div>';
-  h+='<div class="anNote">\u201cUpdated\u201d = you last used or edited the item then (a tap or a tick counts too). The new/upd counts respect the date range above; the recent lists are all-time.</div>';
+  h+='<div class="anSection">'+esc(tr('Recently created'))+'</div>';
+  h+= recentC.length? recentC.map(x=>'<div class="anStreak"><span class="t">'+typeIcon(x.type)+' '+esc(x.title)+'</span><span class="s">'+fmtDate(x.c)+'</span></div>').join('') : '<div class="anNote">'+esc(tr('No dated items yet.'))+'</div>';
+  h+='<div class="anSection">'+esc(tr('Recently updated'))+'</div>';
+  h+= recentU.length? recentU.map(x=>'<div class="anStreak"><span class="t">'+typeIcon(x.type)+' '+esc(x.title)+'</span><span class="s">'+fmtDate(x.u)+'</span></div>').join('') : '<div class="anNote">'+esc(tr('No edits recorded yet (updates are tracked from now on).'))+'</div>';
+  h+='<div class="anNote">'+esc(tr('“Updated” = you last used or edited the item then (a tap or a tick counts too). The new/upd counts respect the date range above; the recent lists are all-time.'))+'</div>';
   return h;
 }
 // tips: optional array of strings aligned to series (after cumulative transform) for hover
 function svgSpark(series,cumulative,color,h,tips){
   h=h||60; const w=300;
-  if(!series.length) return '<svg viewBox="0 0 '+w+' '+h+'"><text x="'+(w/2)+'" y="'+(h/2)+'" fill="var(--muted)" font-size="11" text-anchor="middle">No data in this window</text></svg>';
+  if(!series.length) return '<svg viewBox="0 0 '+w+' '+h+'"><text x="'+(w/2)+'" y="'+(h/2)+'" fill="var(--muted)" font-size="11" text-anchor="middle">'+esc(tr('No data in this window'))+'</text></svg>';
   let pts=series.map(s=>s.v), run=0;
   if(cumulative) pts=pts.map(v=>run+=v);
   const max=Math.max(1,...pts);
@@ -4336,7 +4429,7 @@ function svgCompare(cmp){
   const all=[];
   cmp.metrics.forEach(m=>{ let run=0; cmp.days.forEach(d=>{ run+=(cmp.per[m.id][d]||0); all.push(run); }); });
   const max=Math.max(1,...all);
-  if(!cmp.days.length) return '<svg viewBox="0 0 '+w+' '+h+'"><text x="'+(w/2)+'" y="'+(h/2)+'" fill="var(--muted)" font-size="11" text-anchor="middle">No data in this window</text></svg>';
+  if(!cmp.days.length) return '<svg viewBox="0 0 '+w+' '+h+'"><text x="'+(w/2)+'" y="'+(h/2)+'" fill="var(--muted)" font-size="11" text-anchor="middle">'+esc(tr('No data in this window'))+'</text></svg>';
   const n=cmp.days.length;
   const X=i=> n===1? w/2 : (i/(n-1))*w;
   const Y=v=> h-4-(v/max)*(h-12);
@@ -4345,7 +4438,7 @@ function svgCompare(cmp){
     let run=0,d='';
     cmp.days.forEach((day,i)=>{ run+=(cmp.per[m.id][day]||0); const x=X(i).toFixed(1), y=Y(run).toFixed(1);
       d+=(i?'L':'M')+x+' '+y+' ';
-      cols[i].push({x:x, y:y, tip:esc('📈 '+m.name+'\n📅 '+fmtDate(day)+'\n∑ '+run.toLocaleString()+' total')}); });
+      cols[i].push({x:x, y:y, tip:esc('📈 '+m.name+'\n📅 '+fmtDate(day)+'\n'+trn('∑ {n} total', '∑ {n} total', {n: run.toLocaleString(appLocale()), count: run}))}); });
     paths+='<path d="'+d+'" fill="none" stroke="'+METRIC_COLORS[mi%METRIC_COLORS.length]+'" stroke-width="2" stroke-linejoin="round"/>';
   });
   // each day is one column, shared between the metrics halfway from line to line: the nearest line answers
@@ -4361,7 +4454,7 @@ function svgCompare(cmp){
 // unit: what v counts ("reps"), for the tip; left out: the bare number
 function svgBars(data,color,unit){
   const w=300,h=90;
-  if(!data.length) return '<svg viewBox="0 0 '+w+' '+h+'"><text x="'+(w/2)+'" y="'+(h/2)+'" fill="var(--muted)" font-size="11" text-anchor="middle">No data</text></svg>';
+  if(!data.length) return '<svg viewBox="0 0 '+w+' '+h+'"><text x="'+(w/2)+'" y="'+(h/2)+'" fill="var(--muted)" font-size="11" text-anchor="middle">'+esc(tr('No data'))+'</text></svg>';
   const max=Math.max(1,...data.map(d=>d.v));
   const n=data.length, slot=w/n, bw=Math.max(2,slot*0.66), gap=slot-bw;
   const base=h-1, top=4, plot=base-top, minBar=2, rad=Math.min(2,bw/2);
@@ -4369,7 +4462,7 @@ function svgBars(data,color,unit){
   data.forEach((d,i)=>{
     let bh=(d.v/max)*plot; if(d.v>0) bh=Math.max(minBar,bh);   // keep tiny non-zero bars visible
     const x=i*slot+gap/2; const y=base-bh;
-    const tip=esc('📊 '+d.label+'\n'+(unit==='reps'?'🔁 ':'')+d.v.toLocaleString()+(unit?' '+unit:''));
+    const tip=esc('📊 '+d.label+'\n'+(unit==='reps'?'🔁 ':'')+(unit==='reps'? trn('{n} reps', '{n} reps', {n: d.v.toLocaleString(appLocale()), count: d.v}) : d.v.toLocaleString(appLocale())+(unit?' '+unit:'')));
     // round only the top corners; bar sits on a common baseline
     const r=Math.min(rad,bh);
     const path='M'+x.toFixed(1)+' '+base.toFixed(1)
@@ -4390,9 +4483,9 @@ function viewAnalytics(){
   let h='<div class="anWrap">';
   h+='<div class="anStickyHeader">';
   h+='<div class="anHeaderRow">';
-  h+='<h2>&#128202; Analytics</h2>';
-  const chips=[['7d','7d'],['30d','30d'],['90d','90d'],['180d','180d'],['1y','365d'],['All','all']];
-  h+='<div class="anChips" id="anSnapChips">'+chips.map(c=>'<span class="anChip'+(p.snap===c[1]?' on':'')+'" data-snap="'+c[1]+'"'+btnA(c[1]==='all'?'All days':'Last '+parseInt(c[1])+' days','pressed',p.snap===c[1])+'>'+c[0]+'</span>').join('')+'</div>';
+  h+='<h2>&#128202; '+esc(tr('Analytics'))+'</h2>';
+  const chips=[[trKey('range|7d'),'7d'],[trKey('range|30d'),'30d'],[trKey('range|90d'),'90d'],[trKey('range|180d'),'180d'],[trKey('range|1y'),'365d'],[trKey('range|All'),'all']];
+  h+='<div class="anChips" id="anSnapChips">'+chips.map(c=>'<span class="anChip'+(p.snap===c[1]?' on':'')+'" data-snap="'+c[1]+'"'+btnA(c[1]==='all'?tr('All days'):trn('Last {n} days', 'Last {n} days', parseInt(c[1])),'pressed',p.snap===c[1])+'>'+esc(tr(c[0]))+'</span>').join('')+'</div>';
   h+='</div>';
   h+='<div class="anSubRow">';
   h+='<span class="anRangeLbl" id="anRangeLbl"></span>';
@@ -4448,7 +4541,7 @@ function initAnalytics(){
     const tickL=document.getElementById('anTickL');
     if(tickL) tickL.textContent=fmtDate(mn);
     const tickR=document.getElementById('anTickR');
-    if(tickR) tickR.textContent='today';
+    if(tickR) tickR.textContent=tr('today');
   }
   function drag(handle,which){
     const onMove=(clientX)=>{
@@ -4538,32 +4631,32 @@ function drawMetricEditor(){
   const box=document.getElementById(MBUILD?'sheet':'anMetricEdit'); if(!box)return;
   const m=MEDIT;
   let h='<div class="anCard full mEditor">';
-  h+='<div class="mEditTitle">'+(m._mid?'Edit metric':'New metric')+'</div>';
-  h+='<label class="mField"><span class="mLabel">Name</span>'+
-     '<input type="text" id="mName" placeholder="e.g. Zdvihy" value="'+esc(m.name)+'"></label>';
+  h+='<div class="mEditTitle">'+esc(m._mid?tr('Edit metric'):tr('New metric'))+'</div>';
+  h+='<label class="mField"><span class="mLabel">'+esc(tr('Name'))+'</span>'+
+     '<input type="text" id="mName" placeholder="'+esc(tr('e.g. Zdvihy'))+'" value="'+esc(m.name)+'"></label>';
   // mode toggle: Keyword vs Exact
-  h+='<div class="mLabel" style="margin-top:12px">How habits are matched</div>';
+  h+='<div class="mLabel" style="margin-top:12px">'+esc(tr('How habits are matched'))+'</div>';
   h+='<div class="mModeToggle">'+
-       '<button type="button" class="mModeBtn'+(!m.exact?' on':'')+'" data-exact="0">By keyword</button>'+
-       '<button type="button" class="mModeBtn'+(m.exact?' on':'')+'" data-exact="1">Pick exact habits</button>'+
+       '<button type="button" class="mModeBtn'+(!m.exact?' on':'')+'" data-exact="0">'+esc(tr('By keyword'))+'</button>'+
+       '<button type="button" class="mModeBtn'+(m.exact?' on':'')+'" data-exact="1">'+esc(tr('Pick exact habits'))+'</button>'+
      '</div>';
   if(!m.exact){
-    h+='<label class="mField"><span class="mLabel">Habit title contains</span>'+
-       '<input type="text" id="mKw" placeholder="e.g. zdvih" value="'+esc(m.keyword)+'" autocomplete="off"></label>';
-    h+='<div class="mHint">Counts the number in each matching habit title × your + taps.</div>';
+    h+='<label class="mField"><span class="mLabel">'+esc(tr('Habit title contains'))+'</span>'+
+       '<input type="text" id="mKw" placeholder="'+esc(tr('e.g. zdvih'))+'" value="'+esc(m.keyword)+'" autocomplete="off"></label>';
+    h+='<div class="mHint">'+esc(tr('Counts the number in each matching habit title × your + taps.'))+'</div>';
   } else {
-    h+='<div class="mHint">Pick the habits to include. Each habit’s reps-per-tap defaults to the number in its title — set a value to override.</div>';
+    h+='<div class="mHint">'+esc(tr('Pick the habits to include. Each habit’s reps-per-tap defaults to the number in its title — set a value to override.'))+'</div>';
     // selected section first (the result), then the picker
-    h+='<div class="mSubhead"><span>Selected</span><span id="mSelCount" class="mCount">0</span></div>';
+    h+='<div class="mSubhead"><span>'+esc(tr('Selected'))+'</span><span id="mSelCount" class="mCount">0</span></div>';
     h+='<div id="mSelected" class="mSelList"></div>';
-    h+='<div class="mSubhead" style="margin-top:12px">Add habits</div>';
-    h+='<div class="mSearchWrap"><input type="text" id="mFilter" placeholder="Search habits…" autocomplete="off"></div>';
+    h+='<div class="mSubhead" style="margin-top:12px">'+esc(tr('Add habits'))+'</div>';
+    h+='<div class="mSearchWrap"><input type="text" id="mFilter" placeholder="'+esc(tr('Search habits…'))+'" autocomplete="off"></div>';
     h+='<div id="mHabitList" class="mPickList"></div>';
   }
   h+='<div class="mActions">'+
-      '<button class="btn primary" id="mSave">Save</button>'+
-      '<button class="btn ghost" id="mCancel">Cancel</button>'+
-      (m._mid?'<button class="btn danger" id="mDel" style="margin-left:auto">Delete</button>':'')+
+      '<button class="btn primary" id="mSave">'+esc(tr('Save'))+'</button>'+
+      '<button class="btn ghost" id="mCancel">'+esc(tr('Cancel'))+'</button>'+
+      (m._mid?'<button class="btn danger" id="mDel" style="margin-left:auto">'+esc(tr('Delete'))+'</button>':'')+
     '</div></div>';
   box.innerHTML=h;
 
@@ -4601,13 +4694,13 @@ function renderHabitPicker(filter){
   const chosen=new Set(MEDIT.habits.map(h=>h.id));
   // show habits not yet selected; filter by contains
   const habits=(S.tasks||[]).filter(t=>t.type==='habit' && !chosen.has(t.id) && (!f || t.title.toLowerCase().includes(f)));
-  if(!habits.length){ list.innerHTML='<div class="mEmpty">'+(f?'No matching habits.':'All habits added.')+'</div>'; return; }
+  if(!habits.length){ list.innerHTML='<div class="mEmpty">'+esc(f?tr('No matching habits.'):tr('All habits added.'))+'</div>'; return; }
   list.innerHTML=habits.slice(0,50).map(t=>{
     const tn=t.repsPerTap||repsPerTap(t.title);
     return '<button type="button" class="mPickItem" data-hid="'+esc(String(t.id))+'">'+
       '<span class="mPickName">'+esc(t.title)+'</span>'+
-      '<span class="mPickAdd">+ add</span></button>';
-  }).join('')+(habits.length>50?'<div class="mEmpty">'+(habits.length-50)+' more, type to search</div>':'');
+      '<span class="mPickAdd">'+esc(tr('+ add'))+'</span></button>';
+  }).join('')+(habits.length>50?'<div class="mEmpty">'+esc(trn('{n} more, type to search', '{n} more, type to search', habits.length-50))+'</div>':'');
   list.querySelectorAll('.mPickItem').forEach(el=>{
     el.onclick=()=>{ MEDIT.habits.push({id:el.dataset.hid, reps:''});
       renderHabitPicker(document.getElementById('mFilter').value);
@@ -4618,14 +4711,14 @@ function renderHabitPicker(filter){
 function renderSelectedHabits(){
   const wrap=document.getElementById('mSelected'); if(!wrap)return;
   const cnt=document.getElementById('mSelCount'); if(cnt) cnt.textContent=MEDIT.habits.length;
-  if(!MEDIT.habits.length){ wrap.innerHTML='<div class="mEmpty">No habits selected yet — add some below.</div>'; return; }
+  if(!MEDIT.habits.length){ wrap.innerHTML='<div class="mEmpty">'+esc(tr('No habits selected yet — add some below.'))+'</div>'; return; }
   wrap.innerHTML=MEDIT.habits.map(h=>{
     const t=(S.tasks||[]).find(x=>x.id===h.id);
     const titleNum=t? (t.repsPerTap||repsPerTap(t.title)) : '';
     return '<div class="mSelRow">'+
-      '<button type="button" class="mSelRemove" data-hid="'+esc(String(h.id))+'" title="Remove">×</button>'+
-      '<span class="mSelName">'+esc(t?t.title:'(deleted habit)')+'</span>'+
-      '<span class="mSelReps"><input type="number" min="0" class="mReps" data-hid="'+esc(String(h.id))+'" value="'+esc(String(h.reps===''?'':h.reps))+'" placeholder="'+esc(String(titleNum))+'"><span class="mSelUnit">/tap</span></span>'+
+      '<button type="button" class="mSelRemove" data-hid="'+esc(String(h.id))+'" title="'+esc(tr('Remove'))+'">×</button>'+
+      '<span class="mSelName">'+esc(t?t.title:tr('(deleted habit)'))+'</span>'+
+      '<span class="mSelReps"><input type="number" min="0" class="mReps" data-hid="'+esc(String(h.id))+'" value="'+esc(String(h.reps===''?'':h.reps))+'" placeholder="'+esc(String(titleNum))+'"><span class="mSelUnit">'+esc(tr('/tap'))+'</span></span>'+
       '</div>';
   }).join('');
   wrap.querySelectorAll('.mReps').forEach(inp=>{
@@ -4652,23 +4745,23 @@ function bSaveMetric(){
 }
 // clone the view currently open in the builder, inserting it just below
 function cloneView(){ if(!VDRAFT) return; const a=anPrefs(); a.views=a.views||[];
-  if(a.views.length>=20){ toast('Max 20 view sections'); return; }
+  if(a.views.length>=20){ toast(tr('Max 20 view sections')); return; }
   const copy=JSON.parse(JSON.stringify(VDRAFT)); copy.id=uid(); copy.name='clone - '+(VDRAFT.name||'view'); copy.createdAt=Date.now(); copy.updatedAt=now();
   let idx=VDRAFT.id? a.views.findIndex(x=>x.id===VDRAFT.id) : -1; if(idx<0) idx=a.views.length-1;
   a.views.splice(idx+1,0,copy);
   VDRAFT=null; MEDIT=null; MBUILD=false; document.getElementById('scrim').classList.remove('show'); save(); refreshAnalytics();
-  toast('Cloned view');
+  toast(tr('Cloned view'));
 }
 // Stores what the metric editor shows: {id,isNew}, or null when something is missing.
 function metricFromEditor(){
   const p=anPrefs(); const m=MEDIT;
   const name=(document.getElementById('mName').value||'').trim();
-  if(!name){ toast('Name required'); return null; }
+  if(!name){ toast(tr('Name required')); return null; }
   if(m.exact){
-    if(!m.habits.length){ toast('Pick at least one habit'); return null; }
+    if(!m.habits.length){ toast(tr('Pick at least one habit')); return null; }
   } else {
     m.keyword=(document.getElementById('mKw').value||'').trim();
-    if(!m.keyword){ toast('Keyword required'); return null; }
+    if(!m.keyword){ toast(tr('Keyword required')); return null; }
   }
   // normalize habit reps: '' -> null (read from title)
   const habits=m.habits.map(h=>({id:h.id, reps:(h.reps===''||h.reps==null)?null:Number(h.reps)}));
@@ -4688,11 +4781,11 @@ function saveMetricEditor(){
 // A "view" is a saved template: {id,name,source,group,chart,tags[],types[]}.
 // Views live in S.prefs.an.views so the full backup export/import covers them;
 // exportViews/importViews additionally move just the templates as a file.
-const V_SOURCES=[['Overview','overview'],['Tag summary','tagsummary'],['Completed','completed'],['Created','created'],['Updated','updated'],['Incomplete','incomplete'],['Reps','reps'],['Reps metric','metric'],['Streaks','streaks'],['Tag count','tagcount']];
+const V_SOURCES=[[trKey('Overview'),'overview'],[trKey('Tag summary'),'tagsummary'],[trKey('Completed'),'completed'],[trKey('Created'),'created'],[trKey('Updated'),'updated'],[trKey('Incomplete'),'incomplete'],[trKey('Reps'),'reps'],[trKey('Reps metric'),'metric'],[trKey('Streaks'),'streaks'],[trKey('Tag count'),'tagcount']];
 const V_SPECIAL=['overview','tagsummary'];
-const V_GROUPS=[['Day','day'],['Week','week'],['Month','month'],['Tag','tag'],['Type','type']];
-const V_CHARTS=[['List','list'],['Bar','bar'],['Line','line'],['Heatmap','heatmap']];
-const V_TYPES=[['Habits','habit'],['Dailies','daily'],['To-Dos','todo']];
+const V_GROUPS=[[trKey('Day'),'day'],[trKey('Week'),'week'],[trKey('Month'),'month'],[trKey('Tag'),'tag'],[trKey('Type'),'type']];
+const V_CHARTS=[[trKey('chart|List'),'list'],[trKey('chart|Bar'),'bar'],[trKey('chart|Line'),'line'],[trKey('chart|Heatmap'),'heatmap']];
+const V_TYPES=[[trKey('tab|Habits'),'habit'],[trKey('tab|Dailies'),'daily'],[trKey('To-Dos'),'todo']];
 const V_SNAPSHOT=['incomplete','streaks','tagcount'];   // current-state (no time axis)
 
 function anViewItems(v){
@@ -4749,11 +4842,12 @@ function anBucket(events,group,from,to){
   }
   // type
   const b={}; ev.forEach(e=>{ const ty=e.item?e.item.type:(e.title?'habit':'?'); b[ty]=(b[ty]||0)+e.v; });
-  return {kind:'cat',rows:Object.keys(b).map(ty=>({label:ty,v:b[ty]})).sort((a,b)=>b.v-a.v)};
+  const names={habit:trKey('type|habit'),daily:trKey('type|daily'),todo:trKey('type|todo'),reward:trKey('type|reward')};
+  return {kind:'cat',rows:Object.keys(b).map(ty=>({label:names[ty]?tr(names[ty]):ty,v:b[ty]})).sort((a,b)=>b.v-a.v)};
 }
 function anTagRows(b){
   return Object.keys(b).map(id=>{ const g=id==='__none'?null:tagById(id);
-    return {label:g?g.name:'(untagged)', v:b[id], color:g?g.color:'var(--muted)'}; }).sort((a,b)=>b.v-a.v);
+    return {label:g?g.name:tr('(untagged)'), v:b[id], color:g?g.color:'var(--muted)'}; }).sort((a,b)=>b.v-a.v);
 }
 function anSnapshotRows(v){
   const items=anViewItems(v); const src=v.source; const group=v.group;
@@ -4765,7 +4859,8 @@ function anSnapshotRows(v){
   } else if(src==='streaks'){ vals=items.filter(t=>t.type==='daily').map(t=>({item:t,w:(t.streak||0)})); }
   else if(src==='tagcount'){ vals=items.map(t=>({item:t,w:1})); }
   if(group==='type'){ const b={}; vals.forEach(x=>{ b[x.item.type]=(b[x.item.type]||0)+x.w; });
-    return Object.keys(b).map(ty=>({label:ty,v:b[ty]})).sort((a,b)=>b.v-a.v); }
+    const names={habit:trKey('type|habit'),daily:trKey('type|daily'),todo:trKey('type|todo'),reward:trKey('type|reward')};
+    return Object.keys(b).map(ty=>({label:names[ty]?tr(names[ty]):ty,v:b[ty]})).sort((a,b)=>b.v-a.v); }
   ensureTags(); const b={};
   vals.forEach(x=>{ const ids=liveTags(x.item); if(!ids.length){ b['__none']=(b['__none']||0)+x.w; } else ids.forEach(id=>{ b[id]=(b[id]||0)+x.w; }); });
   return anTagRows(b);
@@ -4853,17 +4948,17 @@ function anSnapshotHistoryBucket(v, from, to){
   return {kind: 'cat', rows: rows};
 }
 function anListHTML(rows){
-  if(!rows.length) return '<div class="anNote">No data in this window.</div>';
+  if(!rows.length) return '<div class="anNote">'+esc(tr('No data in this window.'))+'</div>';
   return '<div class="anList">'+rows.map(r=>'<div class="anListRow">'+
     (r.color?'<span class="anDot" style="background:'+cssColor(r.color)+'"></span>':'')+
     '<span class="anListLbl">'+esc(String(r.label))+'</span>'+
-    '<span class="anListVal">'+Number(r.v).toLocaleString()+'</span></div>').join('')+'</div>';
+    '<span class="anListVal">'+Number(r.v).toLocaleString(appLocale())+'</span></div>').join('')+'</div>';
 }
 function anRowLegend(rows){
   if(!rows.some(r=>r.color)) return '';
   return '<div class="anLegendTags">'+rows.filter(r=>r.color).map(r=>'<span class="anLegTag"><i style="background:'+cssColor(r.color)+'"></i>'+esc(r.label)+'</span>').join('')+'</div>';
 }
-function heatLegend(){ return '<div class="anLegend">Less <i style="background:var(--panel2)"></i><i style="background:#6f4ddb"></i><i style="background:#8a5cff"></i><i style="background:#a98bff"></i><i style="background:#bda8ff"></i> More</div>'; }
+function heatLegend(){ return '<div class="anLegend">'+esc(tr('Less'))+' <i style="background:var(--panel2)"></i><i style="background:#6f4ddb"></i><i style="background:#8a5cff"></i><i style="background:#a98bff"></i><i style="background:#bda8ff"></i> '+esc(tr('More'))+'</div>'; }
 function barsCard(rows,unit){ return '<div class="anCard full">'+svgBars(rows.map(r=>({label:r.label,v:r.v,color:r.color})),'var(--accent)',unit)+'</div>'+anRowLegend(rows); }
 // Render one view to HTML. Chart types degrade gracefully to what the data supports.
 function renderView(v,from,to){
@@ -4893,7 +4988,7 @@ function renderView(v,from,to){
   // drawn over time: a day with nothing in it is a 0, from the start of the window on (Android DIV-KT-006)
   const full=anFillDays(series,from,to,true);
   if(chart==='bar'){ return '<div class="anCard full">'+svgBars(full.map(sn=>({label:fmtDate(sn.d),v:sn.v})),'var(--accent)',unit)+'</div>'; }
-  const tips=full.map(sn=>'📅 '+fmtDate(sn.d)+'\n'+sn.v.toLocaleString());
+  const tips=full.map(sn=>'📅 '+fmtDate(sn.d)+'\n'+sn.v.toLocaleString(appLocale()));
   return '<div class="anCard full">'+svgSpark(full,false,'var(--accent)',80,tips)+'</div>';
 }
 // ---- auto sections -----------------------------------------------------
@@ -4906,18 +5001,18 @@ function anOverviewBody(from,to){
   const openTodos=tasks.filter(t=>t.type==='todo'&&!t.done).length;
   const dueDailies=tasks.filter(t=>t.type==='daily'&&isDailyDueToday(t)&&!t.done).length;
   let h='<div class="anCards">';
-  h+='<div class="anCard"><div class="k">Habits</div><div class="v">'+tasks.filter(t=>t.type==='habit').length+'</div><div class="sub">total</div></div>';
-  h+='<div class="anCard"><div class="k">Dailies</div><div class="v">'+tasks.filter(t=>t.type==='daily').length+'</div><div class="sub">'+dueDailies+' due now</div></div>';
-  h+='<div class="anCard"><div class="k">To-Dos</div><div class="v">'+tasks.filter(t=>t.type==='todo').length+'</div><div class="sub">'+openTodos+' open</div></div>';
-  h+='<div class="anCard"><div class="k">Created</div><div class="v">'+created+'</div><div class="sub">in window</div></div>';
-  h+='<div class="anCard"><div class="k">Updated</div><div class="v">'+updated+'</div><div class="sub">in window</div></div>';
-  h+='<div class="anCard"><div class="k">Completed</div><div class="v">'+completed+'</div><div class="sub">in window</div></div>';
+  h+='<div class="anCard"><div class="k">'+esc(tr('tab|Habits'))+'</div><div class="v">'+tasks.filter(t=>t.type==='habit').length+'</div><div class="sub">'+esc(tr('total'))+'</div></div>';
+  h+='<div class="anCard"><div class="k">'+esc(tr('tab|Dailies'))+'</div><div class="v">'+tasks.filter(t=>t.type==='daily').length+'</div><div class="sub">'+esc(trn('{n} due now', '{n} due now', dueDailies))+'</div></div>';
+  h+='<div class="anCard"><div class="k">'+esc(tr('To-Dos'))+'</div><div class="v">'+tasks.filter(t=>t.type==='todo').length+'</div><div class="sub">'+esc(trn('{n} open', '{n} open', openTodos))+'</div></div>';
+  h+='<div class="anCard"><div class="k">'+esc(tr('Created'))+'</div><div class="v">'+created+'</div><div class="sub">'+esc(tr('in window'))+'</div></div>';
+  h+='<div class="anCard"><div class="k">'+esc(tr('Updated'))+'</div><div class="v">'+updated+'</div><div class="sub">'+esc(tr('in window'))+'</div></div>';
+  h+='<div class="anCard"><div class="k">'+esc(tr('Completed'))+'</div><div class="v">'+completed+'</div><div class="sub">'+esc(tr('in window'))+'</div></div>';
   h+='</div>';
   return h;
 }
 function anTagSummaryBody(from,to){
   ensureTags();
-  if(!S.tags.length) return '<div class="anNote">No tags yet. Add tags to tasks (in the task editor) to see per-tag analytics.</div>';
+  if(!S.tags.length) return '<div class="anNote">'+esc(tr('No tags yet. Add tags to tasks (in the task editor) to see per-tag analytics.'))+'</div>';
   const inWin=ms=>!!ms&&ms>=from&&ms<=to;
   const rows=S.tags.map(g=>{
     const items=(S.tasks||[]).filter(t=>taskTags(t).indexOf(g.id)>=0);
@@ -4926,14 +5021,14 @@ function anTagSummaryBody(from,to){
     return {name:g.name,color:g.color,count:items.length,comp:comp,created:created};
   }).sort((a,b)=>b.count-a.count);
   let h='<div class="anCard full">'+svgBars(rows.map(r=>({label:r.name,v:r.count})),'var(--accent)')+'</div>';
-  h+='<div class="anList">'+rows.map(r=>'<div class="anListRow"><span class="anDot" style="background:'+cssColor(r.color)+'"></span><span class="anListLbl">'+esc(r.name)+'</span><span class="anListVal">'+r.count+' items · '+r.comp+' done · '+r.created+' new</span></div>').join('')+'</div>';
+  h+='<div class="anList">'+rows.map(r=>'<div class="anListRow"><span class="anDot" style="background:'+cssColor(r.color)+'"></span><span class="anListLbl">'+esc(r.name)+'</span><span class="anListVal">'+esc(trn('{n} items', '{n} items', r.count)+' · '+trn('{n} done', '{n} done', r.comp)+' · '+trn('{n} new', '{n} new', r.created))+'</span></div>').join('')+'</div>';
   return h;
 }
 // ---- views UI + builder ------------------------------------------------
 let VDRAFT=null;
 function moveView(id,dir){ const a=anPrefs(); const arr=a.views||[]; const i=arr.findIndex(x=>x.id===id);
   if(i<0) return; const j=i+dir; if(j<0||j>=arr.length) return; const t=arr[i]; arr[i]=arr[j]; arr[j]=t; save(); refreshAnalytics(); }
-function newView(){ const a=anPrefs(); if((a.views||[]).length>=20){ toast('Max 20 view sections'); return; } VDRAFT={id:null,name:'',source:'completed',group:'day',chart:'line',tags:[],types:[]}; VDRAFT_OPENED=JSON.stringify(VDRAFT); drawViewBuilder(); }
+function newView(){ const a=anPrefs(); if((a.views||[]).length>=20){ toast(tr('Max 20 view sections')); return; } VDRAFT={id:null,name:'',source:'completed',group:'day',chart:'line',tags:[],types:[]}; VDRAFT_OPENED=JSON.stringify(VDRAFT); drawViewBuilder(); }
 function editView(id){ const v=anPrefs().views.find(x=>x.id===id); if(!v)return; VDRAFT=JSON.parse(JSON.stringify(v)); if(!VDRAFT.tags)VDRAFT.tags=[]; if(!VDRAFT.types)VDRAFT.types=[]; VDRAFT_OPENED=JSON.stringify(VDRAFT); drawViewBuilder(); }
 function vSet(f,val){ if(!VDRAFT)return; const inp=document.getElementById('vName'); if(inp)VDRAFT.name=inp.value; VDRAFT[f]=val;
   if(f==='source' && val==='metric' && !VDRAFT.metricId){ const ms=(anPrefs().metrics||[]); VDRAFT.metricId=ms[0]?ms[0].id:null; }
@@ -4942,11 +5037,11 @@ function vToggleType(ty){ if(!VDRAFT)return; VDRAFT.types=VDRAFT.types||[]; cons
 function vToggleTag(id){ if(!VDRAFT)return; VDRAFT.tags=VDRAFT.tags||[]; const i=VDRAFT.tags.indexOf(id); if(i<0)VDRAFT.tags.push(id); else VDRAFT.tags.splice(i,1); drawViewBuilder(); }
 function cancelView(){ VDRAFT=null; document.getElementById('scrim').classList.remove('show'); refreshAnalytics(); }
 function saveView(){ if(!VDRAFT)return; const inp=document.getElementById('vName'); if(inp)VDRAFT.name=inp.value.trim();
-  if(!VDRAFT.name){ toast('Name required'); return; }
+  if(!VDRAFT.name){ toast(tr('Name required')); return; }
   const a=anPrefs(); a.views=a.views||[];
   VDRAFT.updatedAt=now();
   if(VDRAFT.id){ const i=a.views.findIndex(x=>x.id===VDRAFT.id); if(i>=0)a.views[i]=VDRAFT; else a.views.push(VDRAFT); }
-  else { if(a.views.length>=20){ toast('Max 20 view sections'); return; } VDRAFT.id=uid(); VDRAFT.createdAt=Date.now(); a.views.push(VDRAFT); }
+  else { if(a.views.length>=20){ toast(tr('Max 20 view sections')); return; } VDRAFT.id=uid(); VDRAFT.createdAt=Date.now(); a.views.push(VDRAFT); }
   a.activeView=VDRAFT.id; VDRAFT=null; document.getElementById('scrim').classList.remove('show'); save(); refreshAnalytics();
 }
 function delView(){ if(!VDRAFT||!VDRAFT.id){ cancelView(); return; }
@@ -4958,65 +5053,71 @@ function drawViewBuilder(){
   if(!VDRAFT) return;
   const sheet=document.getElementById('sheet'); if(!sheet) return;
   ensureTags();
-  const seg=(f,opts)=>'<div class="seg vSeg">'+opts.map(o=>'<button class="'+(VDRAFT[f]===o[1]?'on':'')+'" onclick="vSet(\''+f+'\',\''+o[1]+'\')">'+o[0]+'</button>').join('')+'</div>';
-  let h='<h3>'+(VDRAFT.id?'Edit view':'New view')+'</h3>';
-  h+='<label>Name</label><input type="text" id="vName" value="'+esc(VDRAFT.name)+'" oninput="VDRAFT.name=this.value" placeholder="e.g. Weekly completions">';
-  h+='<label>Data</label>'+seg('source',V_SOURCES);
+  const seg=(f,opts)=>'<div class="seg vSeg">'+opts.map(o=>'<button class="'+(VDRAFT[f]===o[1]?'on':'')+'" onclick="vSet(\''+f+'\',\''+o[1]+'\')">'+esc(tr(o[0]))+'</button>').join('')+'</div>';
+  let h='<h3>'+esc(VDRAFT.id?tr('Edit view'):tr('New view'))+'</h3>';
+  h+='<label>'+esc(tr('Name'))+'</label><input type="text" id="vName" value="'+esc(VDRAFT.name)+'" oninput="VDRAFT.name=this.value" placeholder="'+esc(tr('e.g. Weekly completions'))+'">';
+  h+='<label>'+esc(tr('Data'))+'</label>'+seg('source',V_SOURCES);
   if(VDRAFT.source==='metric'){
     const ms=(anPrefs().metrics||[]);
-    h+='<label>Reps metric</label><div class="seg vSeg">'+
+    h+='<label>'+esc(tr('Reps metric'))+'</label><div class="seg vSeg">'+
        ms.map(m=>'<button class="'+(VDRAFT.metricId===m.id?'on':'')+'" onclick="vSet(\'metricId\',\''+jsq(m.id)+'\')">'+esc(m.name)+'</button>').join('')+
-       '<button onclick="bAddMetric()">+ new metric</button></div>';
-    if(VDRAFT.metricId){ h+='<div class="mMetricEditRow"><button class="anMini" onclick="bEditMetric(\''+jsq(VDRAFT.metricId)+'\')">Edit this metric</button></div>'; }
-    else if(!ms.length){ h+='<div class="mHint">No reps metrics yet — tap “+ new metric” to create one.</div>'; }
+       '<button onclick="bAddMetric()">'+esc(tr('+ new metric'))+'</button></div>';
+    if(VDRAFT.metricId){ h+='<div class="mMetricEditRow"><button class="anMini" onclick="bEditMetric(\''+jsq(VDRAFT.metricId)+'\')">'+esc(tr('Edit this metric'))+'</button></div>'; }
+    else if(!ms.length){ h+='<div class="mHint">'+esc(tr('No reps metrics yet — tap “+ new metric” to create one.'))+'</div>'; }
   }
   if(V_SPECIAL.indexOf(VDRAFT.source)<0){
-    h+='<label>Group by</label>'+seg('group',V_GROUPS);
-    h+='<label>Chart</label>'+seg('chart',V_CHARTS);
+    h+='<label>'+esc(tr('Group by'))+'</label>'+seg('group',V_GROUPS);
+    h+='<label>'+esc(tr('Chart'))+'</label>'+seg('chart',V_CHARTS);
     if(VDRAFT.source!=='metric'){
-      h+='<label>Only these types (optional)</label><div class="seg vSeg">'+V_TYPES.map(o=>'<button class="'+((VDRAFT.types||[]).indexOf(o[1])>=0?'on':'')+'" onclick="vToggleType(\''+o[1]+'\')">'+o[0]+'</button>').join('')+'</div>';
-      if(S.tags.length){ h+='<label>Only these tags (optional)</label><div class="tagEdit">'+S.tags.map(g=>'<span class="tagChip'+((VDRAFT.tags||[]).indexOf(g.id)>=0?' on':'')+'" style="--tc:'+cssColor(g.color)+'" onclick="vToggleTag(\''+jsq(g.id)+'\')"'+btnA('','pressed',(VDRAFT.tags||[]).indexOf(g.id)>=0)+'>'+esc(g.name)+'</span>').join('')+'</div>'; }
+      h+='<label>'+esc(tr('Only these types (optional)'))+'</label><div class="seg vSeg">'+V_TYPES.map(o=>'<button class="'+((VDRAFT.types||[]).indexOf(o[1])>=0?'on':'')+'" onclick="vToggleType(\''+o[1]+'\')">'+esc(tr(o[0]))+'</button>').join('')+'</div>';
+      if(S.tags.length){ h+='<label>'+esc(tr('Only these tags (optional)'))+'</label><div class="tagEdit">'+S.tags.map(g=>'<span class="tagChip'+((VDRAFT.tags||[]).indexOf(g.id)>=0?' on':'')+'" style="--tc:'+cssColor(g.color)+'" onclick="vToggleTag(\''+jsq(g.id)+'\')"'+btnA('','pressed',(VDRAFT.tags||[]).indexOf(g.id)>=0)+'>'+esc(g.name)+'</span>').join('')+'</div>'; }
     }
   } else {
-    h+='<div class="mHint">This view shows a fixed summary layout and ignores grouping, chart and filters.</div>';
+    h+='<div class="mHint">'+esc(tr('This view shows a fixed summary layout and ignores grouping, chart and filters.'))+'</div>';
   }
   const w=anWindow();
-  h+='<label>Preview</label><div class="anViewBody vPreview">'+renderView(VDRAFT,w[0],w[1])+'</div>';
-  h+='<div class="rowBtns">'+(VDRAFT.id?'<button class="btn danger" onclick="delView()">Delete</button>':'')+(VDRAFT.id?'<button class="btn ghost" onclick="cloneView()">Clone</button>':'')+'<button class="btn ghost" onclick="askCloseSheet()">Cancel</button><button class="btn primary" onclick="saveView()">Save</button></div>';
+  h+='<label>'+esc(tr('Preview'))+'</label><div class="anViewBody vPreview">'+renderView(VDRAFT,w[0],w[1])+'</div>';
+  h+='<div class="rowBtns">'+(VDRAFT.id?'<button class="btn danger" onclick="delView()">'+esc(tr('Delete'))+'</button>':'')+(VDRAFT.id?'<button class="btn ghost" onclick="cloneView()">'+esc(tr('Clone'))+'</button>':'')+'<button class="btn ghost" onclick="askCloseSheet()">'+esc(tr('Cancel'))+'</button><button class="btn primary" onclick="saveView()">'+esc(tr('Save'))+'</button></div>';
   sheet.innerHTML=h;
   document.getElementById('scrim').classList.add('show');
   // only the preview: the charts behind the sheet have their tips already
   bindTips('.vPreview .spkHit'); bindTips('.vPreview .barHit'); bindHeatTooltips('.vPreview ');
 }
-function viewMetaLabel(v){ if(V_SPECIAL.indexOf(v.source)>=0) return 'summary';
-  if(v.source==='metric'){ const m=anViewMetric(v); return 'metric: '+(m?m.name:'\u2014')+' \u00b7 by '+v.group+' \u00b7 '+v.chart; }
-  return v.source+' \u00b7 by '+v.group+' \u00b7 '+v.chart; }
+function viewMetaLabel(v){ if(V_SPECIAL.indexOf(v.source)>=0) return tr('summary');
+  const src={completed:trKey('source|completed'),created:trKey('source|created'),updated:trKey('source|updated'),incomplete:trKey('source|incomplete'),reps:trKey('source|reps'),streaks:trKey('source|streaks'),tagcount:trKey('source|tagcount')};
+  const by={day:trKey('by day'),week:trKey('by week'),month:trKey('by month'),tag:trKey('by tag'),type:trKey('by type')};
+  const ch={list:trKey('chart|list'),bar:trKey('chart|bar'),line:trKey('chart|line'),heatmap:trKey('chart|heatmap')};
+  const tail=' \u00b7 '+(by[v.group]?tr(by[v.group]):'by '+v.group)+' \u00b7 '+(ch[v.chart]?tr(ch[v.chart]):v.chart);
+  if(v.source==='metric'){ const m=anViewMetric(v); return tr('metric: {name}', {name: m?m.name:'\u2014'})+tail; }
+  return (src[v.source]?tr(src[v.source]):v.source)+tail; }
 // Stacked, fully configurable: renders EVERY saved view as its own section
 // (up to 20), each with reorder / edit controls. The builder (#anViewBuilder)
 // appears at the top when adding or editing.
 function anViewsUI(from,to){
   const a=anPrefs(); const views=a.views||[];
   let h='<div class="anSectionHeader">'+
-        '  <span class="anSectionTitle">📐 Custom views ('+views.length+'/20)</span>'+
+        '  <span class="anSectionTitle">📐 '+esc(tr('Custom views ({n}/20)', {n: views.length}))+'</span>'+
         '  <div class="anViewToolsCompact">'+
-        '    <button class="anBtnCompact" onclick="exportViews()" title="Export views">📥 Export</button>'+
-        '    <label class="anBtnCompact" title="Import views">📤 Import <input type="file" accept="application/json" style="display:none" onchange="importViews(event)"></label>'+
+        '    <button class="anBtnCompact" onclick="exportViews()" title="'+esc(tr('Export views'))+'">📥 '+esc(tr('Export'))+'</button>'+
+        '    <label class="anBtnCompact" title="'+esc(tr('Import views'))+'">📤 '+esc(tr('Import'))+' <input type="file" accept="application/json" style="display:none" onchange="importViews(event)"></label>'+
         '  </div>'+
         '</div>';
   h+='<div id="anViewBuilder"></div>';
-  if(!views.length && !VDRAFT) h+='<div class="anNote">No view sections yet. Tap “+ Add view section” to build one.</div>';
+  if(!views.length && !VDRAFT) h+='<div class="anNote">'+esc(tr('No view sections yet. Tap “+ Add view section” to build one.'))+'</div>';
+  // saved in English; a view still under its built-in name is shown in the app's language
+  const builtIn=[trKey('Overview'),trKey('By tag'),trKey('Completions / day'),trKey('Created by tag'),trKey('Open items by type'),trKey('Activity heatmap'),trKey('Imported view')];
   views.forEach((v,i)=>{
     h+='<div class="anViewSection">';
-    h+='<div class="anViewHead"><span class="anViewName">'+esc(v.name)+'</span>'+
+    h+='<div class="anViewHead"><span class="anViewName">'+esc(builtIn.includes(v.name)?tr(v.name):v.name)+'</span>'+
        '<span class="anViewMeta">'+esc(viewMetaLabel(v))+'</span>'+
-       '<button class="anMini" title="Move up" onclick="moveView(\''+jsq(v.id)+'\',-1)"'+(i===0?' disabled':'')+'>↑</button>'+
-       '<button class="anMini" title="Move down" onclick="moveView(\''+jsq(v.id)+'\',1)"'+(i===views.length-1?' disabled':'')+'>↓</button>'+
-       '<button class="anMini" onclick="editView(\''+jsq(v.id)+'\')">edit</button></div>';
+       '<button class="anMini" title="'+esc(tr('Move up'))+'" onclick="moveView(\''+jsq(v.id)+'\',-1)"'+(i===0?' disabled':'')+'>↑</button>'+
+       '<button class="anMini" title="'+esc(tr('Move down'))+'" onclick="moveView(\''+jsq(v.id)+'\',1)"'+(i===views.length-1?' disabled':'')+'>↓</button>'+
+       '<button class="anMini" onclick="editView(\''+jsq(v.id)+'\')">'+esc(tr('edit'))+'</button></div>';
     h+='<div class="anViewBody">'+renderView(v,from,to)+'</div>';
     h+='</div>';
   });
-  if(views.length<20) h+='<div class="anAddView"><button class="anMini anAddBtn" onclick="newView()">+ Add view section</button></div>';
-  else h+='<div class="anNote">Maximum of 20 view sections reached.</div>';
+  if(views.length<20) h+='<div class="anAddView"><button class="anMini anAddBtn" onclick="newView()">'+esc(tr('+ Add view section'))+'</button></div>';
+  else h+='<div class="anNote">'+esc(tr('Maximum of 20 view sections reached.'))+'</div>';
   return h;
 }
 function exportViews(){
@@ -5025,12 +5126,12 @@ function exportViews(){
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob); const el=document.createElement('a');
   el.href=url; el.download='questa-views.json'; el.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
-  toast('Views exported ('+((a.views||[]).length)+')');
+  toast(tr('Views exported ({n})', {n: (a.views||[]).length}));
 }
 function importViews(ev){
   const f=ev.target.files[0]; ev.target.value=''; if(!f)return;
   const rd=new FileReader();
-  const bad=()=>alertDialog('Error', 'That file does not look like Questa views.');
+  const bad=()=>alertDialog(tr('Error'), tr('That file does not look like Questa views.'));
   rd.onerror=bad;
   rd.onload=()=>{ let arr;
       try{ const d=JSON.parse(rd.result); arr=Array.isArray(d)?d:(d.views||[]);
@@ -5041,7 +5142,7 @@ function importViews(ev){
       // "Custom views (50/20)" header and silently broke the invariant.
       arr.forEach(v=>{ if(!v||!v.source) return; if(a.views.length>=20){ capped++; return; } a.views.push({id:uid(), name:String(v.name||'Imported view'), source:v.source, group:v.group||'day', chart:v.chart||'line', tags:Array.isArray(v.tags)?v.tags:[], types:Array.isArray(v.types)?v.types:[], metricId:v.metricId||null, createdAt:Date.now(), updatedAt:now()}); n++; });
       if(n){ a.activeView=a.views[a.views.length-1].id; }
-      save(); refreshAnalytics(); toast('Imported '+n+' view'+(n===1?'':'s')+(capped?(' · '+capped+' skipped (max 20)'):''));
+      save(); refreshAnalytics(); toast(trn('Imported {n} view', 'Imported {n} views', n)+(capped?(' · '+trn('{n} skipped (max 20)', '{n} skipped (max 20)', capped)):''));
     };
   rd.readAsText(f);
 }
@@ -5055,9 +5156,9 @@ function refreshAnalytics(){
   const wasOpen = oldDetails ? oldDetails.hasAttribute('open') : false;
   let h='';
   h+=anViewsUI(from,to);
-  h+='<details class="anDetails" ontoggle="anDetailsToggle(this)"'+(wasOpen?' open':'')+'><summary>🔎 Full activity detail (reps, adherence, streaks, event log)</summary><div class="anDetailWrap">'+(wasOpen?anDetailDashboard(from,to):'')+'</div></details>';
+  h+='<details class="anDetails" ontoggle="anDetailsToggle(this)"'+(wasOpen?' open':'')+'><summary>🔎 '+esc(tr('Full activity detail (reps, adherence, streaks, event log)'))+'</summary><div class="anDetailWrap">'+(wasOpen?anDetailDashboard(from,to):'')+'</div></details>';
   // The event feed moved to the Activity tab (CR-KT-012); link to it for this period.
-  h+='<div class="anNote"><span class="evLink" onclick="evOpenActivityRange('+Math.round(wf[0])+','+Math.round(wf[1])+')"'+btnA()+'>See activity for this period &rarr;</span></div>';
+  h+='<div class="anNote"><span class="evLink" onclick="evOpenActivityRange('+Math.round(wf[0])+','+Math.round(wf[1])+')"'+btnA()+'>'+esc(tr('See activity for this period'))+' &rarr;</span></div>';
   body.innerHTML=h;
   bindHeatTooltips();
   bindTips('.spkHit'); bindTips('.barHit');
@@ -5079,95 +5180,95 @@ function anDetailDashboard(from,to){
   const p=anPrefs();
   const days=Math.max(1,Math.round((to-from)/DAY));
   let h='';
-  h+='<div class="anSection">Reps metric</div>';
+  h+='<div class="anSection">'+esc(tr('Reps metric'))+'</div>';
   h+='<div class="anChips" id="anMetricChips">'+
      p.metrics.map(m=>'<span class="anChip'+(m.id===p.activeMetric?' on':'')+'" data-mid="'+esc(String(m.id))+'"'+btnA('','pressed',m.id===p.activeMetric)+'>'+esc(m.name)+'</span>').join('')+
-     '<span class="anChip" id="anMetricAdd" style="border-style:dashed"'+btnA('Add metric')+'>+ add</span></div>';
+     '<span class="anChip" id="anMetricAdd" style="border-style:dashed"'+btnA(tr('Add metric'))+'>'+esc(tr('+ add'))+'</span></div>';
   h+='<div id="anMetricEdit"></div>';
   const M=anActiveMetric();
   const kw = M ? (M.exact ? (M.name) : (M.keyword||'')) : '';  // for display text only
-  const mname = M ? M.name : '(no metric)';
+  const mname = M ? M.name : tr('(no metric)');
   const reps=anCumulativeReps(M,from,to);
   const sparse=anRepsSeries(M,from,to), series=anFillDays(sparse,from,to,true);   // every day of the window has its place
   if(series.length) sparse.forEach(s=>{ if(s.d<series[0].d) series[0].v+=s.v; });   // cut off by AN_FILL_MAX_DAYS: stays in the sum
   const mile=anMilestones(M);
   // --- active metric: totals over time ---
-  h+='<div class="anSection">'+esc(mname)+' &mdash; totals over time</div>';
+  h+='<div class="anSection">'+esc(tr('{name} — totals over time', {name: mname}))+'</div>';
   h+='<div class="anCards">';
-  h+='<div class="anCard"><div class="k">In window</div><div class="v">'+reps.total.toLocaleString()+'</div>'+
-     '<div class="sub">'+reps.taps+' taps · '+days+'d</div></div>';
-  h+='<div class="anCard"><div class="k">Per-day avg</div><div class="v">'+Math.round(reps.total/days).toLocaleString()+'</div>'+
-     '<div class="sub">in this window</div></div>';
+  h+='<div class="anCard"><div class="k">'+esc(tr('In window'))+'</div><div class="v">'+reps.total.toLocaleString(appLocale())+'</div>'+
+     '<div class="sub">'+esc(trn('{n} taps', '{n} taps', reps.taps)+' · '+tr('{n}d', {n: days}))+'</div></div>';
+  h+='<div class="anCard"><div class="k">'+esc(tr('Per-day avg'))+'</div><div class="v">'+Math.round(reps.total/days).toLocaleString(appLocale())+'</div>'+
+     '<div class="sub">'+esc(tr('in this window'))+'</div></div>';
   // cumulative tips: running total per day
-  let _run=0; const cumTips=series.map(s=>{ _run+=s.v; return '📅 '+fmtDate(s.d)+'\n∑ '+_run.toLocaleString()+' total'; });
-  h+='<div class="anCard full"><div class="k">Cumulative over window</div>'+svgSpark(series,true,'var(--accent)',70,cumTips)+'</div>';
+  let _run=0; const cumTips=series.map(s=>{ _run+=s.v; return '📅 '+fmtDate(s.d)+'\n'+trn('∑ {n} total', '∑ {n} total', {n: _run.toLocaleString(appLocale()), count: _run}); });
+  h+='<div class="anCard full"><div class="k">'+esc(tr('Cumulative over window'))+'</div>'+svgSpark(series,true,'var(--accent)',70,cumTips)+'</div>';
   h+='</div>';
   if(reps.matched){
-    h+='<div class="anNote">Matched habits: '+Object.keys(reps.byTask).map(t=>esc(t)+' ('+reps.byTask[t]+')').join(', ')+'.</div>';
+    h+='<div class="anNote">'+esc(tr('Matched habits: {habits}.', {habits: Object.keys(reps.byTask).map(t=>t+' ('+reps.byTask[t]+')').join(', ')}))+'</div>';
   } else {
-    h+='<div class="anNote">No habits contain "'+esc(kw)+'" in this window. Edit the metric (double-tap its chip) or pick a keyword that appears in a habit title.</div>';
+    h+='<div class="anNote">'+esc(tr('No habits contain "{keyword}" in this window. Edit the metric (double-tap its chip) or pick a keyword that appears in a habit title.', {keyword: kw}))+'</div>';
   }
   if(reps.missingTapPts){
-    h+='<div class="anNote">Note: '+reps.missingTapPts+' older imported point(s) predate Habitica logging individual + taps, so those reps are not counted. Newer activity is exact.</div>';
+    h+='<div class="anNote">'+esc(trn('Note: {n} older imported point(s) predate Habitica logging individual + taps, so those reps are not counted. Newer activity is exact.', 'Note: {n} older imported point(s) predate Habitica logging individual + taps, so those reps are not counted. Newer activity is exact.', reps.missingTapPts))+'</div>';
   }
   // --- lifetime milestones (all-time, this metric) ---
-  h+='<div class="anSection">'+esc(mname)+' &mdash; lifetime milestones (since '+(mile.firstDate?fmtDate(mile.firstDate):'—')+')</div>';
+  h+='<div class="anSection">'+esc(tr('{name} — lifetime milestones (since {date})', {name: mname, date: mile.firstDate?fmtDate(mile.firstDate):'—'}))+'</div>';
   h+='<div class="anCards">';
-  h+='<div class="anCard"><div class="k">All-time reps</div><div class="v">'+mile.total.toLocaleString()+'</div><div class="sub">'+mile.taps+' taps</div></div>';
-  h+='<div class="anCard"><div class="k">Biggest day</div><div class="v">'+(mile.biggestDay.v||0).toLocaleString()+'</div><div class="sub">'+(mile.biggestDay.d?fmtDate(mile.biggestDay.d):'—')+'</div></div>';
-  h+='<div class="anCard"><div class="k">Activity days</div><div class="v">'+mile.activityDays.toLocaleString()+'</div><div class="sub">days you did it</div></div>';
-  h+='<div class="anCard"><div class="k">Exact-rep days</div><div class="v">'+mile.repDays.toLocaleString()+'</div><div class="sub">of '+mile.activityDays+' active</div></div>';
+  h+='<div class="anCard"><div class="k">'+esc(tr('All-time reps'))+'</div><div class="v">'+mile.total.toLocaleString(appLocale())+'</div><div class="sub">'+esc(trn('{n} taps', '{n} taps', mile.taps))+'</div></div>';
+  h+='<div class="anCard"><div class="k">'+esc(tr('Biggest day'))+'</div><div class="v">'+(mile.biggestDay.v||0).toLocaleString(appLocale())+'</div><div class="sub">'+(mile.biggestDay.d?fmtDate(mile.biggestDay.d):'—')+'</div></div>';
+  h+='<div class="anCard"><div class="k">'+esc(tr('Activity days'))+'</div><div class="v">'+mile.activityDays.toLocaleString(appLocale())+'</div><div class="sub">'+esc(tr('days you did it'))+'</div></div>';
+  h+='<div class="anCard"><div class="k">'+esc(tr('Exact-rep days'))+'</div><div class="v">'+mile.repDays.toLocaleString(appLocale())+'</div><div class="sub">'+esc(trn('of {n} active', 'of {n} active', mile.activityDays))+'</div></div>';
   h+='</div>';
   if(mile.activityDays>mile.repDays){
-    h+='<div class="anNote">'+(mile.activityDays-mile.repDays)+' active day(s) have no exact tap count in the Habitica export (exact-only policy: they count as activity but contribute 0 reps, so totals are a verified floor, never estimated).</div>';
+    h+='<div class="anNote">'+esc(trn('{n} active day(s) have no exact tap count in the Habitica export (exact-only policy: they count as activity but contribute 0 reps, so totals are a verified floor, never estimated).', '{n} active day(s) have no exact tap count in the Habitica export (exact-only policy: they count as activity but contribute 0 reps, so totals are a verified floor, never estimated).', mile.activityDays-mile.repDays))+'</div>';
   }
   // --- reps per day (non-cumulative): repetitions done on each day ---
   const daily=anFillDays(sparse,from,to,true);   // {d, v=reps that day}, 0-filled
-  const dailyTips=daily.map(s=>'📅 '+fmtDate(s.d)+'\n🔁 '+s.v.toLocaleString()+' reps');
-  h+='<div class="anSection">'+esc(mname)+' &mdash; reps per day</div>';
-  h+='<div class="anCard full"><div class="k">Repetitions done each day</div>'+svgSpark(daily,false,'var(--mp)',60,dailyTips)+'</div>';
+  const dailyTips=daily.map(s=>'📅 '+fmtDate(s.d)+'\n🔁 '+trn('{n} reps', '{n} reps', {n: s.v.toLocaleString(appLocale()), count: s.v}));
+  h+='<div class="anSection">'+esc(tr('{name} — reps per day', {name: mname}))+'</div>';
+  h+='<div class="anCard full"><div class="k">'+esc(tr('Repetitions done each day'))+'</div>'+svgSpark(daily,false,'var(--mp)',60,dailyTips)+'</div>';
   // --- weekly / monthly breakdown ---
   const bdMode = days>120 ? 'month' : 'week';
   const bd=anBreakdown(M,from,to,bdMode);
-  h+='<div class="anSection">'+esc(mname)+' &mdash; by '+bdMode+'</div>';
+  h+='<div class="anSection">'+esc(bdMode==='month'?tr('{name} — by month', {name: mname}):tr('{name} — by week', {name: mname}))+'</div>';
   h+='<div class="anCard full">'+svgBars(bd,'var(--accent)','reps')+'</div>';
   // --- per-year & per-month rollups (all-time) ---
   const yr=anRollup(M,'year');
-  h+='<div class="anSection">'+esc(mname)+' &mdash; per-year totals</div>';
+  h+='<div class="anSection">'+esc(tr('{name} — per-year totals', {name: mname}))+'</div>';
   h+='<div class="anCards">';
-  yr.forEach(y=>{ h+='<div class="anCard"><div class="k">'+y.label+'</div><div class="v">'+y.v.toLocaleString()+'</div><div class="sub">reps</div></div>'; });
-  if(!yr.length) h+='<div class="anNote">No reps recorded yet.</div>';
+  yr.forEach(y=>{ h+='<div class="anCard"><div class="k">'+y.label+'</div><div class="v">'+y.v.toLocaleString(appLocale())+'</div><div class="sub">'+esc(tr('reps'))+'</div></div>'; });
+  if(!yr.length) h+='<div class="anNote">'+esc(tr('No reps recorded yet.'))+'</div>';
   h+='</div>';
   // --- all-metrics comparison ---
   const totals=anAllMetricTotals(from,to);
   const cmp=anCompareSeries(from,to);
   // placed by date: every day of the window gets its place, also the ones without reps
   if(cmp.days.length) cmp.days=anFillDays([{d:cmp.days[0],v:0}],from,to,true).map(x=>x.d);
-  h+='<div class="anSection">All metrics &mdash; comparison</div>';
-  h+='<div class="anCard full"><div class="k">Cumulative (all metrics, this window)</div>'+svgCompare(cmp)+'</div>';
+  h+='<div class="anSection">'+esc(tr('All metrics — comparison'))+'</div>';
+  h+='<div class="anCard full"><div class="k">'+esc(tr('Cumulative (all metrics, this window)'))+'</div>'+svgCompare(cmp)+'</div>';
   h+='<div class="anCards">';
   totals.forEach((t,i)=>{ h+='<div class="anCard"><div class="k" style="color:'+METRIC_COLORS[i%METRIC_COLORS.length]+'">'+esc(t.name)+'</div>'+
-     '<div class="v">'+t.total.toLocaleString()+'</div><div class="sub">'+t.taps+' taps</div></div>'; });
+     '<div class="v">'+t.total.toLocaleString(appLocale())+'</div><div class="sub">'+esc(trn('{n} taps', '{n} taps', t.taps))+'</div></div>'; });
   h+='</div>';
   const adh=anAdherenceSeries(from,to);
   const avgPct=adh.length? Math.round(adh.reduce((s,a)=>s+a.pct,0)/adh.length*100):0;
-  h+='<div class="anSection">Daily adherence</div>';
-  h+='<div class="anCards"><div class="anCard"><div class="k">Avg completion</div><div class="v">'+avgPct+'%</div>'+
-     '<div class="sub">'+adh.length+' tracked days</div></div>'+
-     '<div class="anCard"><div class="k">Days logged</div><div class="v">'+adh.length+'</div><div class="sub">with due dailies</div></div>'+
-     '<div class="anCard full"><div class="k">Completion % over window</div>'+
+  h+='<div class="anSection">'+esc(tr('Daily adherence'))+'</div>';
+  h+='<div class="anCards"><div class="anCard"><div class="k">'+esc(tr('Avg completion'))+'</div><div class="v">'+avgPct+'%</div>'+
+     '<div class="sub">'+esc(trn('{n} tracked days', '{n} tracked days', adh.length))+'</div></div>'+
+     '<div class="anCard"><div class="k">'+esc(tr('Days logged'))+'</div><div class="v">'+adh.length+'</div><div class="sub">'+esc(tr('with due dailies'))+'</div></div>'+
+     '<div class="anCard full"><div class="k">'+esc(tr('Completion % over window'))+'</div>'+
        svgSpark(adh.map(a=>({d:a.d,v:a.pct*100})),false,'var(--green)',70,
-         adh.map(a=>'📅 '+fmtDate(a.d)+'\n✅ '+Math.round(a.pct*100)+'% complete\n☑️ '+a.done+' of '+a.tot+' dailies'))+'</div></div>';
+         adh.map(a=>'📅 '+fmtDate(a.d)+'\n✅ '+tr('{n}% complete', {n: Math.round(a.pct*100)})+'\n☑️ '+trn('{done} of {n} dailies', '{done} of {n} dailies', {n: a.tot, done: a.done})))+'</div></div>';
   const inten=anIntensity(from,to);
   const maxI=Math.max(1,...Object.values(inten));
-  h+='<div class="anSection">Activity heatmap</div>';
+  h+='<div class="anSection">'+esc(tr('Activity heatmap'))+'</div>';
   h+=anHeatmapHTML(from,to,inten,maxI);
-  h+='<div class="anLegend">Less <i style="background:var(--panel2)"></i><i style="background:#6f4ddb"></i><i style="background:#8a5cff"></i><i style="background:#a98bff"></i><i style="background:#bda8ff"></i> More</div>';
-  h+='<div class="anSection">Streak leaderboard</div>';
+  h+='<div class="anLegend">'+esc(tr('Less'))+' <i style="background:var(--panel2)"></i><i style="background:#6f4ddb"></i><i style="background:#8a5cff"></i><i style="background:#a98bff"></i><i style="background:#bda8ff"></i> '+esc(tr('More'))+'</div>';
+  h+='<div class="anSection">'+esc(tr('Streak leaderboard'))+'</div>';
   const st=anStreaks();
   if(st.length) h+=st.slice(0,12).map(s=>'<div class="anStreak"><span class="t">'+esc(s.title)+'</span><span class="s">&#128293; '+s.streak+'</span></div>').join('');
-  else h+='<div class="anNote">No dailies yet.</div>';
-  h+='<div class="anNote">History reflects dated value/tap snapshots from Habitica (engagement events), not a per-calendar-day completion grid. Counts shown are from logged + taps and completion flags.</div>';
+  else h+='<div class="anNote">'+esc(tr('No dailies yet.'))+'</div>';
+  h+='<div class="anNote">'+esc(tr('History reflects dated value/tap snapshots from Habitica (engagement events), not a per-calendar-day completion grid. Counts shown are from logged + taps and completion flags.'))+'</div>';
   // --- event-driven detail (IndexedDB) -------------------------------
   // Renders asynchronously: shows a loading state first, then fills once the
   // IDB read resolves. Powered by the append-only event log, which captures
@@ -5192,7 +5293,7 @@ let _evCustom=null;      // [from,to] handed over by Analytics "See activity", o
 let _evTaskId=null;      // task filter (from the task editor "History" button)
 let _evTaskTitle='';     // title shown on the task chip
 let _evPageEvents=[];    // events on the rendered page; row onclick passes only an index
-const EV_RANGES=[['7d','7d',7],['30d','30d',30],['90d','90d',90],['180d','180d',180],['1y','1y',365],['all','All',0]];
+const EV_RANGES=[['7d',trKey('range|7d'),7],['30d',trKey('range|30d'),30],['90d',trKey('range|90d'),90],['180d',trKey('range|180d'),180],['1y',trKey('range|1y'),365],['all',trKey('All'),0]];
 const EV_MAX_TS=8.64e15; // largest valid Date, so "to" never cuts off new events
 
 // Label for the day header above a group of rows. Compares LOCAL calendar
@@ -5200,11 +5301,11 @@ const EV_MAX_TS=8.64e15; // largest valid Date, so "to" never cuts off new event
 function evDayLabel(ts,nowTs){
   const d=new Date(ts), n=new Date(nowTs);
   const same=(a,b)=>a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate();
-  if(same(d,n)) return 'Today';
-  if(same(d,new Date(n.getFullYear(),n.getMonth(),n.getDate()-1))) return 'Yesterday';
+  if(same(d,n)) return tr('Today');
+  if(same(d,new Date(n.getFullYear(),n.getMonth(),n.getDate()-1))) return tr('Yesterday');
   const o={weekday:'short',day:'numeric',month:'short'};
   if(d.getFullYear()!==n.getFullYear()) o.year='numeric';
-  return d.toLocaleDateString(undefined,o);
+  return d.toLocaleDateString(appLocale(),o);
 }
 function _evDayKey(ts){ const d=new Date(ts); return d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate(); }
 function _evHms(ts){
@@ -5242,16 +5343,16 @@ function evOpenTaskHistory(id){
   if(typeof askCloseSheet==='function') askCloseSheet(go); else { closeSheet(); go(); }
 }
 function viewActivity(){
-  let h='<div class="anWrap"><div class="anHeaderRow"><h2>&#128203; Activity</h2></div>';
+  let h='<div class="anWrap"><div class="anHeaderRow"><h2>&#128203; '+esc(tr('Activity'))+'</h2></div>';
   h+='<div class="evFilterRow" id="evRangeRow">'+EV_RANGES.map(r=>
-    '<span class="evFilterChip'+(!_evCustom&&_evRange===r[0]?' active':'')+'" onclick="evSetRange(\''+r[0]+'\')"'+btnA('','pressed',!_evCustom&&_evRange===r[0])+'>'+r[1]+'</span>').join('')+'</div>';
+    '<span class="evFilterChip'+(!_evCustom&&_evRange===r[0]?' active':'')+'" onclick="evSetRange(\''+r[0]+'\')"'+btnA('','pressed',!_evCustom&&_evRange===r[0])+'>'+esc(tr(r[1]))+'</span>').join('')+'</div>';
   if(_evCustom||_evTaskId){
     h+='<div class="evScopeRow">';
-    if(_evCustom) h+='<span class="evScopeChip">Analytics period <b onclick="evClearCustom()" title="Remove"'+btnA('Remove: Analytics period')+'>&times;</b></span>';
-    if(_evTaskId) h+='<span class="evScopeChip">Task: '+esc(_evTaskTitle||'(untitled)')+' <b onclick="evClearTask()" title="Remove"'+btnA('Remove: this task only')+'>&times;</b></span>';
+    if(_evCustom) h+='<span class="evScopeChip">'+esc(tr('Analytics period'))+' <b onclick="evClearCustom()" title="'+esc(tr('Remove'))+'"'+btnA(tr('Remove: Analytics period'))+'>&times;</b></span>';
+    if(_evTaskId) h+='<span class="evScopeChip">'+esc(tr('Task: {title}', {title: _evTaskTitle||tr('(untitled)')}))+' <b onclick="evClearTask()" title="'+esc(tr('Remove'))+'"'+btnA(tr('Remove: this task only'))+'>&times;</b></span>';
     h+='</div>';
   }
-  h+='<div id="anEventDetail" class="anCard full"><div class="k">From IndexedDB event log</div><div class="anNote">Loading events&hellip;</div></div></div>';
+  h+='<div id="anEventDetail" class="anCard full"><div class="k">'+esc(tr('From IndexedDB event log'))+'</div><div class="anNote">'+esc(tr('Loading events…'))+'</div></div></div>';
   return h;
 }
 // Called by render() after viewActivity() is in the DOM.
@@ -5262,8 +5363,8 @@ function evRenderActivity(){
 // Footer under the list: how many diagnostic rows the hideSyncDiag pref hid,
 // or a reminder that they are shown. Empty when there is nothing to say.
 function evDiagFooterHtml(hidden,shown,hideOn){
-  if(hideOn&&hidden>0) return '<div class="anNote evDiagFoot">'+hidden+' hidden (diagnostics) &middot; <span class="evLink" onclick="evToggleDiag(false)"'+btnA('Show diagnostics')+'>Show</span></div>';
-  if(!hideOn&&shown>0) return '<div class="anNote evDiagFoot">Diagnostics shown &middot; <span class="evLink" onclick="evToggleDiag(true)"'+btnA('Hide diagnostics')+'>Hide</span></div>';
+  if(hideOn&&hidden>0) return '<div class="anNote evDiagFoot">'+esc(trn('{n} hidden (diagnostics)', '{n} hidden (diagnostics)', hidden))+' &middot; <span class="evLink" onclick="evToggleDiag(false)"'+btnA(tr('Show diagnostics'))+'>'+esc(tr('Show'))+'</span></div>';
+  if(!hideOn&&shown>0) return '<div class="anNote evDiagFoot">'+esc(tr('Diagnostics shown'))+' &middot; <span class="evLink" onclick="evToggleDiag(true)"'+btnA(tr('Hide diagnostics'))+'>'+esc(tr('Hide'))+'</span></div>';
   return '';
 }
 // Same pref as the Settings toggle (setHideSyncDiag) -- single source of truth.
@@ -5276,15 +5377,15 @@ function _evFallbackCopy(t){
     const ta=document.createElement('textarea');
     ta.value=t; ta.style.position='fixed'; ta.style.opacity='0';
     document.body.appendChild(ta); ta.select();
-    document.execCommand('copy'); toast('Copied');
+    document.execCommand('copy'); toast(tr('Copied'));
     document.body.removeChild(ta);
-  }catch(_){ toast('Copy failed'); }
+  }catch(_){ toast(tr('Copy failed')); }
 }
 function evCopyDetail(i){
   const e=_evPageEvents[i]; if(!e) return;
   const t=JSON.stringify(e,null,2);
   if(navigator.clipboard&&navigator.clipboard.writeText){
-    navigator.clipboard.writeText(t).then(()=>toast('Copied')).catch(()=>_evFallbackCopy(t));
+    navigator.clipboard.writeText(t).then(()=>toast(tr('Copied'))).catch(()=>_evFallbackCopy(t));
   } else _evFallbackCopy(t);
 }
 // Read-only detail for one event. Every synced string goes through esc().
@@ -5292,21 +5393,21 @@ function evRowDetailHtml(e,i){
   const line=(k,v)=>'<div style="display:flex;gap:8px;margin:2px 0;"><span style="opacity:.65;min-width:84px;">'+esc(k)+'</span><span style="word-break:break-all;">'+v+'</span></div>';
   const d=new Date(e.ts);
   let h='<div style="text-align:left;font-size:13px;">';
-  h+=line('Kind',esc(String(e.kind==null?'':e.kind)));
-  h+=line('Task',e.taskTitle?esc(String(e.taskTitle))+(e.taskType?' <span style="opacity:.65">('+esc(String(e.taskType))+')</span>':''):'&mdash;');
-  h+=line('Time',esc(d.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'})+' '+_evHms(e.ts)));
-  h+='<div style="opacity:.65;margin:8px 0 2px;">Fields</div>';
+  h+=line(tr('Kind'),esc(String(e.kind==null?'':e.kind)));
+  h+=line(tr('Task'),e.taskTitle?esc(String(e.taskTitle))+(e.taskType?' <span style="opacity:.65">('+esc(String(e.taskType))+')</span>':''):'&mdash;');
+  h+=line(tr('Time'),esc(d.toLocaleDateString(appLocale(),{weekday:'short',day:'numeric',month:'short',year:'numeric'})+' '+_evHms(e.ts)));
+  h+='<div style="opacity:.65;margin:8px 0 2px;">'+esc(tr('Fields'))+'</div>';
   Object.keys(e).forEach(k=>{
     const v=e[k]; if(v==null) return;
     h+=line(k,esc(typeof v==='object'?JSON.stringify(v):String(v)));
   });
   h+='<pre style="max-height:34vh;overflow:auto;white-space:pre-wrap;word-break:break-all;font-size:11px;margin:10px 0;padding:8px;background:rgba(0,0,0,.25);border-radius:8px;">'+esc(JSON.stringify(e,null,2))+'</pre>';
-  h+='<button class="btn ghost" onclick="evCopyDetail('+i+')">Copy</button></div>';
+  h+='<button class="btn ghost" onclick="evCopyDetail('+i+')">'+esc(tr('Copy'))+'</button></div>';
   return h;
 }
 function evOpenDetail(i){
   const e=_evPageEvents[i]; if(!e) return;
-  alertDialog('Event detail','',evRowDetailHtml(e,i));
+  alertDialog(tr('Event detail'),'',evRowDetailHtml(e,i));
 }
 
 function evSetFilter(type){
@@ -5354,7 +5455,7 @@ function isFeedNoise(e){
   return DIAGNOSTIC_KINDS.indexOf(e.kind) >= 0;
 }
 const CONFLICT_CATEGORY = 'conflict';
-function _evCatBadgeName(cat){ return {habit:'Habit',daily:'Daily',todo:'To-do',system:'System',conflict:'Conflict'}[cat]||'Event'; }
+function _evCatBadgeName(cat){ return tr({habit:trKey('badge|Habit'),daily:trKey('badge|Daily'),todo:trKey('badge|To-do'),system:trKey('System'),conflict:trKey('Conflict')}[cat]||trKey('Event')); }
 function _evCatBadgeClass(cat){ return {habit:'evBadge-habit',daily:'evBadge-daily',todo:'evBadge-todo',system:'evBadge-system'}[cat]||'evBadge-default'; }
 function _evDeltaSpan(val,unit){
   if(!val) return '';
@@ -5368,8 +5469,8 @@ function _evDiffText(from,to){
   const hasTo=to!=null&&String(to)!=='';
   const F='style="color:#f74e52;text-decoration:line-through"';
   const T='style="color:#7ee787"';
-  if(!hasFrom&&hasTo) return '<span style="color:#8b96a8;font-style:italic">new</span> \u2192 <span '+T+'>'+_c(to)+'</span>';
-  if(hasFrom&&!hasTo) return '<span '+F+'>'+_c(from)+'</span> \u2192 <span style="color:#f74e52;font-style:italic">removed</span>';
+  if(!hasFrom&&hasTo) return '<span style="color:#8b96a8;font-style:italic">'+esc(tr('value|new'))+'</span> \u2192 <span '+T+'>'+_c(to)+'</span>';
+  if(hasFrom&&!hasTo) return '<span '+F+'>'+_c(from)+'</span> \u2192 <span style="color:#f74e52;font-style:italic">'+esc(tr('value|removed'))+'</span>';
   return '<span '+F+'>'+_c(from)+'</span> \u2192 <span '+T+'>'+_c(to)+'</span>';
 }
 
@@ -5412,9 +5513,8 @@ function renderEventDetail(from,to){
   return getEvents({from:from, to:to, includeDiag:true}).then(all=>{
     const cur=document.getElementById('anEventDetail'); if(!cur) return; // tab changed
     if(!all.length){
-      cur.innerHTML='<div class="k">From IndexedDB event log</div>'+
-        '<div class="anNote">No events recorded in this window yet. Tap a habit, check a subtask, or complete a daily and it will appear here '+
-        '(the event log starts empty by design and fills as you use the app). If you imported a backup or loaded the backfill, widen the date window above.</div>';
+      cur.innerHTML='<div class="k">'+esc(tr('From IndexedDB event log'))+'</div>'+
+        '<div class="anNote">'+esc(tr('No events recorded in this window yet. Tap a habit, check a subtask, or complete a daily and it will appear here (the event log starts empty by design and fills as you use the app). If you imported a backup or loaded the backfill, widen the date window above.'))+'</div>';
       return;
     }
 
@@ -5474,29 +5574,54 @@ function renderEventDetail(from,to){
 
     const synCount=all.filter(e=>e.synthetic).length;
 
+    // a whole tr() sentence as HTML; its {places} get markup that is escaped already
+    const say=(text, parts)=>String(text).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/\{(\w+)\}/g, (all, name)=>Object.prototype.hasOwnProperty.call(parts, name) ? parts[name] : all);
+    // notes are stored in English; the ones the app writes itself are shown translated
+    const noteText=notes=>{
+      const fixed=[trKey('Created backup file via Share'), trKey('Created backup file via Download'), trKey('Created partial export'),
+        trKey('Created export without The Lantern Road'), trKey('Saved backup to Dropbox'), trKey('Imported The Lantern Road'),
+        trKey('Imported from backup'), trKey('Event log not imported: the log on this device could not be read'),
+        trKey('Restore 15 HP.'), trKey('Fully restore HP.')];
+      const text=String(notes);
+      if(fixed.includes(text)) return tr(text);
+      let m=/^Uploaded (\/.+) to Dropbox$/.exec(text);
+      if(m) return tr('Uploaded {path} to Dropbox', {path: m[1]});
+      m=/^Restored (\d+) events \((\d+) already present, skipped\)$/.exec(text);
+      if(m) return trn('Restored {n} events', 'Restored {n} events', +m[1])+' '+trn('({n} already present, skipped)', '({n} already present, skipped)', +m[2]);
+      m=/^From level (\d+) to level 1, (.+)$/.exec(text);
+      if(m) return tr('From level {n} to level 1, {class}', {n: m[1], class: tr(m[2])});
+      m=/^Device (\S+) \u2192 "(.*?)"(?: \(was "(.*)"\))?$/.exec(text);
+      if(m){
+        const v={id: m[1], name: m[2]==='(cleared)' ? tr('(cleared)') : m[2], old: m[3]};
+        return m[3]===undefined ? tr('Device {id} → "{name}"', v) : tr('Device {id} → "{name}" (was "{old}")', v);
+      }
+      return text;
+    };
+
     // Check if controls structure is already rendered to avoid losing focus/destroying inputs
     let feedContent = document.getElementById('evFeedContent');
     if(!feedContent){
-      let h='<div class="k">Activity Feed</div>';
+      let h='<div class="k">'+esc(tr('Activity Feed'))+'</div>';
       h+='<div id="evOverview" class="evOverview"></div>';
       
       // Category chips
       const categories = [
-        ['all', 'All'],
-        ['habit', 'Habits ⚡'],
-        ['daily', 'Dailies 📅'],
-        ['todo', 'To-dos ☑️'],
-        ['system', 'System 💾']
+        ['all', tr('All')],
+        ['habit', tr('tab|Habits') + ' ⚡'],
+        ['daily', tr('tab|Dailies') + ' 📅'],
+        ['todo', tr('tab|To-dos') + ' ☑️'],
+        ['system', tr('System') + ' 💾']
       ];
       h+='<div class="evFilterRow">';
       categories.forEach(c=>{
-        h+='<span class="evFilterChip'+(_evFilterType===c[0]?' active':'')+'" data-filter="'+c[0]+'" onclick="evSetFilter(\''+c[0]+'\')"'+btnA('','pressed',_evFilterType===c[0])+'>'+c[1]+'</span>';
+        h+='<span class="evFilterChip'+(_evFilterType===c[0]?' active':'')+'" data-filter="'+c[0]+'" onclick="evSetFilter(\''+c[0]+'\')"'+btnA('','pressed',_evFilterType===c[0])+'>'+esc(c[1])+'</span>';
       });
       h+='</div>';
 
       // Search bar
       h+='<div class="evSearchRow">'+
-         '<input type="text" id="evSearch" class="evSearchInput" placeholder="Search events or tasks..." value="'+esc(_evSearchQuery)+'" oninput="evSetSearch(this.value,true)">'+
+         '<input type="text" id="evSearch" class="evSearchInput" placeholder="'+esc(tr('Search events or tasks...'))+'" value="'+esc(_evSearchQuery)+'" oninput="evSetSearch(this.value,true)">'+
          '<button class="evSearchReset" style="display:'+(_evSearchQuery?'block':'none')+'" onclick="evSetSearch(\'\')">&times;</button>'+
          '</div>';
 
@@ -5534,13 +5659,13 @@ function renderEventDetail(from,to){
     // while the header still reported the original unfiltered count.
     {
       const eo = document.getElementById('evOverview');
-      if(eo) eo.textContent = filtered.length + ' events shown in feed';
+      if(eo) eo.textContent = trn('{n} events shown in feed', '{n} events shown in feed', filtered.length);
     }
 
     const diagFoot = evDiagFooterHtml(diagHidden, diagShown, hideDiag);
     if(!filtered.length){
       _evPageEvents = [];
-      feedContent.innerHTML='<div class="anNote" style="text-align:center;padding:16px 0;">No matching events found.</div>'+diagFoot;
+      feedContent.innerHTML='<div class="anNote" style="text-align:center;padding:16px 0;">'+esc(tr('No matching events found.'))+'</div>'+diagFoot;
       return;
     }
 
@@ -5556,129 +5681,141 @@ function renderEventDetail(from,to){
     pageEvents.forEach((e,evIdx)=>{
       let icon = '📝';
       let badgeClass = 'evBadge-default';
-      let badgeName = 'Event';
+      let badgeName = tr('Event');
       let desc = '';
       let rightSide = '';
 
       const cat = getEventCategory(e);
-      const titleHtml = e.taskTitle ? '<strong class="evTaskClick" onclick="event.stopPropagation();evSetSearch(\'' + jsq(e.taskTitle) + '\')"' + btnA('Search for ' + e.taskTitle) + '>' + esc(e.taskTitle) + '</strong>' : '';
+      const titleHtml = e.taskTitle ? '<strong class="evTaskClick" onclick="event.stopPropagation();evSetSearch(\'' + jsq(e.taskTitle) + '\')"' + btnA(tr('Search for {title}', {title: e.taskTitle})) + '>' + esc(e.taskTitle) + '</strong>' : '';
 
       const _NEWK={create:1,edit:1,delete:1,uncomplete:1,rewardCreate:1,rewardEdit:1,rewardDelete:1,purchase:1,restore:1};
       if (e.kind === 'subtask') {
         icon = '↳';
-        badgeName = cat === 'todo' ? 'To-do' : 'Daily';
+        badgeName = cat === 'todo' ? tr('badge|To-do') : tr('badge|Daily');
         badgeClass = cat === 'todo' ? 'evBadge-todo' : 'evBadge-daily';
-        const fromState = e.done ? 'unchecked' : 'checked';
-        const toState   = e.done ? 'checked'   : 'unchecked';
-        desc = 'Subtask <code>' + esc(e.subText || '') + '</code> on ' + titleHtml +
+        const fromState = e.done ? tr('subtask|unchecked') : tr('subtask|checked');
+        const toState   = e.done ? tr('subtask|checked') : tr('subtask|unchecked');
+        desc = say(tr('Subtask {subtask} on {title}'), {subtask: '<code>' + esc(e.subText || '') + '</code>', title: titleHtml}) +
                ' &middot; ' + _evDiffText(fromState, toState);
       }
 
       else if (_NEWK[e.kind]) {
         badgeName=_evCatBadgeName(cat); badgeClass=_evCatBadgeClass(cat);
-        if (e.kind==='create'){ icon='🆕'; desc='Created '+esc(String(e.taskType||'task'))+' '+titleHtml; }
+        if (e.kind==='create'){ icon='🆕';
+          const _type=String(e.taskType||'task'), _known={habit:trKey('Created habit {title}'),daily:trKey('Created daily {title}'),todo:trKey('Created todo {title}'),reward:trKey('Created reward {title}'),task:trKey('Created task {title}')}[_type];
+          desc=_known?say(tr(_known),{title:titleHtml}):say(tr('Created {type} {title}'),{type:esc(_type),title:titleHtml}); }
         else if (e.kind==='edit'){ icon='✏️';
           const _summ=[]; let _detail='';
           if(Array.isArray(e.changes)){
             e.changes.forEach(c=>{
-              if(c.field==='title' && c.from!=null){ _summ.push('title: '+esc(c.from)+'→'+esc(c.to)); }
-              else if(c.field==='difficulty' && c.from!=null){ _summ.push('difficulty: '+esc(c.from)+'→'+esc(c.to)); }
-              else if(c.field==='notes'){ _summ.push('notes');
-                if(c.from!=null||c.to!=null){ _detail+='<div style="margin-top:3px;font-size:11px;line-height:1.5"><span style="opacity:.7">notes:</span> '+_evDiffText(c.from,c.to)+'</div>'; }
+              if(c.field==='title' && c.from!=null){ _summ.push(say(tr('title: {from}→{to}'),{from:esc(c.from),to:esc(c.to)})); }
+              else if(c.field==='difficulty' && c.from!=null){
+                const _dn={trivial:trKey('difficulty|trivial'),easy:trKey('difficulty|easy'),medium:trKey('difficulty|medium'),hard:trKey('difficulty|hard'),log:trKey('difficulty|log')};
+                const _d=x=>esc(_dn[x]?tr(_dn[x]):x);
+                _summ.push(say(tr('difficulty: {from}→{to}'),{from:_d(c.from),to:_d(c.to)})); }
+              else if(c.field==='notes'){ _summ.push(esc(tr('field|notes')));
+                if(c.from!=null||c.to!=null){ _detail+='<div style="margin-top:3px;font-size:11px;line-height:1.5"><span style="opacity:.7">'+esc(tr('notes:'))+'</span> '+_evDiffText(c.from,c.to)+'</div>'; }
               }
-              else if(c.field==='checklist'){ _summ.push('subtasks');
+              else if(c.field==='checklist'){ _summ.push(esc(tr('field|subtasks')));
                 if(Array.isArray(c.items)&&c.items.length){
                   const _rows=c.items.map(it=>{
                     if(it.type==='changed') return '<div style="padding-left:8px">&bull; '+_evDiffText(it.from,it.to)+'</div>';
                     if(it.type==='added') return '<div style="padding-left:8px">&bull; '+_evDiffText(null,it.to)+'</div>';
                     if(it.type==='removed') return '<div style="padding-left:8px">&bull; '+_evDiffText(it.from,null)+'</div>';
-                    if(it.type==='toggled') return '<div style="padding-left:8px">&bull; <span style="color:#7ee787">'+(it.done?'checked':'unchecked')+'</span> <span style="opacity:.8">'+esc(it.to||'')+'</span></div>';
+                    if(it.type==='toggled') return '<div style="padding-left:8px">&bull; <span style="color:#7ee787">'+esc(it.done?tr('subtask|checked'):tr('subtask|unchecked'))+'</span> <span style="opacity:.8">'+esc(it.to||'')+'</span></div>';
                     return '';
                   }).join('');
-                  _detail+='<div style="margin-top:3px;font-size:11px;line-height:1.5"><span style="opacity:.7">subtasks:</span>'+_rows+'</div>';
+                  _detail+='<div style="margin-top:3px;font-size:11px;line-height:1.5"><span style="opacity:.7">'+esc(tr('subtasks:'))+'</span>'+_rows+'</div>';
                 }
               }
               else if(c.field==='attachments'){
                 const _ia=+c.added||0, _ir=+c.removed||0;
-                _summ.push('images'+(_ia?' +'+_ia:'')+(_ir?' −'+_ir:''));
+                _summ.push(esc(tr('field|images'))+(_ia?' +'+_ia:'')+(_ir?' −'+_ir:''));
               }
-              else { _summ.push(esc(c.field)); }
+              else {
+                const _fn={title:trKey('field|title'),difficulty:trKey('field|difficulty'),counter:trKey('field|counter'),reminders:trKey('field|reminders'),schedule:trKey('field|schedule')}[c.field];
+                _summ.push(esc(_fn?tr(_fn):c.field)); }
             });
           }
-          desc='Edited '+titleHtml+(_summ.length?' &middot; <span class="evNotes">'+_summ.join(', ')+'</span>':'')+_detail;
+          desc=say(tr('Edited {title}'),{title:titleHtml})+(_summ.length?' &middot; <span class="evNotes">'+_summ.join(', ')+'</span>':'')+_detail;
         }
-        else if (e.kind==='delete'){ icon='🗑️'; desc='Deleted '+esc(String(e.taskType||'task'))+' '+titleHtml; }
-        else if (e.kind==='uncomplete'){ icon='↩️'; desc='Reverted '+titleHtml; }
-        else if (e.kind==='rewardCreate'){ icon='🎁'; desc='Created reward '+titleHtml; badgeName='System'; badgeClass='evBadge-system'; }
-        else if (e.kind==='rewardEdit'){ icon='🎁'; desc='Edited reward '+titleHtml; badgeName='System'; badgeClass='evBadge-system'; }
-        else if (e.kind==='rewardDelete'){ icon='🗑️'; desc='Deleted reward '+titleHtml; badgeName='System'; badgeClass='evBadge-system'; }
-        else if (e.kind==='purchase'){ icon='🛒'; desc='Bought '+titleHtml+(e.effect?' &middot; <span class="evNotes">'+esc(e.effect)+'</span>':''); badgeName='System'; badgeClass='evBadge-system'; }
-        else if (e.kind==='restore'){ icon='♻️'; desc='Restored from snapshot'+(e.notes?' &middot; <span class="evNotes">'+esc(e.notes)+'</span>':''); badgeName='System'; badgeClass='evBadge-system'; }
+        else if (e.kind==='delete'){ icon='🗑️';
+          const _type=String(e.taskType||'task'), _known={habit:trKey('Deleted habit {title}'),daily:trKey('Deleted daily {title}'),todo:trKey('Deleted todo {title}'),reward:trKey('Deleted reward {title}'),task:trKey('Deleted task {title}')}[_type];
+          desc=_known?say(tr(_known),{title:titleHtml}):say(tr('Deleted {type} {title}'),{type:esc(_type),title:titleHtml}); }
+        else if (e.kind==='uncomplete'){ icon='↩️'; desc=say(tr('Reverted {title}'),{title:titleHtml}); }
+        else if (e.kind==='rewardCreate'){ icon='🎁'; desc=say(tr('Created reward {title}'),{title:titleHtml}); badgeName=tr('System'); badgeClass='evBadge-system'; }
+        else if (e.kind==='rewardEdit'){ icon='🎁'; desc=say(tr('Edited reward {title}'),{title:titleHtml}); badgeName=tr('System'); badgeClass='evBadge-system'; }
+        else if (e.kind==='rewardDelete'){ icon='🗑️'; desc=say(tr('Deleted reward {title}'),{title:titleHtml}); badgeName=tr('System'); badgeClass='evBadge-system'; }
+        else if (e.kind==='purchase'){ icon='🛒'; desc=say(tr('Bought {title}'),{title:titleHtml})+(e.effect?' &middot; <span class="evNotes">'+esc(noteText(e.effect))+'</span>':''); badgeName=tr('System'); badgeClass='evBadge-system'; }
+        else if (e.kind==='restore'){ icon='♻️'; desc=esc(tr('Restored from snapshot'))+(e.notes?' &middot; <span class="evNotes">'+esc(noteText(e.notes))+'</span>':''); badgeName=tr('System'); badgeClass='evBadge-system'; }
       } else if (cat === 'habit') {
         icon = e.dir === -1 ? '➖' : '⚡';
         badgeClass = e.dir === -1 ? 'evBadge-habit-down' : 'evBadge-habit';
-        badgeName = 'Habit';
+        badgeName = tr('badge|Habit');
         if (e.kind === 'habitReps') {
-          const repText = e.reps ? ' ' + Math.abs(e.reps) + ' rep' + (Math.abs(e.reps) === 1 ? '' : 's') : '';
-          desc = 'Logged' + repText + (e.dir < 0 ? ' (removed)' : '') + ' on ' + titleHtml;
+          const n = e.reps ? Math.abs(e.reps) : 0;
+          let text;
+          if (n) text = e.dir < 0 ? trn('Logged {n} rep (removed) on {title}', 'Logged {n} reps (removed) on {title}', n)
+                                  : trn('Logged {n} rep on {title}', 'Logged {n} reps on {title}', n);
+          else text = e.dir < 0 ? tr('Logged (removed) on {title}') : tr('Logged on {title}');
+          desc = say(text, {title: titleHtml});
         } else {
-          const repText = e.reps && e.reps > 1 ? ' (' + e.reps + ' reps)' : '';
-          if (e.dir === -1) {
-            desc = 'Tapped negative on ' + titleHtml;
-          } else {
-            desc = 'Tapped ' + titleHtml + repText;
-          }
+          let text;
+          if (e.dir === -1) text = tr('Tapped negative on {title}');
+          else if (e.reps && e.reps > 1) text = trn('Tapped {title} ({n} reps)', 'Tapped {title} ({n} reps)', e.reps);
+          else text = tr('Tapped {title}');
+          desc = say(text, {title: titleHtml});
         }
       } else if (cat === 'daily') {
-        badgeName = 'Daily';
+        badgeName = tr('badge|Daily');
         if (e.kind === 'miss') {
           icon = '❌';
           badgeClass = 'evBadge-daily-miss';
-          desc = 'Missed daily ' + titleHtml;
+          desc = say(tr('Missed daily {title}'), {title: titleHtml});
         } else {
           icon = '📅';
           badgeClass = 'evBadge-daily';
-          const lateStr = e.late ? ' <span class="evLate">late</span>' : '';
+          const lateStr = e.late ? ' <span class="evLate">' + esc(tr('daily|late')) + '</span>' : '';
           let detail = '';
           if (Array.isArray(e.checklist) && e.checklist.length) {
             const _rows = e.checklist.map(c =>
-              '<div style="padding-left:8px">&bull; ' + (c.done ? '<span style="color:#7ee787">checked</span>' : '<span style="color:#f74e52">unchecked</span>') +
+              '<div style="padding-left:8px">&bull; ' + (c.done ? '<span style="color:#7ee787">' + esc(tr('subtask|checked')) + '</span>' : '<span style="color:#f74e52">' + esc(tr('subtask|unchecked')) + '</span>') +
               ' <span style="opacity:.8">' + esc(c.text || '') + '</span></div>'
             ).join('');
-            detail = '<div style="margin-top:3px;font-size:11px;line-height:1.5"><span style="opacity:.7">subtasks:</span>' + _rows + '</div>';
+            detail = '<div style="margin-top:3px;font-size:11px;line-height:1.5"><span style="opacity:.7">' + esc(tr('subtasks:')) + '</span>' + _rows + '</div>';
           }
-          desc = 'Completed daily ' + titleHtml + lateStr + detail;
+          desc = say(tr('Completed daily {title}'), {title: titleHtml}) + lateStr + detail;
         }
       } else if (cat === 'todo') {
-        badgeName = 'To-do';
+        badgeName = tr('badge|To-do');
         badgeClass = 'evBadge-todo';
         icon = '☑️';
-        desc = 'Completed to-do ' + titleHtml;
+        desc = say(tr('Completed to-do {title}'), {title: titleHtml});
       } else if (cat === 'system') {
-        badgeName = 'System';
+        badgeName = tr('System');
         badgeClass = 'evBadge-system';
         if (e.kind === 'import') {
           icon = '📥';
-          desc = 'Imported backup data';
-          if (e.notes) desc += ' &middot; <span class="evNotes">' + esc(e.notes) + '</span>';
+          desc = esc(tr('Imported backup data'));
+          if (e.notes) desc += ' &middot; <span class="evNotes">' + esc(noteText(e.notes)) + '</span>';
         } else if (e.kind === 'export') {
           icon = '📤';
-          desc = 'Exported progress data';
-          if (e.notes) desc += ' &middot; <span class="evNotes">' + esc(e.notes) + '</span>';
+          desc = esc(tr('Exported progress data'));
+          if (e.notes) desc += ' &middot; <span class="evNotes">' + esc(noteText(e.notes)) + '</span>';
         } else if (e.kind === 'devicename') {
           icon = '🏷️';
-          desc = 'Device name updated';
-          if (e.notes) desc += ' &middot; <span class="evNotes">' + esc(e.notes) + '</span>';
+          desc = esc(tr('Device name updated'));
+          if (e.notes) desc += ' &middot; <span class="evNotes">' + esc(noteText(e.notes)) + '</span>';
         } else {
           icon = '⚙️';
-          desc = esc(e.taskTitle || 'System action');
+          desc = esc(e.taskTitle || tr('System action'));
         }
       } else if (cat === 'conflict') {
-        badgeName = 'Conflict';
+        badgeName = tr('Conflict');
         badgeClass = 'evBadge-conflict';
         if (e.kind === 'conflictResolved') {
           icon = '⚖️';
-          var _ct = e.taskTitle || e.charTitle || 'item';
+          var _ct = e.taskTitle || e.charTitle || tr('item');
           // T4/T7: prefer new winnerDev/loserDev/reason fields, fall back to legacy winner/loser
           // F5 (2026-08-18): resolve winnerDev to a DISPLAY NAME, never print a raw
           // device id. getCachedDeviceName wraps deviceDisplayName and memoises per
@@ -5692,11 +5829,15 @@ function renderEventDetail(from,to){
           // _loser is emitted for tools/join_exports.py, which documents and maps it.
           // It is deliberately not rendered -- do not delete it as unused.
           var _loser = e.loserDev || e.loser || 'local';
-          var _reason = e.reason ? ' \u00b7 ' + esc(e.reason) : '';
-          desc = 'Sync conflict resolved \u00b7 ' + esc(_ct) + ' \u00b7 kept ' + esc(_winner) + '\'s copy' + _reason;
+          var _why = {'updatedAt recency': trKey('updatedAt recency'), 'deviceId tiebreak': trKey('deviceId tiebreak'), 'unresolved tie, local kept': trKey('unresolved tie, local kept')}[e.reason];
+          var _reason = e.reason ? ' \u00b7 ' + esc(_why ? tr(_why) : e.reason) : '';
+          var _said = !e.winnerDev && _winner === 'remote' ? tr("Sync conflict resolved · {item} · kept remote's copy")
+                    : !e.winnerDev && _winner === 'local' ? tr("Sync conflict resolved · {item} · kept local's copy")
+                    : tr("Sync conflict resolved · {item} · kept {device}'s copy");
+          desc = say(_said, {item: esc(_ct), device: esc(_winner)}) + _reason;
         } else {
           icon = '⚖️';
-          desc = esc(e.taskTitle || 'Conflict event');
+          desc = esc(e.taskTitle || tr('Conflict event'));
         }
       }
 
@@ -5724,11 +5865,11 @@ function renderEventDetail(from,to){
       } else if (cat === 'habit' && e.kind === 'habitReps') {
         // bulk reps entry: no scoring, so just surface the rep total
         const r = e.reps ? Math.abs(e.reps) : 0;
-        if (r) rightSide = '<div class="evRewardRow"><span class="evGainXp">' + (e.dir < 0 ? '-' : '+') + r + ' reps</span></div>';
+        if (r) rightSide = '<div class="evRewardRow"><span class="evGainXp">' + (e.dir < 0 ? '-' : '+') + esc(trn('{n} reps', '{n} reps', r)) + '</span></div>';
       } else if ((cat === 'daily' && e.kind === 'miss') || (e.kind === 'habitTap' && e.dir === -1)) {
         // an old event without its damage: say so without a number, today's value of the task is not what was lost then
         const lossVal = e.dmg;
-        const hpLossStr = lossVal != null ? '-' + (+lossVal).toFixed(1) + ' HP' : 'HP Loss';
+        const hpLossStr = lossVal != null ? '-' + (+lossVal).toFixed(1) + ' HP' : tr('HP Loss');
         rightSide = '<div class="evRewardRow"><span class="evLossHp">' + hpLossStr + '</span></div>';
       }
 
@@ -5740,9 +5881,9 @@ function renderEventDetail(from,to){
         listHtml += '<div class="evDayHdr">' + esc(evDayLabel(e.ts, nowTs)) + '</div>';
       }
 
-      const mark = e.synthetic ? ' <span class="anEvSyn" title="Backfilled from Habitica">~ backfill</span>' : '';
+      const mark = e.synthetic ? ' <span class="anEvSyn" title="' + esc(tr('Backfilled from Habitica')) + '">' + esc(tr('~ backfill')) + '</span>' : '';
       const _devLabelName = getCachedDeviceName(e.dev);
-      const devLabel = e.dev ? ' <span class="evDevice" style="opacity:.65" title="Device ID: '+esc(e.dev)+'">&middot; '+esc(_devLabelName)+'</span>' : '';
+      const devLabel = e.dev ? ' <span class="evDevice" style="opacity:.65" title="'+esc(tr('Device ID: {id}', {id: e.dev}))+'">&middot; '+esc(_devLabelName)+'</span>' : '';
 
       listHtml+='<div class="evRow" onclick="evOpenDetail('+evIdx+')">'+
          '  <div class="evColIcon">'+icon+'</div>'+
@@ -5750,7 +5891,7 @@ function renderEventDetail(from,to){
          '    <div class="evDesc">'+desc+'</div>'+
          '    <div class="evMetaRow">'+
          '      <span class="evBadge '+badgeClass+'">'+badgeName+'</span>'+
-         '      <span class="evTime"'+btnA('Details, '+fullTime)+'>'+fullTime+'</span>'+
+         '      <span class="evTime"'+btnA(tr('Details, {time}', {time: fullTime}))+'>'+fullTime+'</span>'+
          '      '+mark+devLabel+
          '    </div>'+
          '  </div>'+
@@ -5761,14 +5902,14 @@ function renderEventDetail(from,to){
 
     if(pages>1){
       listHtml+='<div class="evPager">'+
-         '<button class="evPg" '+(_evPage<=0?'disabled':'')+' onclick="evGoPage('+(_evPage-1)+')">&#8592; Newer</button>'+
-         '<span class="evPgLbl">Page '+(_evPage+1)+' / '+pages+' &middot; '+filtered.length+' events</span>'+
-         '<button class="evPg" '+(_evPage>=pages-1?'disabled':'')+' onclick="evGoPage('+(_evPage+1)+')">Older &#8594;</button>'+
+         '<button class="evPg" '+(_evPage<=0?'disabled':'')+' onclick="evGoPage('+(_evPage-1)+')">&#8592; '+esc(tr('Newer'))+'</button>'+
+         '<span class="evPgLbl">'+esc(tr('Page {page} / {pages}', {page: _evPage+1, pages: pages}))+' &middot; '+esc(trn('{n} events', '{n} events', filtered.length))+'</span>'+
+         '<button class="evPg" '+(_evPage>=pages-1?'disabled':'')+' onclick="evGoPage('+(_evPage+1)+')">'+esc(tr('Older'))+' &#8594;</button>'+
          '</div>';
     }
 
     if(synCount){
-      listHtml+='<div class="anNote"><b>'+synCount+'</b> event(s) in window backfilled from Habitica history.</div>';
+      listHtml+='<div class="anNote">'+say(trn('{n} event(s) in window backfilled from Habitica history.', '{n} event(s) in window backfilled from Habitica history.', {count: synCount}), {n: '<b>'+synCount+'</b>'})+'</div>';
     }
 
     listHtml+=diagFoot;
@@ -5792,8 +5933,8 @@ function renderEventDetail(from,to){
       }
     }catch(_){}
     const cur=document.getElementById('anEventDetail'); if(!cur) return;
-    cur.innerHTML='<div class="k">From IndexedDB event log</div>'+
-      '<div class="anNote">Event log unavailable. This is usually IndexedDB being blocked (private browsing), but it can also be a rendering fault \u2014 the reason is recorded in the diagnostics bundle. History-based charts above are unaffected.</div>';
+    cur.innerHTML='<div class="k">'+esc(tr('From IndexedDB event log'))+'</div>'+
+      '<div class="anNote">'+esc(tr('Event log unavailable. This is usually IndexedDB being blocked (private browsing), but it can also be a rendering fault — the reason is recorded in the diagnostics bundle. History-based charts above are unaffected.'))+'</div>';
   });
 }
 function anHeatmapHTML(from,to,inten,maxI){
@@ -5809,7 +5950,7 @@ function anHeatmapHTML(from,to,inten,maxI){
   let cols='', col='', dow=0;
   for(let t=start.getTime(); t<=end.getTime(); t=nextLocalDay(t)){
     const v=inten[localDayKey(t)]||0;
-    const title='📅 '+fmtDate(t)+'\n'+(v? '🔥 '+v+' activity':'💤 no activity');
+    const title='📅 '+fmtDate(t)+'\n'+(v? trn('🔥 {n} activity', '🔥 {n} activity', v):tr('💤 no activity'));
     col+='<div class="anHeatCell" style="background:'+heatColor(v,maxI)+'" data-tip="'+esc(title)+'"></div>';
     dow++;
     if(dow===7){ cols+='<div class="anHeatCol">'+col+'</div>'; col=''; dow=0; }
@@ -6581,12 +6722,12 @@ function bindHeatTooltips(within){
   });
 }
 function toggle(id, ev){
-  if(bootGateBlocksInput()){ toast('Syncing…'); return; } // D3 todo 11: MUST stay the first statement
+  if(bootGateBlocksInput()){ toast(tr('Syncing…')); return; } // D3 todo 11: MUST stay the first statement
   const t=S.tasks.find(x=>x.id===id); if(!t)return;
   if(t.type==='daily' && tapStartsNewDay()) return;
   if(t.type==='daily'){
     if(t.done){ uncompleteDaily(t); return; }
-    if(!isDailyDueToday(t)){ toast('Not due until '+nextDueWeekday(t)); return; }
+    if(!isDailyDueToday(t)){ const nd=nextDueWeekday(t); toast(tr('Not due until {day}', {day: ({Sun:tr('day|Sun'), Mon:tr('day|Mon'), Tue:tr('day|Tue'), Wed:tr('day|Wed'), Thu:tr('day|Thu'), Fri:tr('day|Fri'), Sat:tr('day|Sat'), Never:tr('Never')})[nd] || nd})); return; }
     completeTask(t, ev);
   }
   else if(t.type==='todo'){ t.done? uncompleteTodo(t) : completeTask(t, ev); }
@@ -6600,7 +6741,7 @@ function openEdit(id,type){
   // task but before the next render(). find() then returns undefined and
   // JSON.parse(JSON.stringify(undefined)) throws a SyntaxError, so the sheet never
   // opens and nothing tells the user why. Fail visibly instead.
-  if(id && !t){ toast('That task no longer exists'); render(); return; }
+  if(id && !t){ toast(tr('That task no longer exists')); render(); return; }
   EDIT = JSON.parse(JSON.stringify(t));
   // 2026-09-18 (round 2): keep a pristine copy of what the record looked like when
   // the sheet opened. saveTask() used to do `S.tasks[idx]=EDIT`, writing this whole
@@ -6646,12 +6787,13 @@ function openEdit(id,type){
   }
 }
 function drawReminderEditor(t) {
-  const dayLabels = ['S','M','T','W','T','F','S'];
+  // narrow weekday names of the chosen language, from Sunday 2023-01-01: S M T W T F S in English
+  const dayLabels = [1,2,3,4,5,6,7].map(d => new Date(Date.UTC(2023,0,d)).toLocaleDateString(appLang(), {weekday:'narrow', timeZone:'UTC'}).toUpperCase());
   const hasRem = t._reminderEnabled;
-  let h = '<label>Reminder</label>';
+  let h = '<label>'+esc(tr('Reminder'))+'</label>';
   h += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">';
   h += '<input type="checkbox" id="eReminderEnabled" ' + (hasRem ? 'checked' : '') + ' onclick="EDIT._reminderEnabled=this.checked;drawSheet()" style="width:auto;margin:0;cursor:pointer">';
-  h += '<label for="eReminderEnabled" style="margin:0;cursor:pointer;font-weight:normal">Enable notification reminder</label>';
+  h += '<label for="eReminderEnabled" style="margin:0;cursor:pointer;font-weight:normal">'+esc(tr('Enable notification reminder'))+'</label>';
   h += '</div>';
   
   if (hasRem) {
@@ -6659,19 +6801,19 @@ function drawReminderEditor(t) {
     
     // Time picker
     h += '<div style="display:flex;gap:12px;align-items:center;margin-bottom:8px">';
-    h += '<label style="margin:0;white-space:nowrap;font-size:12px;width:60px">Time</label>';
+    h += '<label style="margin:0;white-space:nowrap;font-size:12px;width:60px">'+esc(tr('Time'))+'</label>';
     h += '<input type="time" id="eReminderTime" value="' + esc(String(t._tempReminderTime || '09:00')) + '" onchange="EDIT._tempReminderTime=this.value" style="margin:0;flex:1">';
     h += '</div>';
     
     if (t.type === 'todo') {
       // Date picker for to-dos
       h += '<div style="display:flex;gap:12px;align-items:center">';
-      h += '<label style="margin:0;white-space:nowrap;font-size:12px;width:60px">Date</label>';
+      h += '<label style="margin:0;white-space:nowrap;font-size:12px;width:60px">'+esc(tr('Date'))+'</label>';
       h += '<input type="date" id="eReminderDate" value="' + esc(String(t._tempReminderDate || '')) + '" onchange="EDIT._tempReminderDate=this.value" style="margin:0;flex:1">';
       h += '</div>';
     } else if (t.type === 'habit') {
       // Day selector for habits
-      h += '<label style="margin:0 0 6px 0;font-size:12px">Repeat reminder on</label>';
+      h += '<label style="margin:0 0 6px 0;font-size:12px">'+esc(tr('Repeat reminder on'))+'</label>';
       h += '<div class="days" id="eReminderDays" style="margin-top:4px">';
       h += dayLabels.map((d, i) => {
         const active = t._tempReminderDays && t._tempReminderDays[i];
@@ -6682,7 +6824,7 @@ function drawReminderEditor(t) {
       // Display info for dailies
       // (t.repeat||[]) — same missing-array case as the Repeat-on grid below
       const activeDays = (t.repeat||[]).map((r, i) => r ? dayLabels[i] : '').filter(Boolean).join(', ');
-      h += '<div class="small" style="margin-top:6px;color:var(--muted)">Reminder repeats on daily\'s repeat schedule: <b>' + (activeDays || 'Never') + '</b></div>';
+      h += '<div class="small" style="margin-top:6px;color:var(--muted)">' + esc(tr("Reminder repeats on daily's repeat schedule: {days}")).replace('{days}', () => '<b>' + esc(activeDays || tr('Never')) + '</b>') + '</div>';
     }
     
     h += '</div>';
@@ -6852,23 +6994,23 @@ function attThumbImg(sha, cls){
 function attRailItem(t){
   const a = attList(t);
   if(!a.length) return '';
-  return '<span class="attRow" title="Images" onclick="event.stopPropagation();attOpenViewer(\'' + jsq(String(t.id)) + '\',0)"' + btnA('Show images') + '>' +
+  return '<span class="attRow" title="'+esc(tr('Images'))+'" onclick="event.stopPropagation();attOpenViewer(\'' + jsq(String(t.id)) + '\',0)"' + btnA(tr('Show images')) + '>' +
     attThumbImg(a[0].sha, 'attThumb') + (a.length > 1 ? '<b class="attMore">+' + (a.length - 1) + '</b>' : '') + '</span>';
 }
 // Editor sheet section (reads EDIT).
 function attEditorBlock(t){
   const a = attList(t);
   const adding = ATT_ADDING !== null && ATT_ADDING === t;
-  let h = '<div id="eAttBlock"><label>Images</label><div class="attGrid" id="eAtt">';
+  let h = '<div id="eAttBlock"><label>'+esc(tr('Images'))+'</label><div class="attGrid" id="eAtt">';
   a.forEach(function(x, i){
-    h += '<div class="attItem" onclick="attOpenViewerEdit(' + i + ')"><span class="attOpen"' + btnA('Show image ' + (i + 1)) + '>' + attThumbImg(x.sha, 'attThumb') + '</span>' +
-      '<button type="button" class="attDel" title="Remove image" onclick="event.stopPropagation();attRemove(' + i + ')">✕</button></div>';
+    h += '<div class="attItem" onclick="attOpenViewerEdit(' + i + ')"><span class="attOpen"' + btnA(tr('Show image {n}', {n: i + 1})) + '>' + attThumbImg(x.sha, 'attThumb') + '</span>' +
+      '<button type="button" class="attDel" title="' + esc(tr('Remove image')) + '" onclick="event.stopPropagation();attRemove(' + i + ')">✕</button></div>';
   });
   h += '</div>';
   const full = a.length >= ATT_MAX;
   h += '<input type="file" id="eAttFile" accept="image/*" multiple style="display:none" onchange="attPickFiles(this)">';
-  h += '<button type="button" class="btn ghost" style="padding:8px" ' + (full || adding ? 'disabled' : '') + ' onclick="document.getElementById(\'eAttFile\').click()">' + (adding ? 'Adding…' : '+ Add image') + '</button>';
-  if(full) h += '<div class="small" style="margin-top:6px">Up to ' + ATT_MAX + ' images per task.</div>';
+  h += '<button type="button" class="btn ghost" style="padding:8px" ' + (full || adding ? 'disabled' : '') + ' onclick="document.getElementById(\'eAttFile\').click()">' + esc(adding ? tr('Adding…') : tr('+ Add image')) + '</button>';
+  if(full) h += '<div class="small" style="margin-top:6px">' + esc(trn('Up to {n} image per task.', 'Up to {n} images per task.', ATT_MAX)) + '</div>';
   return h + '</div>';
 }
 // Redraws only the picture block, so the text field in use keeps its focus.
@@ -6885,7 +7027,7 @@ async function attPickFiles(input){
   ATT_ADDING = ed; attRedrawBlock();
   try{ for(const f of files){
     if(EDIT !== ed) return; // sheet closed mid-processing
-    if(attList(EDIT).length >= ATT_MAX){ toast('Up to ' + ATT_MAX + ' images per task'); break; }
+    if(attList(EDIT).length >= ATT_MAX){ toast(trn('Up to {n} image per task', 'Up to {n} images per task', ATT_MAX)); break; }
     try{
       const r = await attProcessFile(f);
       await attPut(r.sha, r.fullBlob, true);
@@ -6897,7 +7039,7 @@ async function attPickFiles(input){
       }
     }catch(e){ failed++; }
   } } finally { if(ATT_ADDING === ed) ATT_ADDING = null; }
-  if(failed) toast(failed + ' image' + (failed > 1 ? 's' : '') + ' could not be added');
+  if(failed) toast(trn('{n} image could not be added', '{n} images could not be added', failed));
   if(EDIT === ed) attRedrawBlock();
 }
 function attRemove(i){
@@ -6944,6 +7086,10 @@ function attShowViewer(items, idx){
   if(!items || !items.length) return;
   ATTV.items = items; ATTV.i = Math.max(0, Math.min(idx || 0, items.length - 1));
   const el = attViewerEl(); el.classList.add('show');
+  // the viewer is built once: its labels follow a later change of language here
+  [['.avClose', tr('Close')], ['.avPrev', tr('Previous')], ['.avNext', tr('Next')]].forEach(function(p){
+    const b = el.querySelector(p[0]); if(b && b.setAttribute) b.setAttribute('aria-label', p[1]);
+  });
   try{ history.pushState({attv:1}, ''); ATTV.popped = true; }catch(e){ ATTV.popped = false; }
   attViewerLoad();
 }
@@ -6973,7 +7119,7 @@ function attViewerLoad(){
   ATTV.s = 1; ATTV.tx = 0; ATTV.ty = 0; attViewerApply();
   el.querySelector('.avCount').textContent = ATTV.items.length > 1 ? (ATTV.i + 1) + ' / ' + ATTV.items.length : '';
   el.querySelector('.avPrev').style.display = el.querySelector('.avNext').style.display = ATTV.items.length > 1 ? '' : 'none';
-  img.removeAttribute('src'); msg.textContent = 'Loading…';
+  img.removeAttribute('src'); msg.textContent = tr('Loading…');
   attEnsure(sha).then(function(url){
     if(ATTV.load !== mine || !el.classList.contains('show')) return;
     if(url){ img.src = url; msg.textContent = ''; return; }
@@ -6982,7 +7128,7 @@ function attViewerLoad(){
       if(turl) img.src = turl;
     });
     let on = false; try{ on = !!window.QuestaSync.cfg().enabled; }catch(e){}
-    msg.textContent = on ? 'Image not available yet (it will load after the next sync)' : 'Image is not on this device (sync is off)';
+    msg.textContent = on ? tr('Image not available yet (it will load after the next sync)') : tr('Image is not on this device (sync is off)');
   });
 }
 function attPtrDown(e){
@@ -7074,43 +7220,45 @@ function onSheetKeydown(e){
   saveTask();
 }
 function drawSheet(){
-  const t=EDIT; const dayLabels=['S','M','T','W','T','F','S'];
+  const t=EDIT;
+  const dayLabels=[1,2,3,4,5,6,7].map(d=>new Date(Date.UTC(2023,0,d)).toLocaleDateString(appLang(),{weekday:'narrow',timeZone:'UTC'}).toUpperCase());
   const sheet=document.getElementById('sheet');
   let h='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">'+
-     '<h3 style="margin:0">'+(t.id?'Edit':'New')+' '+(t.type==='daily'?'Daily':t.type==='habit'?'Habit':'To-Do')+'</h3>';
+     '<h3 style="margin:0">'+esc(t.type==='daily'?(t.id?tr('Edit Daily'):tr('New Daily')):t.type==='habit'?(t.id?tr('Edit Habit'):tr('New Habit')):(t.id?tr('Edit To-Do'):tr('New To-Do')))+'</h3>';
   if(S.prefs.saveBtnTop){
-    h+='<button class="btn primary" type="button" onclick="saveTask()" style="padding:6px 14px;height:auto">Save</button>';
+    h+='<button class="btn primary" type="button" onclick="saveTask()" style="padding:6px 14px;height:auto">'+esc(tr('Save'))+'</button>';
   }
-  h+='<button type="button" onclick="pasteEditTask()" title="Paste title, checklist & notes" style="background:none;border:none;cursor:pointer;font-size:14px;opacity:0.3;padding:0 4px;line-height:1;color:inherit">📋</button>';
-  h+='<button type="button" onclick="copyEditTask()" title="Copy title, checklist & notes" style="background:none;border:none;cursor:pointer;font-size:14px;opacity:0.3;padding:0 4px;line-height:1;color:inherit">⧉</button></div>';
-  h+='<label>Title</label><input type="text" id="eTitle" value="'+esc(t.title)+'" oninput="EDIT.title=this.value" placeholder="What needs doing?">';
+  h+='<button type="button" onclick="pasteEditTask()" title="'+esc(tr('Paste title, checklist & notes'))+'" style="background:none;border:none;cursor:pointer;font-size:14px;opacity:0.3;padding:0 4px;line-height:1;color:inherit">📋</button>';
+  h+='<button type="button" onclick="copyEditTask()" title="'+esc(tr('Copy title, checklist & notes'))+'" style="background:none;border:none;cursor:pointer;font-size:14px;opacity:0.3;padding:0 4px;line-height:1;color:inherit">⧉</button></div>';
+  h+='<label>'+esc(tr('Title'))+'</label><input type="text" id="eTitle" value="'+esc(t.title)+'" oninput="EDIT.title=this.value" placeholder="'+esc(tr('What needs doing?'))+'">';
   const diffOpts = t.type==='habit' ? ['trivial','easy','medium','hard','log'] : ['trivial','easy','medium','hard'];
-  h+='<label>Difficulty</label><div class="seg" id="eDiff">'+
-    diffOpts.map(d=>'<button class="'+(t.difficulty===d?'on':'')+'" onclick="EDIT.difficulty=\''+d+'\';drawSheet()">'+d+'</button>').join('')+'</div>';
+  const diffNames={trivial:trKey('difficulty|trivial'),easy:trKey('difficulty|easy'),medium:trKey('difficulty|medium'),hard:trKey('difficulty|hard'),log:trKey('difficulty|log')};
+  h+='<label>'+esc(tr('Difficulty'))+'</label><div class="seg" id="eDiff">'+
+    diffOpts.map(d=>'<button class="'+(t.difficulty===d?'on':'')+'" onclick="EDIT.difficulty=\''+d+'\';drawSheet()">'+esc(tr(diffNames[d]))+'</button>').join('')+'</div>';
   if(t.type==='habit'){
-    h+='<label>Buttons</label><div class="seg">'+
-      '<button class="'+(t.up!==false?'on':'')+'" onclick="EDIT.up=!(EDIT.up!==false);drawSheet()">+ Positive</button>'+
-      '<button class="'+(t.down!==false?'on':'')+'" onclick="EDIT.down=!(EDIT.down!==false);drawSheet()">− Negative</button></div>'+
-      '<div class="small" style="margin-top:6px">+ rewards XP/gold; − costs HP. Enable either or both.</div>';
+    h+='<label>'+esc(tr('Buttons'))+'</label><div class="seg">'+
+      '<button class="'+(t.up!==false?'on':'')+'" onclick="EDIT.up=!(EDIT.up!==false);drawSheet()">'+esc(tr('+ Positive'))+'</button>'+
+      '<button class="'+(t.down!==false?'on':'')+'" onclick="EDIT.down=!(EDIT.down!==false);drawSheet()">'+esc(tr('− Negative'))+'</button></div>'+
+      '<div class="small" style="margin-top:6px">'+esc(tr('+ rewards XP/gold; − costs HP. Enable either or both.'))+'</div>';
     const rf=t.resetFreq||'daily';
-    h+='<label>Reset counter</label><div class="seg">'+
-      [['Daily','daily'],['Weekly','weekly'],['Monthly','monthly']].map(o=>'<button class="'+(rf===o[1]?'on':'')+'" onclick="EDIT.resetFreq=\''+o[1]+'\';drawSheet()">'+o[0]+'</button>').join('')+'</div>'+
-      '<div class="small" style="margin-top:6px">How often the + / − counts reset to zero.</div>';
-    h+='<label>Adjust counter (this period)</label><div class="adjRow">'+
+    h+='<label>'+esc(tr('Reset counter'))+'</label><div class="seg">'+
+      [[trKey('Daily'),'daily'],[trKey('Weekly'),'weekly'],[trKey('Monthly'),'monthly']].map(o=>'<button class="'+(rf===o[1]?'on':'')+'" onclick="EDIT.resetFreq=\''+o[1]+'\';drawSheet()">'+esc(tr(o[0]))+'</button>').join('')+'</div>'+
+      '<div class="small" style="margin-top:6px">'+esc(tr('How often the + / − counts reset to zero.'))+'</div>';
+    h+='<label>'+esc(tr('Adjust counter (this period)'))+'</label><div class="adjRow">'+
       '<div class="adj"><span>+ '+(t.cUp||0)+'</span>'+
         '<button onclick="adjustCount(-1,1)">−</button>'+
         '<button onclick="adjustCount(1,1)">+</button></div>'+
       '<div class="adj"><span>− '+(t.cDown||0)+'</span>'+
         '<button onclick="adjustCount(-1,-1)">−</button>'+
         '<button onclick="adjustCount(1,-1)">+</button></div></div>'+
-      '<div class="small" style="margin-top:6px">This only corrects the number: no XP, gold or HP is given or taken.</div>';
+      '<div class="small" style="margin-top:6px">'+esc(tr('This only corrects the number: no XP, gold or HP is given or taken.'))+'</div>';
     // Android long-press items (quickLog: false | true = +1 | 'down' = −1 | 'both')
     var _qlv=quickLogMode(t);
-    h+='<label>Android shortcut</label><div class="seg" id="eQuickLog">'+
-      [['off','Off','false'],['up','+1','true'],['down','−1','\'down\''],['both','+1 and −1','\'both\'']].map(function(o){
-        return '<button class="'+(_qlv===o[0]?'on':'')+'" data-ql="'+o[0]+'" onclick="EDIT.quickLog='+o[2]+';drawSheet()">'+o[1]+'</button>';
+    h+='<label>'+esc(tr('Android shortcut'))+'</label><div class="seg" id="eQuickLog">'+
+      [['off','Off','false'],['up','+1','true'],['down','−1','\'down\''],['both',trKey('+1 and −1'),'\'both\'']].map(function(o){
+        return '<button class="'+(_qlv===o[0]?'on':'')+'" data-ql="'+o[0]+'" onclick="EDIT.quickLog='+o[2]+';drawSheet()">'+esc(tr(o[1]))+'</button>';
       }).join('')+'</div>'+
-      '<div class="small" style="margin-top:6px">Long-press items in the Android app. Only the buttons this habit has are used. The menu shows about 3 items.</div>';
+      '<div class="small" style="margin-top:6px">'+esc(tr('Long-press items in the Android app. Only the buttons this habit has are used. The menu shows about 3 items.'))+'</div>';
   }
   if(t.type==='daily'){
     // 2026-09-18 (round 2): `t.repeat[i]` threw on a daily with no repeat array, and
@@ -7120,36 +7268,36 @@ function drawSheet(){
     // normalises reminders, checklist ids and updatedAt but never repeat, and every
     // other reader in this file already defends it with `(t.repeat||[])`.
     if(!Array.isArray(t.repeat)) t.repeat = [true,true,true,true,true,true,true];
-    h+='<label>Repeat on</label><div class="days" id="eDays">'+
+    h+='<label>'+esc(tr('Repeat on'))+'</label><div class="days" id="eDays">'+
       dayLabels.map((d,i)=>'<button style="border:1px solid var(--line);border-radius:8px;background:'+(t.repeat[i]?'var(--panel2)':'var(--panel)')+';color:var(--ink);cursor:pointer" onclick="EDIT.repeat['+i+']=!EDIT.repeat['+i+'];drawSheet()">'+d+'</button>').join('')+'</div>';
-    h+='<label>Adjust streak</label><div class="adjRow">'+
+    h+='<label>'+esc(tr('Adjust streak'))+'</label><div class="adjRow">'+
       '<div class="adj"><span>🔥 '+(t.streak||0)+'</span>'+
         '<button onclick="EDIT.streak=Math.max(0,(EDIT.streak||0)-1);drawSheet()">−</button>'+
         '<button onclick="EDIT.streak=(EDIT.streak||0)+1;drawSheet()">+</button></div></div>'+
-      '<div class="small" style="margin-top:6px">Restore a streak if you completed it but forgot to check it off.</div>';
+      '<div class="small" style="margin-top:6px">'+esc(tr('Restore a streak if you completed it but forgot to check it off.'))+'</div>';
   }
   if(t.type!=='habit'){
-    h+='<label>Checklist (subtasks)</label><div class="checklist" id="eCheck">'+
+    h+='<label>'+esc(tr('Checklist (subtasks)'))+'</label><div class="checklist" id="eCheck">'+
       (t.checklist||[]).map((c,i)=>'<div class="ci" draggable="false" data-idx="'+i+'">'+
         '<div class="ci-drag-handle">☰</div>'+
-        '<div class="box '+(c.done?'on':'')+'" onclick="EDIT.checklist['+i+'].done=!EDIT.checklist['+i+'].done;drawSheet()"'+btnA('Done: '+(c.text||'subtask'),'checked',c.done)+'>'+(c.done?'✔':'')+'</div>'+
+        '<div class="box '+(c.done?'on':'')+'" onclick="EDIT.checklist['+i+'].done=!EDIT.checklist['+i+'].done;drawSheet()"'+btnA(tr('Done: {name}', {name: c.text||tr('subtask')}),'checked',c.done)+'>'+(c.done?'✔':'')+'</div>'+
         '<input type="text" value="'+esc(c.text)+'" oninput="EDIT.checklist['+i+'].text=this.value">'+
         '<button class="del" onclick="EDIT.checklist.splice('+i+',1);drawSheet()">✕</button></div>').join('')+
-      '<button class="btn ghost" style="padding:8px" onclick="addSubtask()">+ Add subtask</button></div>';
+      '<button class="btn ghost" style="padding:8px" onclick="addSubtask()">'+esc(tr('+ Add subtask'))+'</button></div>';
   }
   h+=drawReminderEditor(t);
   if(typeof attEditorBlock==='function') h+=attEditorBlock(t); // CR-KT-015
-  h+='<label>Notes / comments</label><textarea id="eNotes" oninput="EDIT.notes=this.value" placeholder="Notes, thoughts, log...">'+esc(t.notes)+'</textarea>';
+  h+='<label>'+esc(tr('Notes / comments'))+'</label><textarea id="eNotes" oninput="EDIT.notes=this.value" placeholder="'+esc(tr('Notes, thoughts, log...'))+'">'+esc(t.notes)+'</textarea>';
   h+=tagEditorBlock(t);
-  h+='<div class="rowBtns">'+(t.id?'<button class="btn danger" onclick="deleteTask()">Delete</button>':'')+
-    (t.id?'<button class="btn ghost" onclick="evOpenTaskHistory(\''+jsq(String(t.id))+'\')">History</button>':'')+
-    '<button class="btn ghost" onclick="askCloseSheet()">Cancel</button>'+
-    (S.prefs.saveBtnTop?'':'<button class="btn primary" onclick="saveTask()">Save</button>')+'</div>';
+  h+='<div class="rowBtns">'+(t.id?'<button class="btn danger" onclick="deleteTask()">'+esc(tr('Delete'))+'</button>':'')+
+    (t.id?'<button class="btn ghost" onclick="evOpenTaskHistory(\''+jsq(String(t.id))+'\')">'+esc(tr('History'))+'</button>':'')+
+    '<button class="btn ghost" onclick="askCloseSheet()">'+esc(tr('Cancel'))+'</button>'+
+    (S.prefs.saveBtnTop?'':'<button class="btn primary" onclick="saveTask()">'+esc(tr('Save'))+'</button>')+'</div>';
   sheet.innerHTML=h;
   if(typeof enableEditChecklistDragReorder==='function') enableEditChecklistDragReorder();
 }
 function saveTask(){
-  if(typeof ATT_ADDING!=='undefined' && ATT_ADDING && ATT_ADDING===EDIT){ toast('Images are still being added. Save again in a moment.'); return; }
+  if(typeof ATT_ADDING!=='undefined' && ATT_ADDING && ATT_ADDING===EDIT){ toast(tr('Images are still being added. Save again in a moment.')); return; }
   EDIT.title=document.getElementById('eTitle').value.trim()||'Untitled';
   EDIT.notes=document.getElementById('eNotes').value;
   document.querySelectorAll('#eCheck .ci input[type=text]').forEach((inp,i)=>{ if(EDIT.checklist[i]) EDIT.checklist[i].text=inp.value; });
@@ -7204,7 +7352,7 @@ function saveTask(){
     // this task while its sheet was open, idx was -1 and the next line's
     // `(orig.checklist||[])` threw a TypeError — aborting saveTask() before anything
     // was persisted or the sheet closed, so the whole edit was lost silently.
-    if(idx<0){ toast('That task no longer exists'); closeSheet(); render(); return; }
+    if(idx<0){ toast(tr('That task no longer exists')); closeSheet(); render(); return; }
     const orig = S.tasks[idx];
     // F4 (2026-07-11): id-based touchedAt stamping for mergeChecklist (sync.js).
     // Independent of the index-based diff further below (that one only feeds
@@ -7309,7 +7457,7 @@ function saveTask(){
     setTimeout(() => window.scrollTo({top:0, behavior:'smooth'}), 50);
   }
   closeSheet(); save(); render();
-  if (_tooLate) toast('Saved, but the reminder time has already passed');
+  if (_tooLate) toast(tr('Saved, but the reminder time has already passed'));
 }
 function copyEditTask(){
   const title = (document.getElementById('eTitle')||{}).value ?? EDIT.title ?? '';
@@ -7324,14 +7472,14 @@ function copyEditTask(){
   }
   function copyToClipboard(t){
     if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(t).then(() => toast('Copied')).catch(() => fallbackCopy(t));
+      navigator.clipboard.writeText(t).then(() => toast(tr('Copied'))).catch(() => fallbackCopy(t));
     } else { fallbackCopy(t); }
   }
   function fallbackCopy(t){
     const ta = document.createElement('textarea');
     ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
     document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); toast('Copied'); } catch(e) { toast('Copy failed'); }
+    try { document.execCommand('copy'); toast(tr('Copied')); } catch(e) { toast(tr('Copy failed')); }
     document.body.removeChild(ta);
   }
   copyToClipboard(text);
@@ -7345,7 +7493,7 @@ function copyEditTask(){
 async function pasteEditTask(){
   const ed = EDIT; // the paste belongs to this editor only
   if (!navigator.clipboard || !navigator.clipboard.readText) {
-    toast('Clipboard paste is blocked or unsupported in this browser');
+    toast(tr('Clipboard paste is blocked or unsupported in this browser'));
     return;
   }
   let text = '';
@@ -7363,22 +7511,22 @@ async function pasteEditTask(){
     return;
   }
   if (clipboardWorked) {
-    toast('Clipboard is empty');
+    toast(tr('Clipboard is empty'));
     return;
   }
   const ta = document.createElement('textarea');
   ta.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:90%;max-width:600px;height:300px;z-index:999999;opacity:1;font-size:16px;padding:16px;box-sizing:border-box;background:#fff;border:3px solid #5b3a86;border-radius:12px;outline:none;resize:none;box-shadow:0 8px 32px rgba(0,0,0,0.3)';
   document.body.appendChild(ta);
   ta.focus();
-  ta.placeholder = 'Paste task text here (Ctrl+V), then press Enter...';
-  toast('Paste into the box, then press Enter');
+  ta.placeholder = tr('Paste task text here (Ctrl+V), then press Enter...');
+  toast(tr('Paste into the box, then press Enter'));
   const finish = () => {
     ta.removeEventListener('keydown', onKey);
     ta.removeEventListener('paste', onPaste);
     if (ta.parentNode) document.body.removeChild(ta);
     const v = ta.value.trim();
     if (v && EDIT === ed) applyPaste(v);
-    else toast('Paste cancelled');
+    else toast(tr('Paste cancelled'));
   };
   const onPaste = () => setTimeout(() => {
     ta.removeEventListener('keydown', onKey);
@@ -7386,7 +7534,7 @@ async function pasteEditTask(){
     if (ta.parentNode) document.body.removeChild(ta);
     const v = ta.value.trim();
     if (v && EDIT === ed) applyPaste(v);
-    else toast('Paste cancelled');
+    else toast(tr('Paste cancelled'));
   }, 100);
   const onKey = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -7398,7 +7546,7 @@ async function pasteEditTask(){
       ta.removeEventListener('keydown', onKey);
       ta.removeEventListener('paste', onPaste);
       if (ta.parentNode) document.body.removeChild(ta);
-      toast('Paste cancelled');
+      toast(tr('Paste cancelled'));
     }
   };
   ta.addEventListener('paste', onPaste);
@@ -7411,7 +7559,7 @@ function applyPaste(text){
     EDIT.title = text;
     const titleInp = document.getElementById('eTitle');
     if (titleInp) titleInp.value = text;
-    toast('Title pasted');
+    toast(tr('Title pasted'));
     return;
   }
   let titleLines = [];
@@ -7483,10 +7631,10 @@ function applyPaste(text){
   if (parsedNotes) EDIT.notes = parsedNotes;
   if (extra) EDIT.notes = parsedNotes ? extra + '\n' + parsedNotes : [EDIT.notes, extra].filter(Boolean).join('\n');
   drawSheet();
-  toast('Task pasted');
+  toast(tr('Task pasted'));
 }
 function deleteTask(){
-  confirmDialog('Delete Task', 'Delete this task?').then(ok => {
+  confirmDialog(tr('Delete Task'), tr('Delete this task?')).then(ok => {
     if(!ok) return;
     const _dt=S.tasks.find(x=>x.id===EDIT.id);
     delMark(EDIT.id); S.tasks=S.tasks.filter(x=>x.id!==EDIT.id);
@@ -7511,7 +7659,7 @@ function askCloseSheet(then){
   const close=()=>{ closeSheet(); closeRepSheet(); if(typeof then==='function') then(); };
   const what=sheetDirty(); if(!what){ close(); return; }
   const ed=EDIT, vd=VDRAFT;
-  confirmDialog('Discard changes?','You have unsaved changes in this '+what+'.').then(ok=>{
+  confirmDialog(tr('Discard changes?'), what==='task'?tr('You have unsaved changes in this task.'):what==='view'?tr('You have unsaved changes in this view.'):tr('You have unsaved changes in this reward.')).then(ok=>{
     if(ok && EDIT===ed && VDRAFT===vd) close();
   });
 }
@@ -7520,29 +7668,29 @@ function openReward(id){
   // 2026-09-18: same stale-id guard as openEdit — a concurrently deleted reward made
   // JSON.parse(JSON.stringify(undefined)) throw before the sheet could open.
   const _r = id ? S.rewards.find(r=>r.id===id) : null;
-  if(id && !_r){ toast('That reward no longer exists'); render(); return; }
+  if(id && !_r){ toast(tr('That reward no longer exists')); render(); return; }
   REDIT = id? JSON.parse(JSON.stringify(_r)) : {id:null,title:'',cost:10,notes:''};
   const sheet=document.getElementById('sheet');
   let h='';
   if(S.prefs.saveBtnTop){
     h+='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">'+
-       '<h3 style="margin:0">'+(REDIT.id?'Edit':'New')+' Reward</h3>'+
-       '<button class="btn primary" type="button" onclick="saveReward()" style="padding:6px 14px;height:auto">Save</button></div>';
+       '<h3 style="margin:0">'+esc(REDIT.id?tr('Edit Reward'):tr('New Reward'))+'</h3>'+
+       '<button class="btn primary" type="button" onclick="saveReward()" style="padding:6px 14px;height:auto">'+esc(tr('Save'))+'</button></div>';
   } else {
-    h+='<h3>'+(REDIT.id?'Edit':'New')+' Reward</h3>';
+    h+='<h3>'+esc(REDIT.id?tr('Edit Reward'):tr('New Reward'))+'</h3>';
   }
-  h+='<label>Reward</label><input type="text" id="rTitle" value="'+esc(REDIT.title)+'" placeholder="e.g. 30 min of gaming">'+
-    '<label>Cost (gold)</label><input type="text" id="rCost" value="'+esc(String(REDIT.cost))+'">'+
-    '<label>Notes</label><textarea id="rNotes">'+esc(REDIT.notes)+'</textarea>'+
-    '<div class="rowBtns">'+(REDIT.id?'<button class="btn danger" onclick="delReward()">Delete</button>':'')+
-    '<button class="btn ghost" onclick="askCloseSheet()">Cancel</button>'+
-    (S.prefs.saveBtnTop?'':'<button class="btn primary" onclick="saveReward()">Save</button>')+'</div>';
+  h+='<label>'+esc(tr('Reward'))+'</label><input type="text" id="rTitle" value="'+esc(REDIT.title)+'" placeholder="'+esc(tr('e.g. 30 min of gaming'))+'">'+
+    '<label>'+esc(tr('Cost (gold)'))+'</label><input type="text" id="rCost" value="'+esc(String(REDIT.cost))+'">'+
+    '<label>'+esc(tr('Notes'))+'</label><textarea id="rNotes">'+esc(REDIT.notes)+'</textarea>'+
+    '<div class="rowBtns">'+(REDIT.id?'<button class="btn danger" onclick="delReward()">'+esc(tr('Delete'))+'</button>':'')+
+    '<button class="btn ghost" onclick="askCloseSheet()">'+esc(tr('Cancel'))+'</button>'+
+    (S.prefs.saveBtnTop?'':'<button class="btn primary" onclick="saveReward()">'+esc(tr('Save'))+'</button>')+'</div>';
   sheet.innerHTML=h;
   document.getElementById('scrim').classList.add('show');
 }
 function saveReward(){
   const _rawCost=document.getElementById('rCost').value.trim(), _cost=parseFloat(_rawCost.replace(',','.')); // "2,50" is 2.5, as in the Android app
-  if(_rawCost && !Number.isFinite(_cost)){ toast('The cost must be a number'); return; }
+  if(_rawCost && !Number.isFinite(_cost)){ toast(tr('The cost must be a number')); return; }
   REDIT.title=document.getElementById('rTitle').value.trim()||'Reward';
   REDIT.cost=Math.max(0,_cost||0);
   REDIT.notes=document.getElementById('rNotes').value;
@@ -7553,7 +7701,7 @@ function saveReward(){
   // with a success-looking close+save+render and no message at all.
   if(REDIT.id){
     const i=S.rewards.findIndex(r=>r.id===REDIT.id);
-    if(i<0){ toast('That reward no longer exists'); closeSheet(); render(); return; }
+    if(i<0){ toast(tr('That reward no longer exists')); closeSheet(); render(); return; }
     S.rewards[i]=REDIT;
   }
   else { REDIT.id=uid(); REDIT.createdAt=Date.now(); S.rewards.push(REDIT); }
@@ -7561,7 +7709,7 @@ function saveReward(){
   closeSheet(); save(); render();
 }
 function delReward(){
-  confirmDialog('Delete Reward', 'Delete this reward?').then(ok => {
+  confirmDialog(tr('Delete Reward'), tr('Delete this reward?')).then(ok => {
     if(!ok || !REDIT) return;
     try{ logEvent({kind:'rewardDelete', rewardId:REDIT.id, taskTitle:REDIT.title, cost:REDIT.cost}); }catch(e){}
     delMark(REDIT.id); S.rewards=S.rewards.filter(r=>r.id!==REDIT.id);
@@ -7578,28 +7726,28 @@ function buyReward(id){
   // does not validate reward cost, so an imported backup or a synced peer can
   // deliver one. There is no UI to reset gold.
   const cost = Number(r.cost);
-  if(!Number.isFinite(cost) || cost < 0){ toast('That reward has an invalid cost'); return; }
-  if(!Number.isFinite(Number(S.char.gold))){ toast('Gold is corrupted — restore a backup'); return; }
-  if(S.char.gold < cost){ toast('Not enough gold'); return; }
+  if(!Number.isFinite(cost) || cost < 0){ toast(tr('That reward has an invalid cost')); return; }
+  if(!Number.isFinite(Number(S.char.gold))){ toast(tr('Gold is corrupted — restore a backup')); return; }
+  if(S.char.gold < cost){ toast(tr('Not enough gold')); return; }
   S.char.gold=+(S.char.gold-cost).toFixed(2);
   try{ logEvent({kind:'purchase', taskTitle:r.title, cost:r.cost}); }catch(e){}
-  toast('Bought: '+r.title); save(); render();
+  toast(tr('Bought: {title}', {title: r.title})); save(); render();
 }
 const SHOP_ITEMS = [
-  { id:'potion', icon:'❤️', title:'Health Potion', cost:25, desc:'Restore 15 HP.',
+  { id:'potion', icon:'❤️', title:trKey('Health Potion'), cost:25, desc:trKey('Restore 15 HP.'),
     use:function(){ S.char.hp = clamp(S.char.hp+15,0,S.char.maxHp); toast('+15 HP'); } },
-  { id:'bigpotion', icon:'💖', title:'Greater Potion', cost:60, desc:'Fully restore HP.',
-    use:function(){ S.char.hp = S.char.maxHp; toast('HP fully restored'); } }
+  { id:'bigpotion', icon:'💖', title:trKey('Greater Potion'), cost:60, desc:trKey('Fully restore HP.'),
+    use:function(){ S.char.hp = S.char.maxHp; toast(tr('HP fully restored')); } }
 ];
 // The Orb of Rebirth: level 1 and a new class. The same numbers are in RpgEngine.kt.
-const REBIRTH = { title:'Orb of Rebirth', cost:100, freeFrom:50,
-  desc:'Start again at level 1 with a new class. Free from level 50.',
-  classes:[['Warrior','Might'],['Mage','Wit'],['Ranger','Grit'],['Bard','Heart']] };
+const REBIRTH = { title:trKey('Orb of Rebirth'), cost:100, freeFrom:50,
+  desc:trKey('Start again at level 1 with a new class. Free from level 50.'),
+  classes:[[trKey('Warrior'),trKey('Might')],[trKey('Mage'),trKey('Wit')],[trKey('Ranger'),trKey('Grit')],[trKey('Bard'),trKey('Heart')]] };
 function rebirthCost(c){ return c.lvl >= REBIRTH.freeFrom ? 0 : REBIRTH.cost; }
 // '' when it can be done, else what to tell the user.
 function rebirthRefused(c, cls){
-  if(c.lvl<=1 && !(c.xp>0) && (cls===undefined || cls===c.cls)) return 'You are at the start already';
-  return c.gold>=rebirthCost(c) ? '' : 'Not enough gold';
+  if(c.lvl<=1 && !(c.xp>0) && (cls===undefined || cls===c.cls)) return trKey('You are at the start already');
+  return c.gold>=rebirthCost(c) ? '' : trKey('Not enough gold');
 }
 function rebirth(c, cls){
   // The time of it makes the new level and class hold in every merge. One coin always stays, for
@@ -7610,34 +7758,34 @@ function rebirth(c, cls){
 }
 async function openRebirth(){
   const c = S.char, cost = rebirthCost(c);
-  if(c.gold < cost){ toast('Not enough gold'); return; }
+  if(c.gold < cost){ toast(tr('Not enough gold')); return; }
   const known = REBIRTH.classes.some(k=>k[0]===c.cls);
-  const asked = confirmDialog(REBIRTH.title, '');
+  const asked = confirmDialog(tr(REBIRTH.title), '');
   document.getElementById('confirmText').innerHTML =
-    'Level '+esc(String(c.lvl))+' becomes level 1, with 0 XP and full HP.<br>Your tasks, streaks, history, '+
-    'rewards and story stay.'+(cost ? '<br>It costs '+cost+' gold.' : '')+
-    '<br><br><b>Your new class</b><span role="radiogroup" aria-label="Your new class" style="display:block;text-align:left">'+
+    esc(tr('Level {n} becomes level 1, with 0 XP and full HP.', {n: c.lvl}))+'<br>'+esc(tr('Your tasks, streaks, history, rewards and story stay.'))+
+    (cost ? '<br>'+esc(trn('It costs {n} gold.', 'It costs {n} gold.', cost)) : '')+
+    '<br><br><b>'+esc(tr('Your new class'))+'</b><span role="radiogroup" aria-label="'+esc(tr('Your new class'))+'" style="display:block;text-align:left">'+
     REBIRTH.classes.map((k,i)=>'<label style="display:flex;align-items:center;gap:10px;padding:10px 4px;font-size:15px;color:var(--ink)">'+
       '<input type="radio" name="rebirthCls" value="'+k[0]+'"'+((known ? k[0]===c.cls : i===0)?' checked':'')+'>'+
-      k[0]+' <span class="small">'+k[1]+'</span></label>').join('')+'</span>';
-  document.getElementById('confirmYesBtn').textContent = 'Be reborn';
+      esc(tr(k[0]))+' <span class="small">'+esc(tr(k[1]))+'</span></label>').join('')+'</span>';
+  document.getElementById('confirmYesBtn').textContent = tr('Be reborn');
   if(!await asked) return;
   const cls = document.querySelector('input[name="rebirthCls"]:checked').value;
   await doRebirth(cls);
 }
 async function doRebirth(cls){
   const refused = rebirthRefused(S.char, cls);
-  if(refused){ toast(refused); return; }
+  if(refused){ toast(tr(refused)); return; }
   const c = S.char, was = c.lvl, cost = rebirthCost(c);
   rebirth(c, cls);
   try{ logEvent({kind:'purchase', taskTitle:REBIRTH.title, cost:cost, effect:'From level '+was+' to level 1, '+cls}); }catch(e){}
-  toast('Reborn: level 1, '+cls); save(); render();
+  toast(tr('Reborn: level 1, {name}', {name: tr(cls)})); save(); render();
   await lanternRebirth();
 }
 function buyShopItem(id){
   const item = SHOP_ITEMS.find(i=>i.id===id); if(!item) return;
-  if((item.id==='potion'||item.id==='bigpotion') && S.char.hp>=S.char.maxHp){ toast('Already at full HP'); return; }
-  if(S.char.gold < item.cost){ toast('Not enough gold'); return; }
+  if((item.id==='potion'||item.id==='bigpotion') && S.char.hp>=S.char.maxHp){ toast(tr('Already at full HP')); return; }
+  if(S.char.gold < item.cost){ toast(tr('Not enough gold')); return; }
   S.char.gold = +(S.char.gold-item.cost).toFixed(2);
   item.use();
   try{ logEvent({kind:'purchase', taskTitle:item.title, cost:item.cost, effect:item.desc}); }catch(e){}
@@ -7647,7 +7795,7 @@ function buyShopItem(id){
 // data-tip; call bindTips('.infoTip') after injecting the markup). First line of
 // the tip is the bold title, the rest is the body.
 function infoIcon(tip){
-  return '<span class="infoTip" '+btnA('More info')+' data-tip="'+esc(tip)+'">&#9432;</span>';
+  return '<span class="infoTip" '+btnA(tr('More info'))+' data-tip="'+esc(tip)+'">&#9432;</span>';
 }
 function openSettings(){
   const sheet=document.getElementById('sheet');
@@ -7657,25 +7805,25 @@ function openSettings(){
   const _dnEl = document.getElementById('setDeviceName');
   const _dnFocused = !!(_dnEl && document.activeElement===_dnEl);
   const _dnVal = _dnFocused ? _dnEl.value : null;
-  let h='<div class="settingsHead"><h3>Settings</h3><button class="btn primary" type="button" onclick="closeSheet()">Close</button></div>';
-  const avatarTip='Avatar\nType an emoji, or upload a PNG, JPEG or GIF (max 1 MB) to use as your avatar. An uploaded image takes priority over the emoji.';
+  let h='<div class="settingsHead"><h3>'+esc(tr('Settings'))+'</h3><button class="btn primary" type="button" onclick="closeSheet()">'+esc(tr('Close'))+'</button></div>';
+  const avatarTip=tr('Avatar')+'\n'+tr('Type an emoji, or upload a PNG, JPEG or GIF (max 1 MB) to use as your avatar. An uploaded image takes priority over the emoji.');
   h+='<div class="charAvatarRow">'+
        '<div class="caCol caName">'+
-         '<div class="caLabelRow"><label>Character name</label></div>'+
+         '<div class="caLabelRow"><label>'+esc(tr('Character name'))+'</label></div>'+
          '<input type="text" id="setName" value="'+esc(S.char.name)+'" onchange="setCharName(this.value)">'+
        '</div>'+
        '<div class="caCol caAvatar">'+
          '<div class="caLabelRow">'+
-           '<label id="avatarLbl">Avatar</label>'+
+           '<label id="avatarLbl">'+esc(tr('Avatar'))+'</label>'+
            '<div class="caLabelActions">'+
-             (S.char.faceImg?'<a href="#" class="caRemove" onclick="removeFace();return false">Remove</a>':'')+
+             (S.char.faceImg?'<a href="#" class="caRemove" onclick="removeFace();return false">'+esc(tr('Remove'))+'</a>':'')+
              infoIcon(avatarTip)+
            '</div>'+
          '</div>'+
          '<div class="caAvatarCtl">'+
-           '<input type="text" id="setFace" class="caFace" value="'+esc(S.char.face)+'" placeholder="emoji" onchange="setCharFace(this.value)">'+
+           '<input type="text" id="setFace" class="caFace" value="'+esc(S.char.face)+'" placeholder="'+esc(tr('emoji'))+'" onchange="setCharFace(this.value)">'+
            '<div class="browseGroup">'+
-             '<button class="btn ghost" type="button" onclick="document.getElementById(\'faceFile\').click()">Browse image</button>'+
+             '<button class="btn ghost" type="button" onclick="document.getElementById(\'faceFile\').click()">'+esc(tr('Browse image'))+'</button>'+
            '</div>'+
          '</div>'+
        '</div>'+
@@ -7684,76 +7832,76 @@ function openSettings(){
 
   // Category buttons for grouped settings (replaces horizontal setList)
   h+='<div class="catBtnRow">';
-  h+='<button class="catBtn" type="button" onclick="openCat(\'appearance\')"><span class="catIcon">🎨</span><span class="catLabel">Appearance</span><span class="catChev">›</span></button>';
-  h+='<button class="catBtn" type="button" onclick="openCat(\'interaction\')"><span class="catIcon">⚙️</span><span class="catLabel">Interaction</span><span class="catChev">›</span></button>';
-  h+='<button class="catBtn" type="button" onclick="openCat(\'activityFeed\')"><span class="catIcon">📋</span><span class="catLabel">Activity Feed</span><span class="catChev">›</span></button>';
+  h+='<button class="catBtn" type="button" onclick="openCat(\'appearance\')"><span class="catIcon">🎨</span><span class="catLabel">'+esc(tr('Appearance'))+'</span><span class="catChev">›</span></button>';
+  h+='<button class="catBtn" type="button" onclick="openCat(\'interaction\')"><span class="catIcon">⚙️</span><span class="catLabel">'+esc(tr('Interaction'))+'</span><span class="catChev">›</span></button>';
+  h+='<button class="catBtn" type="button" onclick="openCat(\'activityFeed\')"><span class="catIcon">📋</span><span class="catLabel">'+esc(tr('Activity Feed'))+'</span><span class="catChev">›</span></button>';
   h+='</div>';
   if(typeof lanternRow==="function") h+=lanternRow();
-  const syncTip='Sync via Dropbox (your account, no server) keeps this device and your other devices up to date automatically.';
-  h+='<div class="colTitle"><h2 style="font-size:13px;flex:none">Sync</h2>'+infoIcon('Sync\n'+syncTip)+'</div>';
+  const syncTip=tr('Sync via Dropbox (your account, no server) keeps this device and your other devices up to date automatically.');
+  h+='<div class="colTitle"><h2 style="font-size:13px;flex:none">'+esc(tr('Sync'))+'</h2>'+infoIcon(tr('Sync')+'\n'+syncTip)+'</div>';
   if(typeof syncCfg==="function"){
     const scfg=syncCfg();
     if(!scfg.enabled){
-      if(scfg.lastError) h+='<div class="settingsRow" style="color:#f74e52">'+esc(scfg.lastError)+'</div>';   // F103
+      if(scfg.lastError) h+='<div class="settingsRow" style="color:#f74e52">'+esc(typeof syncShownError==="function"?syncShownError(scfg.lastError):scfg.lastError)+'</div>';   // F103
       h+='<div class="settingsRow" style="display:flex;gap:8px;">'+
-             '<button class="btn ghost" style="flex:1;" onclick="syncConnect()">Connect Dropbox</button>'+
-             '<button class="btn danger" style="flex:1;" onclick="confirmConnectForForcePush()">Connect &amp; Force Push</button>'+
+             '<button class="btn ghost" style="flex:1;" onclick="syncConnect()">'+esc(tr('Connect Dropbox'))+'</button>'+
+             '<button class="btn danger" style="flex:1;" onclick="confirmConnectForForcePush()">'+esc(tr('Connect & Force Push'))+'</button>'+
            '</div>';
     } else {
-      const rel=(typeof syncRelativeTime==="function")?syncRelativeTime(scfg.lastSyncAt):(scfg.lastSyncAt?new Date(scfg.lastSyncAt).toLocaleString():'never');
+      const rel=(typeof syncRelativeTime==="function")?syncRelativeTime(scfg.lastSyncAt):(scfg.lastSyncAt?new Date(scfg.lastSyncAt).toLocaleString(appLocale()):tr('never'));
       const devId=scfg.deviceId||'';
       const devShort=devId.slice(0,6);
       const myDevEntry=(S.devices||[]).find(x=>x&&x.id===devId);
       const myDevName=(myDevEntry&&myDevEntry.name)?myDevEntry.name:'';
       h+='<div class="devNameWrap">'+
            '<div class="devNameHeader">'+
-              '<div class="devSyncStatus">Last sync: '+esc(rel)+
-               (scfg.lastError?(' &middot; <span style="color:#f74e52">'+esc(scfg.lastError)+'</span>'):'')+
+              '<div class="devSyncStatus">'+esc(tr('Last sync: {time}', {time: rel}))+
+               (scfg.lastError?(' &middot; <span style="color:#f74e52">'+esc(typeof syncShownError==="function"?syncShownError(scfg.lastError):scfg.lastError)+'</span>'):'')+
                // 2026-09-18 (round 2): auto-backup failures have their own key now, so
                // a failed backup no longer reports itself as a sync error. Show it as
                // its own line rather than hiding it.
-               (scfg.lastBackupError?('<br><span style="color:#f7a24e">'+esc(scfg.lastBackupError)+'</span>'):'')+
+               (scfg.lastBackupError?('<br><span style="color:#f7a24e">'+esc(typeof syncShownError==="function"?syncShownError(scfg.lastBackupError):scfg.lastBackupError)+'</span>'):'')+
                // D5 PWA-24: until the next successful round (constant text, no user data).
                (typeof longOfflineSettingsLine==="function"?longOfflineSettingsLine(scfg):'')+'</div>'+
-             '<label class="devNameLbl">Device name</label>'+
+             '<label class="devNameLbl">'+esc(tr('Device name'))+'</label>'+
              '<div></div>'+
            '</div>'+
            '<div class="devNameRow">'+
-             '<button class="btn ghost" onclick="syncNow()">Sync now</button>'+
+             '<button class="btn ghost" onclick="syncNow()">'+esc(tr('Sync now'))+'</button>'+
              '<input type="text" id="setDeviceName" placeholder="'+esc(devShort)+'" value="'+esc(myDevName)+'" onchange="setDeviceName(this.value)">'+
               '<div class="devDisconnectCol">'+
-             '<div class="devDisconnectLbl">Device '+esc(devShort)+'</div>'+
-             '<button class="btn ghost" onclick="confirmSyncDisconnect()">Disconnect</button>'+
+             '<div class="devDisconnectLbl">'+esc(tr('Device {id}', {id: devShort}))+'</div>'+
+             '<button class="btn ghost" onclick="confirmSyncDisconnect()">'+esc(tr('Disconnect'))+'</button>'+
               '</div>'+
            '</div>'+
          '</div>';
       if(typeof confirmForcePush==="function" || typeof confirmForcePull==="function"){
         h+='<div class="settingsRow">'+
-           (typeof confirmForcePush==="function"?'<button class="btn danger" onclick="confirmForcePush()">Force push</button>':'')+
-           (typeof confirmForcePull==="function"?'<button class="btn danger" onclick="confirmForcePull()">Force pull</button>':'')+
+           (typeof confirmForcePush==="function"?'<button class="btn danger" onclick="confirmForcePush()">'+esc(tr('Force push'))+'</button>':'')+
+           (typeof confirmForcePull==="function"?'<button class="btn danger" onclick="confirmForcePull()">'+esc(tr('Force pull'))+'</button>':'')+
            // F4 (2026-08-18): label must match the shrink-block toast (sync.js) word for
            // word, so the instruction the app gives is literally followable. Always shown
            // when connected: evtPushBlocked is unreliable exactly when it matters, and the
            // toast's instruction must survive a reload.
-           (typeof confirmEventsForcePush==="function"?'<button class="btn danger" onclick="confirmEventsForcePush()">Force Push Events</button>':'')+
+           (typeof confirmEventsForcePush==="function"?'<button class="btn danger" onclick="confirmEventsForcePush()">'+esc(tr('Force Push Events'))+'</button>':'')+
            '</div>';
       }
       const _abtiers = S.prefs.autoBackupEnabled || {fourHour:false,daily:false,weekly:false,monthly:false};
       const _abLabels = [];
-      if(_abtiers.fourHour) _abLabels.push('4-hourly');
-      if(_abtiers.daily) _abLabels.push('Daily');
-      if(_abtiers.weekly) _abLabels.push('Weekly');
-      if(_abtiers.monthly) _abLabels.push('Monthly');
-      const _abSummary = _abLabels.length ? _abLabels.join(', ') : 'Off';
-      h+='<div class="setList">'+settingRow('autoBackup','Auto-backup tiers','Uploads a full backup file to Dropbox on each enabled cadence.',_abSummary)+'</div>';
+      if(_abtiers.fourHour) _abLabels.push(tr('backup|4-hourly'));
+      if(_abtiers.daily) _abLabels.push(tr('backup|Daily'));
+      if(_abtiers.weekly) _abLabels.push(tr('backup|Weekly'));
+      if(_abtiers.monthly) _abLabels.push(tr('backup|Monthly'));
+      const _abSummary = _abLabels.length ? _abLabels.join(', ') : tr('Off');
+      h+='<div class="setList">'+settingRow('autoBackup',tr('Auto-backup tiers'),tr('Uploads a full backup file to Dropbox on each enabled cadence.'),_abSummary)+'</div>';
     }
   } else {
-    h+='<div class="small">Sync module not loaded.</div>';
+    h+='<div class="small">'+esc(tr('Sync module not loaded.'))+'</div>';
   }
-  h+='<div class="colTitle"><h2 style="font-size:13px;flex:none">Backup &amp; transfer</h2>'+infoIcon('Backup & transfer\n'+(typeof syncCfg==="function" && syncCfg().enabled ? 'Your progress is kept on this device and synced with your Dropbox.' : 'Your progress lives only on this device.')+' Export a file to back up or move to another phone, then import it there to continue. Export now includes your full event log (subtask/tap/completion history), so one file is a complete backup.')+'</div>';
-  h+='<div class="settingsRow"><button class="btn ghost" onclick="exportData()">Export</button>'+
-    '<button class="btn ghost" onclick="document.getElementById(\'importFile\').click()">Import</button>'+
-    '<button class="btn ghost" onclick="openRestorePicker()">Restore Snapshot</button></div>';
+  h+='<div class="colTitle"><h2 style="font-size:13px;flex:none">'+esc(tr('Backup & transfer'))+'</h2>'+infoIcon(tr('Backup & transfer')+'\n'+(typeof syncCfg==="function" && syncCfg().enabled ? tr('Your progress is kept on this device and synced with your Dropbox. Export a file to back up or move to another phone, then import it there to continue. Export now includes your full event log (subtask/tap/completion history), so one file is a complete backup.') : tr('Your progress lives only on this device. Export a file to back up or move to another phone, then import it there to continue. Export now includes your full event log (subtask/tap/completion history), so one file is a complete backup.')))+'</div>';
+  h+='<div class="settingsRow"><button class="btn ghost" onclick="exportData()">'+esc(tr('Export'))+'</button>'+
+    '<button class="btn ghost" onclick="document.getElementById(\'importFile\').click()">'+esc(tr('Import'))+'</button>'+
+    '<button class="btn ghost" onclick="openRestorePicker()">'+esc(tr('Restore Snapshot'))+'</button></div>';
   h+='<input type="file" id="importFile" accept="application/json,.json,text/plain,.txt" style="display:none" onchange="importData(event)">';
   h+='<div class="backupMeta small"><span id="lastFullBackupDate"></span><span id="lastExportDate"></span></div>';
   // D5 PWA-03/PWA-04: eviction protection, last off-device copy, saved-data size.
@@ -7767,9 +7915,9 @@ function openSettings(){
   // one call, so a button would have nothing left to do, and the real action lives in
   // the OS clock settings, not here. Plain language, no HLC jargon.
   if(typeof hlcSkewMs === "function" && hlcSkewMs() > HLC_RATCHET_TOLERANCE_MS){
-    h+='<div class="small" style="color:#f74e52;margin-top:6px">This device’s clock is ahead of your other devices. Edits made here may lose to them until you correct the clock in your device settings.</div>';
+    h+='<div class="small" style="color:#f74e52;margin-top:6px">'+esc(tr('This device’s clock is ahead of your other devices. Edits made here may lose to them until you correct the clock in your device settings.'))+'</div>';
   }
-  h+='<div class="resetRow"><button class="btn resetMini" onclick="resetEverything()">Reset everything</button><div class="appVersion" onclick="tapVersionDebug()">'+APP_VERSION+'</div></div>';
+  h+='<div class="resetRow"><button class="btn resetMini" onclick="resetEverything()">'+esc(tr('Reset everything'))+'</button><div class="appVersion" onclick="tapVersionDebug()">'+APP_VERSION+'</div></div>';
   flushSnapshot();
   sheet.innerHTML=h;
   if(_dnFocused){
@@ -7844,16 +7992,20 @@ function syncStatusFrom(cfg, editAt, nowMs){
 }
 function _agoText(ts, nowMs){
   var s = Math.max(0, Math.floor((nowMs - ts) / 1000));
-  if(s < 60) return 'just now';
-  var m = Math.floor(s / 60); if(m < 60) return m + (m === 1 ? ' minute' : ' minutes') + ' ago';
-  var h = Math.floor(m / 60); if(h < 24) return h + (h === 1 ? ' hour' : ' hours') + ' ago';
-  var d = Math.floor(h / 24); return d + (d === 1 ? ' day' : ' days') + ' ago';
+  if(s < 60) return tr('just now');
+  var m = Math.floor(s / 60); if(m < 60) return trn('{n} minute ago', '{n} minutes ago', m);
+  var h = Math.floor(m / 60); if(h < 24) return trn('{n} hour ago', '{n} hours ago', h);
+  var d = Math.floor(h / 24); return trn('{n} day ago', '{n} days ago', d);
 }
 // Pure. "" while fresh (1 h or less).
 function staleSyncLabel(lastSyncAt, nowMs){
-  if(!lastSyncAt) return 'Never synced';
+  if(!lastSyncAt) return tr('Never synced');
   if(nowMs - lastSyncAt <= SYNC_STALE_MS) return '';
-  return 'Last synced ' + _agoText(lastSyncAt, nowMs);
+  var s = Math.max(0, Math.floor((nowMs - lastSyncAt) / 1000));   // whole sentences, not "Last synced " + _agoText
+  if(s < 60) return tr('Last synced just now');
+  var m = Math.floor(s / 60); if(m < 60) return trn('Last synced {n} minute ago', 'Last synced {n} minutes ago', m);
+  var h = Math.floor(m / 60); if(h < 24) return trn('Last synced {n} hour ago', 'Last synced {n} hours ago', h);
+  return trn('Last synced {n} day ago', 'Last synced {n} days ago', Math.floor(h / 24));
 }
 // Must never throw. syncCfg() once sync.js is loaded, the same inline read as
 // _syncConfiguredForBoot before that.
@@ -7877,16 +8029,16 @@ function updateSyncBadge(st){
   var nowMs = Date.now();
   st = st || readSyncStatus(nowMs);
   var mode = '', tip = '', text = '';
-  if(st.lost){ mode = 'err'; tip = 'Dropbox connection lost. Tap to see details.'; }
+  if(st.lost){ mode = 'err'; tip = tr('Dropbox connection lost. Tap to see details.'); }
   else if(st.enabled){
-    if(st.unsynced && st.error){ mode = 'err'; tip = 'Sync problem. Tap to see details.'; }
-    else if(st.unsynced){ mode = 'unsynced'; tip = 'Not synced yet. Your latest changes are only on this device.'; }
+    if(st.unsynced && st.error){ mode = 'err'; tip = tr('Sync problem. Tap to see details.'); }
+    else if(st.unsynced){ mode = 'unsynced'; tip = tr('Not synced yet. Your latest changes are only on this device.'); }
     else if(st.stale){ mode = 'stale'; text = staleSyncLabel(st.lastSyncAt, nowMs); tip = text; }
   }
   el.className = mode;
   el.hidden = !mode;
   el.title = tip;
-  el.setAttribute('aria-label', tip || 'Sync status');
+  el.setAttribute('aria-label', tip || tr('Sync status'));
   var lbl = document.getElementById('syncBadgeLbl');
   if(lbl) lbl.textContent = text;
   var visible = !(document.visibilityState && document.visibilityState !== 'visible');
@@ -7908,7 +8060,7 @@ function maybeStaleSyncToast(nowMs){
   if(!st.enabled || st.lastSyncAt == null || st.ageMs <= 86400000) return false;
   if(isLongOffline(_bootSyncSnap, nowMs) && st.lastSyncAt === _bootSyncSnap.lastSyncAt) return false;
   _staleToastShown = true;
-  if(typeof toast === "function") toast(staleSyncLabel(st.lastSyncAt, nowMs) + '. What you see here may be out of date.');
+  if(typeof toast === "function") toast(tr('{label}. What you see here may be out of date.', {label: staleSyncLabel(st.lastSyncAt, nowMs)}));
   return true;
 }
 // S3 review M2: at boot (and on return to the page) a sync round starts a moment
@@ -7943,8 +8095,8 @@ function scheduleStaleSyncCheck(){
 }
 // PWA-24 (decision A): WARNING ONLY. It calls no sync function and does not delay,
 // gate or change the first merge; the text is true before and after that merge.
-const LONG_OFFLINE_TITLE = 'This device has not synced for more than 6 months.';
-const LONG_OFFLINE_TEXT = 'Items you deleted on your other devices during that time may come back here and on your other devices after this sync. If you see old items reappear, delete them again. If you would rather replace everything on this device with your Dropbox copy, open Settings and use Force pull.';
+const LONG_OFFLINE_TITLE = trKey('This device has not synced for more than 6 months.');
+const LONG_OFFLINE_TEXT = trKey('Items you deleted on your other devices during that time may come back here and on your other devices after this sync. If you see old items reappear, delete them again. If you would rather replace everything on this device with your Dropbox copy, open Settings and use Force pull.');
 let _longOfflineShown = false;
 // E2: at most one dialog per 24 h across page loads (device-only stamp). A successful
 // round makes the stamp irrelevant: the next boot no longer sees a long gap.
@@ -7957,14 +8109,14 @@ function longOfflineWarning(nowMs){
   if(last && nowMs >= last && nowMs - last < 86400000) return false;
   try{ localStorage.setItem(LONG_OFFLINE_WARN_KEY, String(nowMs)); }catch(e){}
   _longOfflineShown = true;
-  if(typeof alertDialog === "function") alertDialog(LONG_OFFLINE_TITLE, LONG_OFFLINE_TEXT);
+  if(typeof alertDialog === "function") alertDialog(tr(LONG_OFFLINE_TITLE), tr(LONG_OFFLINE_TEXT));
   return true;
 }
 // Settings sync section: shown until the next successful round changes lastSyncAt.
 function longOfflineSettingsLine(cfg){
   if(!isLongOffline(_bootSyncSnap, Date.now())) return '';
   if(cfg && cfg.lastSyncAt && Number(cfg.lastSyncAt) !== _bootSyncSnap.lastSyncAt) return '';
-  return '<br><span style="color:#f7a24e">' + LONG_OFFLINE_TITLE + ' Items deleted on your other devices may come back. Delete them again if they do.</span>';
+  return '<br><span style="color:#f7a24e">' + esc(tr(LONG_OFFLINE_TITLE)) + ' ' + esc(tr('Items deleted on your other devices may come back. Delete them again if they do.')) + '</span>';
 }
 // PWA-03: the newest copy that survives a browser wipe of this device -- a backup
 // file the user confirmed (lastExportTs) or, with sync on, the last Dropbox round.
@@ -7973,10 +8125,10 @@ function lastOffDeviceCopy(){
   var cfg = {}; try{ cfg = (typeof syncCfg === "function") ? syncCfg() : _readSyncCfgRaw(); }catch(e){ cfg = {}; }
   var sy = (cfg && cfg.enabled && Number(cfg.lastSyncAt)) || 0;
   if(!exp && !sy) return { ts: null, via: '' };
-  return (sy > exp) ? { ts: sy, via: 'Dropbox sync' } : { ts: exp, via: 'backup file' };
+  return (sy > exp) ? { ts: sy, via: trKey('Dropbox sync') } : { ts: exp, via: trKey('backup file') };
 }
 function _offDeviceText(off, nowMs){
-  return (off && off.ts) ? (_agoText(off.ts, nowMs) + ' (' + off.via + ')') : 'never';
+  return (off && off.ts) ? tr('{time} ({name})', {time: _agoText(off.ts, nowMs), name: tr(off.via)}) : tr('never');
 }
 // Non-blocking, at most once per 7 days (stamp "questa.persistNagAt.v1", device-only).
 // Only for a definite "not protected" (false). Unknown (null: iOS, old browsers) never
@@ -7989,18 +8141,20 @@ function maybeStorageNag(persisted, nowMs){
   var last = 0; try{ last = Number(localStorage.getItem("questa.persistNagAt.v1")) || 0; }catch(e){ last = 0; }
   if(last && nowMs >= last && nowMs - last < OFF_DEVICE_NAG_MS) return false;
   // S3 review M1: long toast; the 7-day stamp is written only once it was seen.
-  var msg = 'Your data is not protected from browser cleanup. Last copy outside this device: ' + (off.ts ? _agoText(off.ts, nowMs) : 'never') + '. Export a backup or turn on Dropbox sync.';
+  var msg = tr('Your data is not protected from browser cleanup. Last copy outside this device: {time}. Export a backup or turn on Dropbox sync.', {time: off.ts ? _agoText(off.ts, nowMs) : tr('never')});
   if(typeof toastLong === "function") toastLong(msg, function(){ try{ localStorage.setItem("questa.persistNagAt.v1", String(nowMs)); }catch(e){} });
   return true;
 }
 // Settings "Backup & transfer" rows. Pure: every input is passed in.
 function durabilityRowsHtml(persisted, usage, off, nowMs){
-  var p = (persisted === true) ? 'Yes' : (persisted === false) ? 'No' : 'Unknown (this browser does not say)';
+  var p = (persisted === true) ? tr('Yes') : (persisted === false) ? tr('No') : tr('Unknown (this browser does not say)');
   var h = '<div class="small durabilityRows" style="margin-top:6px">';
-  h += '<div>Storage protected from browser cleanup: ' + p + '</div>';
-  h += '<div>Last copy outside this device: ' + _offDeviceText(off, nowMs) + '</div>';
+  h += '<div>' + esc(tr('Storage protected from browser cleanup: {state}', {state: p})) + '</div>';
+  h += '<div>' + esc(tr('Last copy outside this device: {time}', {time: _offDeviceText(off, nowMs)})) + '</div>';
   if(usage && usage.chars){
-    h += '<div>Saved data: ' + (usage.chars / 1e6).toFixed(1) + ' MB of about ' + (usage.budget / 1e6) + ' MB (' + usage.pct + ' %)</div>';
+    var used = (usage.chars / 1e6).toFixed(1), budget = usage.budget / 1e6;
+    if(appLang() !== 'en'){ used = Number(used).toLocaleString(appLocale()); budget = budget.toLocaleString(appLocale()); }
+    h += '<div>' + esc(tr('Saved data: {used} MB of about {budget} MB ({pct} %)', {used: used, budget: budget, pct: usage.pct})) + '</div>';
   }
   h += '<div id="storageEstimateRow"></div></div>';
   return h;
@@ -8013,13 +8167,15 @@ function fillStorageEstimate(){
       var el = document.getElementById('storageEstimateRow');
       if(!el || !e || typeof e.usage !== "number") return;
       var mb = e.usage / 1e6;
-      el.textContent = 'Browser storage for this site: ' + (mb < 10 ? mb.toFixed(1) : Math.round(mb)) + ' MB used';
+      var shown = mb < 10 ? mb.toFixed(1) : Math.round(mb);
+      if(appLang() !== 'en') shown = Number(shown).toLocaleString(appLocale());
+      el.textContent = tr('Browser storage for this site: {size} MB used', {size: shown});
     }).catch(function(){});
   }catch(e){}
 }
 /* END_DURABILITY_UX */
 function resetEverything() {
-  confirmDialog('Reset Everything', 'Erase ALL progress on this device? This cannot be undone.').then(async ok => {
+  confirmDialog(tr('Reset Everything'), tr('Erase ALL progress on this device? This cannot be undone.')).then(async ok => {
     if(!ok) return;
     // #2 this-device-only reset: disconnect sync, wipe IDB syncmeta base +
     // state mirror. NO tombstone-all, NO destructive propagation to other devices.
@@ -8060,7 +8216,7 @@ function resetEverything() {
     closeSheet();
     render();
     // last: until here a failure left them for a restore
-    if(typeof clearSnapshotsAndPictures==='function' && !(await clearSnapshotsAndPictures())) toast('Reset done, but some old snapshots or pictures could not be deleted');
+    if(typeof clearSnapshotsAndPictures==='function' && !(await clearSnapshotsAndPictures())) toast(tr('Reset done, but some old snapshots or pictures could not be deleted'));
     if(typeof lanternReset==='function') await lanternReset();
   }).catch(e => {
     // 2026-09-18 (round 2): the async body had no .catch, so its rejection was
@@ -8072,9 +8228,8 @@ function resetEverything() {
     // Dropbox, with the sheet still open, no toast and nothing in the log. The user
     // would reasonably conclude nothing had happened.
     try{ if(typeof _qDiagPush === "function") _qDiagPush('resetFailed', {error:(e && e.message) || String(e)}); }catch(_){}
-    alertDialog('Reset Error',
-      'The reset did not finish: ' + ((e && e.message) || String(e)) +
-      '\n\nSome data may already have been erased. Check Settings before continuing.');
+    alertDialog(tr('Reset Error'),
+      tr('The reset did not finish: {error}\n\nSome data may already have been erased. Check Settings before continuing.', {error: (e && e.message) || String(e)}));
   });
 }
 // Tooltip delay is fixed at Instant (0); the user-facing control was removed.
@@ -8146,69 +8301,69 @@ function setNotificationsPref(enabled){
 }
 function requestNotificationPermission(){
   if(!('Notification' in window)){
-    toast('Notifications not supported by this browser');
+    toast(tr('Notifications not supported by this browser'));
     return;
   }
   Notification.requestPermission().then(perm=>{
     if(perm==='granted'){
-      toast('Permission granted!');
+      toast(tr('Permission granted!'));
       setNotificationsPref(true);
     } else {
-      toast('Permission: '+perm);
+      toast(perm==='denied' ? tr('Permission: denied') : tr('Permission: default'));
       setNotificationsPref(false);
     }
   }).catch(()=>{
-    toast('Permission request failed');
+    toast(tr('Permission request failed'));
   });
 }
 async function testNotification(){
   if(typeof Notification==='undefined' || Notification.permission!=='granted'){
-    toast('Notification permission not granted');
+    toast(tr('Notification permission not granted'));
     return;
   }
   if(navigator.serviceWorker && navigator.serviceWorker.controller){
     navigator.serviceWorker.controller.postMessage({
       type: 'SHOW_NOTIFICATION',
-      title: 'Questa Test',
-      body: 'Notifications are working! ⚔️',
+      title: tr('Questa Test'),
+      body: tr('Notifications are working! ⚔️'),
       tag: 'questa-test'
     });
   } else {
     // No worker in control yet (first start, hard reload). Android's Chrome refuses new Notification().
-    const opts = { body: 'Notifications are working! ⚔️', tag: 'questa-test' };
+    const opts = { body: tr('Notifications are working! ⚔️'), tag: 'questa-test' };
     try{
       const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
-      if(reg && reg.active) await reg.showNotification('Questa Test', opts);
-      else new Notification('Questa Test', opts);
-    }catch(e){ toast('The notification could not be shown'); return; }
+      if(reg && reg.active) await reg.showNotification(tr('Questa Test'), opts);
+      else new Notification(tr('Questa Test'), opts);
+    }catch(e){ toast(tr('The notification could not be shown')); return; }
   }
-  toast('Test notification sent');
+  toast(tr('Test notification sent'));
 }
 // Category definitions for Level 2 settings modal
 const CATS = {
   appearance: {
-    title: '🎨 Appearance',
+    icon: '🎨', title: trKey('Appearance'),
     settings: [
-      { key: 'width', type: 'multi', label: 'Interface width', desc: 'Caps the width on a monitor and keeps it centered.' },
-      { key: 'notes', type: 'multi', label: 'Note lines', desc: 'Lines of a task\'s notes shown in the list preview.' },
-      { key: 'cardThick', type: 'slider', label: 'Card thickness', desc: 'Minimum height of each card.', min: 0, max: 60, step: 1, unit: 'px', defLabel: 'Default' },
-      { key: 'showStreaks', type: 'toggle', label: 'Streak badges', desc: 'Show the \u{1F525} streak count on daily cards. Streaks keep counting either way.' }
+      { key: 'width', type: 'multi', label: trKey('Interface width'), desc: trKey('Caps the width on a monitor and keeps it centered.') },
+      { key: 'notes', type: 'multi', label: trKey('Note lines'), desc: trKey('Lines of a task\'s notes shown in the list preview.') },
+      { key: 'cardThick', type: 'slider', label: trKey('Card thickness'), desc: trKey('Minimum height of each card.'), min: 0, max: 60, step: 1, unit: 'px', defLabel: trKey('Default') },
+      { key: 'showStreaks', type: 'toggle', label: trKey('Streak badges'), desc: trKey('Show the 🔥 streak count on daily cards. Streaks keep counting either way.') }
     ]
   },
   interaction: {
-    title: '⚙️ Interaction',
+    icon: '⚙️', title: trKey('Interaction'),
     settings: [
-      { key: 'haptics', type: 'toggle', label: 'Haptics', desc: 'Vibration on taps and completions.' },
-      { key: 'saveBtnTop', type: 'toggle', label: 'Save button position', desc: 'Top = centered next to title; Bottom = at foot of sheet.' },
-      { key: 'notifications', type: 'multi', label: 'Notifications', desc: 'Browser-based notification permission and status.' }
+      { key: 'haptics', type: 'toggle', label: trKey('Haptics'), desc: trKey('Vibration on taps and completions.') },
+      { key: 'saveBtnTop', type: 'toggle', label: trKey('Save button position'), desc: trKey('Top = centered next to title; Bottom = at foot of sheet.') },
+      { key: 'notifications', type: 'multi', label: trKey('Notifications'), desc: trKey('Browser-based notification permission and status.') }
     ]
   },
   activityFeed: {
-    title: '📋 Activity Feed',
+    icon: '📋', title: trKey('Activity Feed'),
     settings: [
-      { key: 'hideSyncDiag', type: 'toggle', label: 'Hide sync & diagnostic events', desc: 'Hide background sync (conflict resolved) and diagnostic events from the Activity Feed.' },
-      { key: 'hideConflictDecisions', type: 'toggle', label: 'Hide conflict decisions', desc: 'Hide sync conflict resolution events from the Activity Feed.' },
-      { key: 'pause', type: 'toggle', label: 'Pause tracking', desc: 'Prevent HP loss and streak breaks when away. Dailies still give rewards.' }
+      { key: 'hideSyncDiag', type: 'toggle', label: trKey('Hide sync & diagnostic events'), desc: trKey('Hide background sync (conflict resolved) and diagnostic events from the Activity Feed.') },
+      { key: 'hideConflictDecisions', type: 'toggle', label: trKey('Hide conflict decisions'), desc: trKey('Hide sync conflict resolution events from the Activity Feed.') },
+      { key: 'pause', type: 'toggle', label: trKey('Pause tracking'), desc: trKey('Prevent HP loss and streak breaks when away. Dailies still give rewards.') }
     ]
   }
 };
@@ -8217,7 +8372,17 @@ const CATS = {
 function openCat(catKey){
   const cat = CATS[catKey];
   if(!cat) return;
-  let h = '<h4>'+cat.title+'</h4>';
+  let h = '<h4>'+cat.icon+' '+esc(tr(cat.title))+'</h4>';
+  if(catKey === 'appearance'){
+    const chosen = appLangChoice();
+    h += '<div class="catSetting">'+
+      '<div class="catSettingMain"><div class="catSettingLabel">'+esc(tr('Language'))+'</div></div>'+
+      '<div class="catSettingDesc">'+esc(tr('For the whole app and the stories, on this device only.'))+'</div>'+
+      '<div class="seg" role="group" aria-label="'+esc(tr('Language'))+'" style="margin-top:8px">'+
+      [['', tr('Same as this device')], ['en', 'English'], ['sk', 'Slovenčina']].map(function(o){
+        return '<button type="button" class="'+(chosen===o[0]?'on':'')+'" aria-pressed="'+(chosen===o[0])+'"'+(o[0]?' lang="'+o[0]+'"':'')+' onclick="chooseAppLang(\''+o[0]+'\')">'+esc(o[1])+'</button>';
+      }).join('')+'</div></div>';
+  }
   cat.settings.forEach(function(s){
     if(s.type === 'toggle'){
       let val;
@@ -8227,51 +8392,55 @@ function openCat(catKey){
       else val = !!S.prefs[s.key];
       h += '<div class="catSetting">'+
         '<div class="catSettingMain">'+
-          '<div class="catSettingLabel">'+esc(s.label)+'</div>'+
-          '<label class="toggle"><input type="checkbox" aria-label="'+esc(s.label)+'" '+(val?'checked':'')+' onchange="setCatToggle(\''+s.key+'\',this.checked);openCat(\''+catKey+'\')"><span class="slider"></span></label>'+
+          '<div class="catSettingLabel">'+esc(tr(s.label))+'</div>'+
+          '<label class="toggle"><input type="checkbox" aria-label="'+esc(tr(s.label))+'" '+(val?'checked':'')+' onchange="setCatToggle(\''+s.key+'\',this.checked);openCat(\''+catKey+'\')"><span class="slider"></span></label>'+
         '</div>'+
-        '<div class="catSettingDesc">'+esc(s.desc)+'</div>'+
+        '<div class="catSettingDesc">'+esc(tr(s.desc))+'</div>'+
       '</div>';
     } else if(s.type === 'multi'){
       let curVal = '';
       if(s.key === 'width'){
-        const widthLabels={430:'Slim',560:'Medium',720:'Wide',3000:'Full'};
+        const widthLabels={430:trKey('Slim'),560:trKey('width|Medium'),720:trKey('Wide'),3000:trKey('Full')};
         const wv=(S.prefs.width||480);
-        curVal = widthLabels[wv]||'Custom';
+        curVal = tr(widthLabels[wv]||trKey('Custom'));
       } else if(s.key === 'notes'){
         const nl=(S.prefs.notesLines==null?3:S.prefs.notesLines);
-        curVal = nl===0?'Off':(nl+' line'+(nl===1?'':'s'));
+        curVal = nl===0?tr('Off'):trn('{n} line', '{n} lines', nl);
       } else if(s.key === 'notifications'){
-        curVal = S.prefs.notificationsEnabled?'On':'Off';
+        curVal = S.prefs.notificationsEnabled?tr('On'):tr('Off');
       }
       h += '<div class="catSetting" onclick="openOpt(\''+s.key+'\')"'+btnA()+'>'+
         '<div class="catSettingMain">'+
-          '<div class="catSettingLabel">'+esc(s.label)+'</div>'+
+          '<div class="catSettingLabel">'+esc(tr(s.label))+'</div>'+
           '<div class="catSettingVal">'+esc(curVal)+' ›</div>'+
         '</div>'+
-        '<div class="catSettingDesc">'+esc(s.desc)+'</div>'+
+        '<div class="catSettingDesc">'+esc(tr(s.desc))+'</div>'+
       '</div>';
     } else if(s.type === 'slider'){
       const cp = (S.prefs.cardThick==null?0:Math.min(60,Math.max(0,S.prefs.cardThick)));
-      const disp = cp===0?s.defLabel:('+'+cp+' '+s.unit);
+      const disp = cp===0?tr(s.defLabel):('+'+cp+' '+s.unit);
       h += '<div class="catSetting">'+
         '<div class="catSettingMain">'+
-          '<div class="catSettingLabel">'+esc(s.label)+'</div>'+
+          '<div class="catSettingLabel">'+esc(tr(s.label))+'</div>'+
           '<div class="catSettingSlider">'+
-            '<input type="range" min="'+s.min+'" max="'+s.max+'" step="'+s.step+'" value="'+cp+'" id="catCardThick" oninput="S.prefs.cardThick=+this.value;applyCardThick();document.getElementById(\'catSliderVal\').textContent=(this.value===\'0\'?\''+esc(s.defLabel)+'\':(\'+\'+this.value+\' '+esc(s.unit)+'\'))" onchange="save()">'+
+            '<input type="range" min="'+s.min+'" max="'+s.max+'" step="'+s.step+'" value="'+cp+'" id="catCardThick" oninput="S.prefs.cardThick=+this.value;applyCardThick();document.getElementById(\'catSliderVal\').textContent=(this.value===\'0\'?\''+jsq(tr(s.defLabel))+'\':(\'+\'+this.value+\' '+esc(s.unit)+'\'))" onchange="save()">'+
             '<span class="catSliderVal" id="catSliderVal">'+esc(disp)+'</span>'+
           '</div>'+
         '</div>'+
-        '<div class="catSettingDesc">'+esc(s.desc)+'</div>'+
+        '<div class="catSettingDesc">'+esc(tr(s.desc))+'</div>'+
       '</div>';
     }
   });
-  h += '<button class="btn ghost optClose" type="button" onclick="closeOpt()">Done</button>';
+  h += '<button class="btn ghost optClose" type="button" onclick="closeOpt()">'+esc(tr('Done'))+'</button>';
   document.getElementById('optMenu').innerHTML = h;
   document.getElementById('optScrim').classList.add('show');
 }
 
 // Helper to set toggle values from category modal
+function chooseAppLang(code){
+  setAppLang(code).then(function(){ openSettings(); openCat('appearance'); });
+}
+
 function setCatToggle(key, val){
   if(key === 'haptics') setHaptics(val?1:0);
   else if(key === 'saveBtnTop') setSaveBtnTop(val);
@@ -8286,39 +8455,40 @@ function openOpt(key){
   let h='';
   if(key==='width'){
     const wv=(S.prefs.width||480);
-    h+='<h4>Interface width</h4>';
-    h+='<p class="optHint">On a phone it always fills the screen. This caps the width on a monitor and keeps it centered.</p>';
+    h+='<h4>'+esc(tr('Interface width'))+'</h4>';
+    h+='<p class="optHint">'+esc(tr('On a phone it always fills the screen. This caps the width on a monitor and keeps it centered.'))+'</p>';
     h+='<div class="optChoices">'+
-      [['Slim',430],['Medium',560],['Wide',720],['Full',3000]].map(o=>
-        '<button type="button" class="'+(wv===o[1]?'on':'')+'" onclick="setWidth('+o[1]+')"><span>'+o[0]+'</span></button>').join('')+
+      [[trKey('Slim'),430],[trKey('width|Medium'),560],[trKey('Wide'),720],[trKey('Full'),3000]].map(o=>
+        '<button type="button" class="'+(wv===o[1]?'on':'')+'" onclick="setWidth('+o[1]+')"><span>'+esc(tr(o[0]))+'</span></button>').join('')+
       '</div>';
   } else if(key==='notes'){
     const nl=(S.prefs.notesLines==null?3:S.prefs.notesLines);
-    h+='<h4>Note lines on cards</h4>';
-    h+='<p class="optHint">How many lines of a task\'s notes preview on the list (default 3, like Habitica).</p>';
+    h+='<h4>'+esc(tr('Note lines on cards'))+'</h4>';
+    h+='<p class="optHint">'+esc(tr('How many lines of a task\'s notes preview on the list (default 3, like Habitica).'))+'</p>';
     h+='<div class="optChoices">'+
-      [['Off',0],['1 line',1],['2 lines',2],['3 lines',3],['5 lines',5]].map(o=>
-        '<button type="button" class="'+(nl===o[1]?'on':'')+'" onclick="setNotesLines('+o[1]+')"><span>'+o[0]+'</span></button>').join('')+
+      [[tr('Off'),0]].concat([1,2,3,5].map(n=>[trn('{n} line', '{n} lines', n),n])).map(o=>
+        '<button type="button" class="'+(nl===o[1]?'on':'')+'" onclick="setNotesLines('+o[1]+')"><span>'+esc(o[0])+'</span></button>').join('')+
       '</div>';
   } else if(key==='notifications'){
     const ne=S.prefs.notificationsEnabled;
     const perm=typeof Notification!=='undefined'?Notification.permission:'default';
-    h+='<h4>Notifications</h4>';
-    h+='<p class="optHint">Local reminders for habits, dailies, and to-dos. They fire only while Questa is open (or through the Android app) — a web app cannot wake itself once closed. A reminder that passed today is shown marked <b>Missed</b> when you come back; ones from earlier days (up to 7) are listed at the top of the app.</p>';
+    h+='<h4>'+esc(tr('Notifications'))+'</h4>';
+    h+='<p class="optHint">'+esc(tr('Local reminders for habits, dailies, and to-dos. They fire only while Questa is open (or through the Android app) — a web app cannot wake itself once closed. A reminder that passed today is shown marked {state} when you come back; ones from earlier days (up to 7) are listed at the top of the app.')).replace('{state}', () => '<b>'+esc(tr('Missed'))+'</b>')+'</p>';
     h+='<div class="optChoices">';
-    h+='<button type="button" class="'+(ne?'on':'')+'" onclick="setNotificationsPref(true)">On</button>';
-    h+='<button type="button" class="'+(ne?'':'on')+'" onclick="setNotificationsPref(false)">Off</button>';
+    h+='<button type="button" class="'+(ne?'on':'')+'" onclick="setNotificationsPref(true)">'+esc(tr('On'))+'</button>';
+    h+='<button type="button" class="'+(ne?'':'on')+'" onclick="setNotificationsPref(false)">'+esc(tr('Off'))+'</button>';
     h+='</div>';
-    h+='<p class="optHint" style="margin-top:8px">System Permission: <b>'+perm+'</b></p>';
+    const permName={granted:trKey('permission|granted'), denied:trKey('permission|denied'), default:trKey('permission|default')}[perm];
+    h+='<p class="optHint" style="margin-top:8px">'+esc(tr('System Permission: {state}')).replace('{state}', () => '<b>'+esc(permName?tr(permName):perm)+'</b>')+'</p>';
     if(perm!=='granted'){
-      h+='<button type="button" class="btn primary" style="margin-top:10px;width:100%" onclick="requestNotificationPermission()">Request Permission</button>';
+      h+='<button type="button" class="btn primary" style="margin-top:10px;width:100%" onclick="requestNotificationPermission()">'+esc(tr('Request Permission'))+'</button>';
     } else {
-      h+='<button type="button" class="btn ghost" style="margin-top:10px;width:100%" onclick="testNotification()">Send Test Notification</button>';
+      h+='<button type="button" class="btn ghost" style="margin-top:10px;width:100%" onclick="testNotification()">'+esc(tr('Send Test Notification'))+'</button>';
     }
   } else if(key==='drag'){
     const ddv=(S.prefs.dragDelay==null?DRAG_DELAY_DEFAULT:Math.min(300,Math.max(100,S.prefs.dragDelay)));
-    h+='<h4>Card drag delay</h4>';
-    h+='<p class="optHint">How long to hold a card still before it lifts for reordering on touch (default 100\u00a0ms). Lower = quicker pickup; higher values can make the card freeze while the page scrolls on some phones.</p>';
+    h+='<h4>'+esc(tr('Card drag delay'))+'</h4>';
+    h+='<p class="optHint">'+esc(tr('How long to hold a card still before it lifts for reordering on touch (default 100\u00a0ms). Lower = quicker pickup; higher values can make the card freeze while the page scrolls on some phones.'))+'</p>';
     h+='<div class="optSlide">'+
       '<div class="sVal"><span id="ddVal">'+ddv+'</span> ms</div>'+
       '<input type="range" id="ddRange" min="100" max="300" step="10" value="'+ddv+'" '+
@@ -8328,33 +8498,33 @@ function openOpt(key){
       '</div>';
   } else if(key==='autoBackup'){
     const _ab=S.prefs.autoBackupEnabled||{fourHour:false,daily:false,weekly:false,monthly:false};
-    h+='<h4>Auto-backup to Dropbox</h4>';
-    h+='<p class="optHint">A full backup (same as Export) goes to Dropbox on each cadence you check. Each tier keeps its own cycling window on this device. Multiple devices each keep separate files (by device id). Missed windows don\u2019t stack.</p>';
+    h+='<h4>'+esc(tr('Auto-backup to Dropbox'))+'</h4>';
+    h+='<p class="optHint">'+esc(tr('A full backup (same as Export) goes to Dropbox on each cadence you check. Each tier keeps its own cycling window on this device. Multiple devices each keep separate files (by device id). Missed windows don\u2019t stack.'))+'</p>';
     h+='<div class="optTiers">';
-    [['fourHour','4-hourly','Fires at most once per sync, ~4h apart','keeps last 10'],
-     ['daily','Daily','Runs on first sync after local midnight','keeps last 7'],
-     ['weekly','Weekly','Runs on first sync after Monday midnight','keeps last 4'],
-     ['monthly','Monthly','Runs on first sync after 1st-of-month','keeps last 4']].forEach(function(t){
+    [['fourHour',trKey('backup|4-hourly'),trKey('Fires at most once per sync, ~4h apart'),10],
+     ['daily',trKey('backup|Daily'),trKey('Runs on first sync after local midnight'),7],
+     ['weekly',trKey('backup|Weekly'),trKey('Runs on first sync after Monday midnight'),4],
+     ['monthly',trKey('backup|Monthly'),trKey('Runs on first sync after 1st-of-month'),4]].forEach(function(t){
       h+='<div class="optTier" onclick="setAutoBackupTiers({'+t[0]+':!S.prefs.autoBackupEnabled.'+t[0]+'})"'+btnA('','checked',_ab[t[0]])+'>'+
         '<span class="optTierCheck" aria-hidden="true">'+(_ab[t[0]]?'\u2611':'\u2610')+'</span>'+
-        '<span class="optTierLabel">'+t[1]+'</span>'+
-        '<span class="optTierMeta">('+t[3]+')</span>'+
-        '<div class="optTierDesc">'+t[2]+'</div>'+
+        '<span class="optTierLabel">'+esc(tr(t[1]))+'</span>'+
+        '<span class="optTierMeta">('+esc(trn('keeps last {n}', 'keeps last {n}', t[3]))+')</span>'+
+        '<div class="optTierDesc">'+esc(tr(t[2]))+'</div>'+
         '</div>';
     });
     h+='</div>';
-    h+='<p class="optHint" style="margin-top:12px">Local IndexedDB snapshots (automatic) are separate from these Dropbox export backups.</p>';
+    h+='<p class="optHint" style="margin-top:12px">'+esc(tr('Local IndexedDB snapshots (automatic) are separate from these Dropbox export backups.'))+'</p>';
   }
   else if(key==='pause'){
     const pv=!!S.prefs.paused;
-    h+='<h4>Pause tracking</h4>';
-    h+='<p class="optHint">When On, your character does not lose HP and your streak counters do not break while you are away. Dailies can still be completed for rewards.</p>';
+    h+='<h4>'+esc(tr('Pause tracking'))+'</h4>';
+    h+='<p class="optHint">'+esc(tr('When On, your character does not lose HP and your streak counters do not break while you are away. Dailies can still be completed for rewards.'))+'</p>';
     h+='<div class="optChoices">';
-    h+='<button type="button" class="'+(pv?'on':'')+'" onclick="setPause(1)">On</button>';
-    h+='<button type="button" class="'+(pv?'':'on')+'" onclick="setPause(0)">Off</button>';
+    h+='<button type="button" class="'+(pv?'on':'')+'" onclick="setPause(1)">'+esc(tr('On'))+'</button>';
+    h+='<button type="button" class="'+(pv?'':'on')+'" onclick="setPause(0)">'+esc(tr('Off'))+'</button>';
     h+='</div>';
   }
-  h+='<button class="btn ghost optClose" type="button" onclick="closeOpt()">Done</button>';
+  h+='<button class="btn ghost optClose" type="button" onclick="closeOpt()">'+esc(tr('Done'))+'</button>';
   document.getElementById('optMenu').innerHTML=h;
   document.getElementById('optScrim').classList.add('show');
 }
@@ -8650,43 +8820,43 @@ function _ioMergeLog(local, incoming){
   return out;
 }
 const IO_SECTIONS = [
-  { key:'char', label:'Character', hint:'Level, XP, gold, HP and class.',
+  { key:'char', label:trKey('Character'), hint:trKey('Level, XP, gold, HP and class.'),
     count:function(s){ return (s && s.char) ? 1 : 0; },
     has:function(d){ return !!(d && d.char && typeof d.char==='object'); },
     pick:function(s){ return (s && s.char) ? {char:s.char} : {}; },
     apply:function(tgt, d, mode){ tgt.char = _ioChar(tgt.char, d.char, mode); } },
 
-  { key:'habits', label:'Habits', hint:'Repeatable good/bad habit buttons.',
+  { key:'habits', label:trKey('Habits'), hint:trKey('Repeatable good/bad habit buttons.'),
     count:function(s){ return _tasksOfType(s && s.tasks, 'habit').length; },
     has:function(d){ return !!(d && Array.isArray(d.tasks)); },
     pick:function(s){ const a=_tasksOfType(s && s.tasks,'habit'); return a.length?{tasks:a}:{tasks:[]}; },
     apply:function(tgt, d, mode){ _ioApplyTaskType(tgt, d, 'habit', mode); } },
 
-  { key:'dailies', label:'Dailies', hint:'Tasks that repeat on a schedule, with streaks.',
+  { key:'dailies', label:trKey('Dailies'), hint:trKey('Tasks that repeat on a schedule, with streaks.'),
     count:function(s){ return _tasksOfType(s && s.tasks, 'daily').length; },
     has:function(d){ return !!(d && Array.isArray(d.tasks)); },
     pick:function(s){ const a=_tasksOfType(s && s.tasks,'daily'); return a.length?{tasks:a}:{tasks:[]}; },
     apply:function(tgt, d, mode){ _ioApplyTaskType(tgt, d, 'daily', mode); } },
 
-  { key:'todos', label:'To-dos', hint:'One-off tasks and their checklists.',
+  { key:'todos', label:trKey('To-dos'), hint:trKey('One-off tasks and their checklists.'),
     count:function(s){ return _tasksOfType(s && s.tasks, 'todo').length; },
     has:function(d){ return !!(d && Array.isArray(d.tasks)); },
     pick:function(s){ const a=_tasksOfType(s && s.tasks,'todo'); return a.length?{tasks:a}:{tasks:[]}; },
     apply:function(tgt, d, mode){ _ioApplyTaskType(tgt, d, 'todo', mode); } },
 
-  { key:'rewards', label:'Rewards', hint:'Things you spend gold on.',
+  { key:'rewards', label:trKey('Rewards'), hint:trKey('Things you spend gold on.'),
     count:function(s){ return ((s && s.rewards)||[]).length; },
     has:function(d){ return !!(d && Array.isArray(d.rewards)); },
     pick:function(s){ return {rewards:((s && s.rewards)||[])}; },
     apply:function(tgt, d, mode){ tgt.rewards = (mode==='merge') ? _ioMergeById(tgt.rewards, d.rewards) : (d.rewards||[]); } },
 
-  { key:'tags', label:'Tags', hint:'Labels you sort tasks by.',
+  { key:'tags', label:trKey('Tags'), hint:trKey('Labels you sort tasks by.'),
     count:function(s){ return ((s && s.tags)||[]).length; },
     has:function(d){ return !!(d && Array.isArray(d.tags)); },
     pick:function(s){ return {tags:((s && s.tags)||[])}; },
     apply:function(tgt, d, mode){ tgt.tags = (mode==='merge') ? _ioMergeById(tgt.tags, d.tags) : (d.tags||[]); } },
 
-  { key:'prefs', label:'Settings', hint:'Layout, sync options and app preferences.',
+  { key:'prefs', label:trKey('Settings'), hint:trKey('Layout, sync options and app preferences.'),
     count:function(s){ return (s && s.prefs) ? Object.keys(s.prefs).length : 0; },
     has:function(d){ return !!(d && d.prefs && typeof d.prefs==='object'); },
     pick:function(s){ const o={}; if(s && s.prefs) o.prefs=s.prefs; if(s && s.lastCron!=null) o.lastCron=s.lastCron; return o; },
@@ -8699,7 +8869,7 @@ const IO_SECTIONS = [
         {views:_ioMergeById(an.views, inAn.views), metrics:_ioMergeById(an.metrics, inAn.metrics)});
     } },
 
-  { key:'history', label:'History', hint:'Daily/character history and monthly backup records.',
+  { key:'history', label:trKey('History'), hint:trKey('Daily/character history and monthly backup records.'),
     count:function(s){ return (((s&&s.history)||[]).length) + (((s&&s.charHistory)||[]).length) + (((s&&s.monthlyBackups)||[]).length); },
     has:function(d){ return !!(d && (Array.isArray(d.history) || Array.isArray(d.charHistory) || Array.isArray(d.monthlyBackups))); },
     pick:function(s){ const o={};
@@ -8713,7 +8883,7 @@ const IO_SECTIONS = [
       if(Array.isArray(d.monthlyBackups)) tgt.monthlyBackups = (mode==='merge') ? _ioMergeLog(tgt.monthlyBackups, d.monthlyBackups) : d.monthlyBackups;
     } },
 
-  { key:'devices', label:'Devices', hint:'Known devices and deletion tombstones.',
+  { key:'devices', label:trKey('Devices'), hint:trKey('Known devices and deletion tombstones.'),
     count:function(s){ return (((s&&s.devices)||[]).length) + (((s&&s.deletions)||[]).length); },
     has:function(d){ return !!(d && (Array.isArray(d.devices) || Array.isArray(d.deletions))); },
     pick:function(s){ const o={};
@@ -8727,7 +8897,7 @@ const IO_SECTIONS = [
       if(Array.isArray(d.deletions)) tgt.deletions = _ioMergeLog(tgt.deletions, d.deletions);
     } },
 
-  { key:'events', label:'Event log', hint:'Every tap, completion and subtask change.',
+  { key:'events', label:trKey('Event log'), hint:trKey('Every tap, completion and subtask change.'),
     count:function(s){ return ((s && s.events)||[]).length; },
     has:function(d){ return !!(d && Array.isArray(d.events)); },
     pick:function(){ return {}; },  // events ride in their own envelope slot, not the snapshot
@@ -8807,7 +8977,7 @@ function applySectionsToState(tgt, data, keys, mode){
 // ---- The Lantern Road: what the app gives the game, and its part in backups --------
 // The game is kept by lantern-store.js, which loads after this file.
 // Its box is added here: the helpers above work on the state S only, the game is not in S.
-IO_SECTIONS.push({ key:'lantern', label:'The Lantern Road', hint:'The story game.', optional:true,
+IO_SECTIONS.push({ key:'lantern', label:trKey('The Lantern Road'), hint:trKey('The story game.'), optional:true,
   count:function(d){ return (d && d.lantern) ? 1 : 0; },
   has:function(d){ return !!d && Object.prototype.hasOwnProperty.call(d, 'lantern'); },
   pick:function(){ return {}; },
@@ -8984,7 +9154,7 @@ function lanternReset(){
     if(typeof LanternPackStore!=="undefined") return LanternPackStore.clear();   // the files of the packages
   }).catch(function(e){
     console.warn('lantern reset', e);
-    alertDialog('The Lantern Road', 'The Lantern Road could not be erased on this device. Restart the app and reset again.');
+    alertDialog(tr('The Lantern Road'), tr('The Lantern Road could not be erased on this device. Restart the app and reset again.'));
   });
 }
 
@@ -8992,7 +9162,7 @@ function lanternReset(){
 var _lanternHero = '', _lanternHeroTurn = 0;   // the drawn head of the hero, as svg
 var _lanternEmbers = 0, _lanternChipTimer = null, _lanternSaid = false, _lanternFromSheet = false;
 var _lanternState = { error: '', newer: false, continued: false, copy: 0 };
-const LANTERN_TIP = 'Finished tasks give sparks, and sparks open new scenes. The game never changes your tasks, gold or HP. A Questa backup contains the game too.';
+const LANTERN_TIP = trKey('Finished tasks give sparks, and sparks open new scenes. The game never changes your tasks, gold or HP. A Questa backup contains the game too.');
 
 // Reads the game for the badge and the settings row.
 function lanternBadge(){
@@ -9044,7 +9214,7 @@ function lanternHeader(){
   a.setAttribute('onclick', "lanternShow('gear')");
   a.setAttribute('role', 'button');
   a.setAttribute('tabindex', '0');
-  a.setAttribute('aria-label', 'Open The Lantern Road' + (n>0 ? ', ' + lanternCount(n, 'spark') + ' waiting' : ''));
+  a.setAttribute('aria-label', n>0 ? trn('Open The Lantern Road, {n} spark waiting', 'Open The Lantern Road, {n} sparks waiting', n) : tr('Open The Lantern Road'));
   a.style.position = 'relative'; a.style.cursor = 'pointer';
   if(n>0){
     const b = document.createElement('span');
@@ -9054,7 +9224,7 @@ function lanternHeader(){
     a.appendChild(b);
   }
 }
-function lanternCount(n, word){ return typeof LanternUI==="undefined" ? n + ' ' + word + (n===1 ? '' : 's') : LanternUI.count(n, word); }
+function lanternCount(n){ return trn('{n} scene', '{n} scenes', n); }
 
 // Opens the game, on the named page or the road. A window of the app is closed first: its step back would shut the game.
 function lanternShow(page){
@@ -9124,24 +9294,24 @@ function lanternRow(){
   if(!(sheet && sheet.classList.contains('show'))) _lanternSaid = false;   // a new visit
   lanternBadge();
   return '<div class="catSetting"><div class="catSettingMain">'+
-      '<div class="catSettingLabel">The Lantern Road '+infoIcon('The Lantern Road\n'+LANTERN_TIP)+'</div>'+
-      '<label class="toggle"><input type="checkbox" aria-label="The Lantern Road" '+(lanternOn()?'checked':'')+' onchange="setLantern(this.checked)"><span class="slider"></span></label>'+
-    '</div><div class="catSettingDesc">The story game behind your avatar. Turning it off hides it and keeps your progress.</div>'+
+      '<div class="catSettingLabel">'+esc(tr('The Lantern Road'))+' '+infoIcon(tr('The Lantern Road')+'\n'+tr(LANTERN_TIP))+'</div>'+
+      '<label class="toggle"><input type="checkbox" aria-label="'+esc(tr('The Lantern Road'))+'" '+(lanternOn()?'checked':'')+' onchange="setLantern(this.checked)"><span class="slider"></span></label>'+
+    '</div><div class="catSettingDesc">'+esc(tr('The story game behind your avatar. Turning it off hides it and keeps your progress.'))+'</div>'+
     '<div id="lanternMore">'+lanternMore()+'</div></div>';
 }
 function lanternMore(){
   if(!lanternOn()) return '';
   const s = _lanternState;
-  let h = typeof LanternUI==="undefined" ? '' : '<button class="btn ghost" type="button" aria-label="Open The Lantern Road" onclick="lanternShow()">Open</button>';
-  if(s.newer) h += '<div class="catSettingDesc" role="status" style="color:#f7a24e">Update Questa to continue the game here</div>';
-  else if(s.error) h += '<div class="catSettingDesc" role="status" style="color:#f74e52">'+esc(s.error)+'</div>';
-  if(_lanternSaid) h += '<div class="catSettingDesc" role="status">The story continued on another device</div>';
+  let h = typeof LanternUI==="undefined" ? '' : '<button class="btn ghost" type="button" aria-label="'+esc(tr('Open The Lantern Road'))+'" onclick="lanternShow()">'+esc(tr('verb|Open'))+'</button>';
+  if(s.newer) h += '<div class="catSettingDesc" role="status" style="color:#f7a24e">'+esc(tr('Update Questa to continue the game here'))+'</div>';
+  else if(s.error) h += '<div class="catSettingDesc" role="status" style="color:#f74e52">'+esc(typeof syncShownError==="function" ? syncShownError(s.error) : s.error)+'</div>';
+  if(_lanternSaid) h += '<div class="catSettingDesc" role="status">'+esc(tr('The story continued on another device'))+'</div>';
   if(s.copy){
-    const from = esc(new Date(s.copy).toLocaleString());
-    h += '<div class="catSettingDesc">Safety copy of the game from '+from+', kept before another game replaced it.</div>'+
-      '<button class="btn ghost" type="button" style="min-height:44px" aria-label="Go back to the safety copy of the game from '+from+'" onclick="lanternGoBack()">Go back to the safety copy</button>';
+    const from = new Date(s.copy).toLocaleString(appLocale());
+    h += '<div class="catSettingDesc">'+esc(tr('Safety copy of the game from {time}, kept before another game replaced it.', {time: from}))+'</div>'+
+      '<button class="btn ghost" type="button" style="min-height:44px" aria-label="'+esc(tr('Go back to the safety copy of the game from {time}', {time: from}))+'" onclick="lanternGoBack()">'+esc(tr('Go back to the safety copy'))+'</button>';
   }
-  return h + '<div class="catSettingDesc">Art: the fox, the moth, the other Shades and the small lantern drawn as SVG by Claude; the river, the road, the ferrywoman and the large lantern generated with Google Gemini.</div>';
+  return h + '<div class="catSettingDesc">'+esc(tr('Art: the fox, the moth, the other Shades and the small lantern drawn as SVG by Claude; the river, the road, the ferrywoman and the large lantern generated with Google Gemini.'))+'</div>';
 }
 function lanternRowDraw(){
   const more = document.getElementById('lanternMore');
@@ -9183,27 +9353,29 @@ function lanternFileOf(data){ return _lanternFiles.get(data) || null; }
 
 // Shows a message about the game, or adds it to `said` so the caller shows one dialog.
 function lanternTell(text, said){
-  if(said) said.push(text); else alertDialog('The Lantern Road', text);
+  if(said) said.push(text); else alertDialog(tr('The Lantern Road'), text);
 }
 function lanternSkipped(status, where, said){
   if(status==='none') return;
-  const file = 'The Lantern Road in ' + where;
-  lanternTell(status==='unloaded' ? file + ' was skipped: the story game is not loaded. Restart the app and import again.'
-    : file + (status==='newer' ? ' needs a newer Questa' : ' is damaged') + ' and was skipped.', said);
+  const snap = where==='this snapshot';
+  lanternTell(status==='unloaded' ? (snap ? tr('The Lantern Road in this snapshot was skipped: the story game is not loaded. Restart the app and import again.')
+                                          : tr('The Lantern Road in this file was skipped: the story game is not loaded. Restart the app and import again.'))
+    : status==='newer' ? (snap ? tr('The Lantern Road in this snapshot needs a newer Questa and was skipped.') : tr('The Lantern Road in this file needs a newer Questa and was skipped.'))
+    : (snap ? tr('The Lantern Road in this snapshot is damaged and was skipped.') : tr('The Lantern Road in this file is damaged and was skipped.')), said);
 }
 
 // "stage 2, 7 scenes"; without the story files only the scenes. With story packages each story has its
 // name: "Moss: stage 1, 2 of 5 scenes; The Lantern Road: stage 2, 7 of 12 scenes".
 function lanternWhere(game, books){
-  const road = Lantern.LANTERN_ROAD, stageOf = function(n){ return n ? 'stage ' + n + ', ' : ''; };
+  const road = Lantern.LANTERN_ROAD, stageOf = function(n, scenes){ return n ? tr('stage {stage}, {scenes}', {stage: n, scenes: scenes}) : scenes; };
   const rows = Lantern.progress(game, books || {});
   if(!rows.length){
     const pack = Lantern.packOf(game, road), book = books && books[road];
-    return pack && pack.on[0]===1 ? stageOf(book && book.stages[0] ? book.stages[0].number : 0) + '0 scenes' : 'no story';
+    return pack && pack.on[0]===1 ? stageOf(book && book.stages[0] ? book.stages[0].number : 0, lanternCount(0)) : tr('no story');
   }
-  if(rows.length===1 && rows[0][0]===road) return stageOf(rows[0][2]) + lanternCount(rows[0][3], 'scene');
+  if(rows.length===1 && rows[0][0]===road) return stageOf(rows[0][2], lanternCount(rows[0][3]));
   return rows.map(function(r){
-    return (r[1] || r[0]) + ': ' + stageOf(r[2]) + (r[4] ? r[3] + ' of ' + lanternCount(r[4], 'scene') : lanternCount(r[3], 'scene'));
+    return (r[1] || r[0]) + ': ' + stageOf(r[2], r[4] ? trn('{walked} of {n} scene', '{walked} of {n} scenes', {n: r[4], walked: r[3]}) : lanternCount(r[3]));
   }).join('; ');
 }
 
@@ -9215,11 +9387,12 @@ function lanternShowPicker(data, detected, file){
   return Promise.all([lanternForExport().catch(function(){ return null; }), lanternBooks(), state]).catch(function(e){ console.warn('lantern import', e); return [null, null, null]; })
     .then(function(got){
       const own = got[0], books = got[1], status = got[2] && got[2].status;
-      const bad = status==='damaged' ? 'a damaged game' : status==='newer' ? 'a game from a newer Questa' : '';
       // A newer game starts unticked, like one that is further.
       file.ownFurther = status==='newer' || (!!own && Lantern.compareProgress(own, file.game, Lantern.activePack(file.game) || Lantern.LANTERN_ROAD) > 0);
-      file.line = (bad ? 'Here: ' + bad + '. It will be replaced; a safety copy is kept. ' : own ? 'Here: ' + lanternWhere(own, books) + '. ' : '') +
-        'In the file: ' + lanternWhere(file.game, books) + '.';
+      file.line = (status==='damaged' ? tr('Here: a damaged game. It will be replaced; a safety copy is kept.') + ' '
+          : status==='newer' ? tr('Here: a game from a newer Questa. It will be replaced; a safety copy is kept.') + ' '
+          : own ? tr('Here: {where}.', {where: lanternWhere(own, books)}) + ' ' : '') +
+        tr('In the file: {where}.', {where: lanternWhere(file.game, books)});
       showImportSectionPicker(data, detected);
     });
 }
@@ -9234,7 +9407,7 @@ function lanternOffer(data, detected){
 
 // An old "lantern-road-save" file: offered as a file with only the game.
 function lanternOfferSave(text, version){
-  if(typeof LanternStore==="undefined" || typeof Lantern==="undefined"){ alertDialog('Import Error', 'The story game is not loaded. Restart the app and import again.'); return; }
+  if(typeof LanternStore==="undefined" || typeof Lantern==="undefined"){ alertDialog(tr('Import Error'), tr('The story game is not loaded. Restart the app and import again.')); return; }
   const game = Lantern.legacyToGame(text, lanternZone(), Date.now(), syncDeviceId(), LanternStore.newId());
   if(!game){ lanternSkipped(version > 2 ? 'newer' : 'damaged', 'this file'); return; }
   lanternShowPicker({ _backup: { partial: true } }, ['lantern'], { status: 'ok', game: game });
@@ -9256,7 +9429,7 @@ async function lanternReplaced(){
 // Names the stories that came with a game, but whose files are not on this device.
 async function lanternMissing(said){
   const missing = await LanternStore.missingPacks();
-  const lines = missing.map(function(p){ return 'Install here: ' + (p.title || p.id); });
+  const lines = missing.map(function(p){ return tr('Install here: {story}', {story: p.title || p.id}); });
   if(said) lines.forEach(function(line){ said.push(line); });
   else if(lines.length) lanternTell(lines.join('. '));
 }
@@ -9267,35 +9440,36 @@ async function lanternGoBack(){
   try{
     const at = LanternStore.safetySaved(await LanternStore.read());
     if(!at) return lanternBadge();
-    if(!(await confirmDialog('Go back', 'Replace the game on this device with the safety copy from '+new Date(at).toLocaleString()+'? A copy of the present game is kept first.'))) return;
-    if(!(await LanternStore.restoreSafety(at))){ lanternTell('The safety copy could not be loaded. It may have changed in another tab.'); await lanternBadge(); return; }
+    if(!(await confirmDialog(tr('Go back'), tr('Replace the game on this device with the safety copy from {time}? A copy of the present game is kept first.', {time: new Date(at).toLocaleString(appLocale())})))) return;
+    if(!(await LanternStore.restoreSafety(at))){ lanternTell(tr('The safety copy could not be loaded. It may have changed in another tab.')); await lanternBadge(); return; }
     loaded = true;
     await lanternReplaced();
-    toast('Game loaded');
+    toast(tr('Game loaded'));
     await lanternMissing();
     await lanternBadge();
   }catch(e){
     // Not "could not be loaded" once it is stored: a second try would swap the games again.
-    lanternTell((loaded ? 'The game was loaded, but the count after it failed: ' : 'The safety copy could not be loaded: ') + ((e && e.message) || String(e)));
+    const error = (e && e.message) || String(e);
+    lanternTell(loaded ? tr('The game was loaded, but the count after it failed: {error}', {error: error}) : tr('The safety copy could not be loaded: {error}', {error: error}));
   }
 }
 
 // Merge or Replace with a parsed game, then count and give the class to the character.
 async function lanternImport(game, mode, said){
   if(typeof LanternStore==="undefined"){
-    lanternTell('The Lantern Road was not imported: the story game is not loaded. Restart the app and import again.', said);
+    lanternTell(tr('The Lantern Road was not imported: the story game is not loaded. Restart the app and import again.'), said);
     return false;
   }
   try{
     if(!(await LanternStore.importGame(game, mode==='merge'))){
-      lanternTell('The Lantern Road could not be saved on this device.', said);
+      lanternTell(tr('The Lantern Road could not be saved on this device.'), said);
       return false;
     }
     await lanternReplaced();
     await lanternMissing(said);
     return true;
   }catch(e){
-    lanternTell('The import of the game did not finish: ' + ((e && e.message) || String(e)), said);
+    lanternTell(tr('The import of the game did not finish: {error}', {error: (e && e.message) || String(e)}), said);
     return false;
   }
 }
@@ -9364,7 +9538,7 @@ function _ioStampImported(prev, keys, mode){
 // Added to the question before a restore: sync changes what Replace means.
 function _ioSyncNote(){
   return syncCfg().enabled
-    ? ' Dropbox is connected: the backup wins on all your devices. Tasks made after the backup are kept.'
+    ? ' ' + tr('Dropbox is connected: the backup wins on all your devices. Tasks made after the backup are kept.')
     : '';
 }
 
@@ -9655,18 +9829,18 @@ function showExportChooser(blob, filename, eventCount, opts) {
   // backups only -- a CSV must never land where a restore looks for a backup.
   const dbxAvailable = (isBackup && typeof syncCfg==="function" && typeof exportSaveDropbox==="function" && syncCfg().enabled);
 
-  let h = '<h3>' + esc(opts.title || 'Export backup') + '</h3>';
-  h += '<div class="small" style="margin-bottom:12px">' + esc(opts.hint || 'Choose where to save your backup.') + '</div>';
+  let h = '<h3>' + esc(opts.title || tr('Export backup')) + '</h3>';
+  h += '<div class="small" style="margin-bottom:12px">' + esc(opts.hint || tr('Choose where to save your backup.')) + '</div>';
   h += '<div class="settingsRow">';
-  h += '<button class="btn ghost" id="exportShareBtn"' + (canShareFiles ? '' : ' disabled') + '>Share</button>';
-  h += '<button class="btn ghost" id="exportSaveBtn">Save to this device</button>';
+  h += '<button class="btn ghost" id="exportShareBtn"' + (canShareFiles ? '' : ' disabled') + '>' + esc(tr('Share')) + '</button>';
+  h += '<button class="btn ghost" id="exportSaveBtn">' + esc(tr('Save to this device')) + '</button>';
   if (dbxAvailable) {
-    h += '<button class="btn ghost" id="exportDropboxBtn">Save to Dropbox</button>';
+    h += '<button class="btn ghost" id="exportDropboxBtn">' + esc(tr('Save to Dropbox')) + '</button>';
   }
-  h += '<button class="btn ghost" id="exportCancelBtn">Cancel</button>';
+  h += '<button class="btn ghost" id="exportCancelBtn">' + esc(tr('Cancel')) + '</button>';
   h += '</div>';
   if (!canShareFiles) {
-    h += '<div class="small" style="margin-top:8px">Sharing isn\'t available in this browser (needs Android Chrome over HTTPS). Use \'Save to this device\'.</div>';
+    h += '<div class="small" style="margin-top:8px">' + esc(tr("Sharing isn't available in this browser (needs Android Chrome over HTTPS). Use 'Save to this device'.")) + '</div>';
   }
   
   sheet.innerHTML = h;
@@ -9700,7 +9874,7 @@ async function exportShare(blob, filename, eventCount, opts) {
     shared = true;
   } catch(e) {
     // the chooser stays open, so the file can be saved in another way
-    if (e.name !== 'AbortError') toast('Share failed: ' + e.name);
+    if (e.name !== 'AbortError') toast(tr('Share failed: {error}', {error: e.name}));
   }
   if (shared) {
     // A CSV or Markdown file is NOT a backup: it is lossy and cannot be
@@ -9711,7 +9885,7 @@ async function exportShare(blob, filename, eventCount, opts) {
       save();
       checkExportStaleness();
     }
-    toast('Exported' + (eventCount ? (' (' + eventCount + ' events)') : ''));
+    toast(eventCount ? trn('Exported ({n} events)', 'Exported ({n} events)', eventCount) : tr('Exported'));
     closeSheet();
     logEvent({kind: 'export', taskTitle: 'Export Data', notes: (opts.logNote || 'Created backup file via Share')});
   }
@@ -9730,13 +9904,13 @@ function exportSaveDevice(blob, filename, eventCount, opts) {
   // D5 EXTRA-1 (2026-09-26): <a download> reports nothing -- the browser gives no
   // saved/blocked signal, and the TWA (Brave) can block a download silently. So say
   // only that the download STARTED, and never clear the backup nag on our own.
-  toast('Download started' + (eventCount ? (' (' + eventCount + ' events)') : '') + '. Check your Downloads folder.');
+  toast(eventCount ? trn('Download started ({n} events). Check your Downloads folder.', 'Download started ({n} events). Check your Downloads folder.', eventCount) : tr('Download started. Check your Downloads folder.'));
   closeSheet();
   logEvent({kind: 'export', taskTitle: 'Export Data', notes: (opts.logNote || 'Created backup file via Download')});
   // See exportShare: only a real backup may clear the staleness nag -- and here only
   // after the user says the file is really there. Cancel leaves the nag on.
   if (isBackup) {
-    confirmDialog('Did the backup file save?', 'Look in your Downloads folder for ' + filename + '. Tap Yes only if the file is there. Until then Questa keeps reminding you to back up.').then(function (ok) {
+    confirmDialog(tr('Did the backup file save?'), tr('Look in your Downloads folder for {file}. Tap Yes only if the file is there. Until then Questa keeps reminding you to back up.', {file: filename})).then(function (ok) {
       if (!ok) return;
       S.prefs.lastExportTs = Date.now();
       save();
@@ -9757,8 +9931,8 @@ function _ioRowsHTML(keys, counts, sel){
     const n = counts[k];
     h+='<label class="ioPickRow">'+
        '<input type="checkbox" class="ioPickBox" data-iokey="'+esc(k)+'"'+(sel[k]?' checked':'')+'>'+
-       '<span class="ioPickMain"><strong>'+esc(sec.label)+'</strong>'+
-       '<span class="small">'+esc(sec.hint)+'</span></span>'+
+       '<span class="ioPickMain"><strong>'+esc(tr(sec.label))+'</strong>'+
+       '<span class="small">'+esc(tr(sec.hint))+'</span></span>'+
        '<span class="ioPickCount small">'+(n==null?'…':n)+'</span>'+
        '</label>';
   });
@@ -9796,14 +9970,14 @@ function showExportSectionPicker(){
     try{ counts[k] = sec.count(S)||0; }catch(e){ counts[k] = 0; }
   });
 
-  let h = '<h3>What do you want to export?</h3>';
-  h += '<div class="small" style="margin-bottom:10px">Everything is ticked, which writes a normal full backup. Untick a box to leave it out.</div>';
+  let h = '<h3>'+esc(tr('What do you want to export?'))+'</h3>';
+  h += '<div class="small" style="margin-bottom:10px">'+esc(tr('Everything is ticked, which writes a normal full backup. Untick a box to leave it out.'))+'</div>';
   h += _ioRowsHTML(keys, counts, sel);
   h += '<div class="settingsRow" style="margin-top:10px">'+
-       '<button class="btn ghost" id="ioExpAll">All</button>'+
-       '<button class="btn ghost" id="ioExpNone">None</button>'+
-       '<button class="btn ghost" id="ioExpGo">Continue</button>'+
-       '<button class="btn ghost" id="ioExpCancel">Cancel</button>'+
+       '<button class="btn ghost" id="ioExpAll">'+esc(tr('select|All'))+'</button>'+
+       '<button class="btn ghost" id="ioExpNone">'+esc(tr('select|None'))+'</button>'+
+       '<button class="btn ghost" id="ioExpGo">'+esc(tr('Continue'))+'</button>'+
+       '<button class="btn ghost" id="ioExpCancel">'+esc(tr('Cancel'))+'</button>'+
        '</div>';
   h += '<div class="small" id="ioExpNote" style="margin-top:8px"></div>';
   sheet.innerHTML = h;
@@ -9815,11 +9989,11 @@ function showExportSectionPicker(){
     if(go) go.disabled = (picked.length===0);
     if(!note) return;
     if(picked.length===0){
-      note.textContent = 'Tick at least one box.';
+      note.textContent = tr('Tick at least one box.');
     } else if(ioIsFullSelection(picked)){
-      note.textContent = 'Full backup · questa-backup-….json';
+      note.textContent = tr('Full backup · questa-backup-….json');
     } else {
-      note.textContent = 'Partial export · questa-partial-….json · restores only the ticked boxes.';
+      note.textContent = tr('Partial export · questa-partial-….json · restores only the ticked boxes.');
     }
   }
   _ioBindRows(sel, refresh);
@@ -9867,9 +10041,16 @@ function sheetStep(){
 function runExport(sectionKeys){
   const still = sheetStep(), btn = document.getElementById('expFmtJson');
   const label = btn ? btn.textContent : '';
-  if(btn){ btn.disabled = true; btn.textContent = 'Preparing…'; }
+  if(btn){ btn.disabled = true; btn.textContent = tr('Preparing…'); }
   const keys = (Array.isArray(sectionKeys) && sectionKeys.length) ? sectionKeys : ioAllSectionKeys();
   const wantEvents = keys.indexOf('events') !== -1;
+  const shown = function(m){   // the errors stay English where they are thrown and logged
+    if(m==='the event log could not be read. Restart the app and try again. If it happens again, untick Event log to save everything else.') return tr('the event log could not be read. Restart the app and try again. If it happens again, untick Event log to save everything else.');
+    if(m==='The Lantern Road could not be read: it is damaged.') return tr('The Lantern Road could not be read: it is damaged.');
+    if(m==='The Lantern Road could not be read: it is from a newer Questa.') return tr('The Lantern Road could not be read: it is from a newer Questa.');
+    const game = /^The Lantern Road could not be read: ([\s\S]*)\.$/.exec(m);
+    return game ? tr('The Lantern Road could not be read: {reason}.', {reason: game[1]}) : m;
+  };
   // backups are for debugging: user-facing export downloads must include
   // diagnostic-kind events, not just the Activity-Feed-visible subset.
   //
@@ -9897,11 +10078,9 @@ function runExport(sectionKeys){
       const got = events.length;
       if(wantEvents && stored != null && got < stored){
         const missing = stored - got;
-        return confirmDialog('Incomplete backup',
-          'Only ' + got + ' of ' + stored + ' events could be read from this device (' +
-          missing + ' missing). The backup file would be incomplete.\n\n' +
-          'Write it anyway?').then(ok => {
-            if(!ok){ toast('Export cancelled'); return null; }
+        return confirmDialog(tr('Incomplete backup'),
+          trn('Only {got} of {n} events could be read from this device ({missing} missing). The backup file would be incomplete.\n\nWrite it anyway?', 'Only {got} of {n} events could be read from this device ({missing} missing). The backup file would be incomplete.\n\nWrite it anyway?', {n: stored, got: got, missing: missing})).then(ok => {
+            if(!ok){ toast(tr('Export cancelled')); return null; }
             return events;
           });
       }
@@ -9924,21 +10103,21 @@ function runExport(sectionKeys){
     .then(res => {
       if(!res || !still()) return;
       // Only a full backup may go to the fixed Dropbox path and stop the reminder.
-      const opts = res.partial ? { isBackup:false, title:'Export part of your data',
-        hint:'Restores only the parts you ticked. This is not a full backup.', logNote:'Created partial export' } : {};
+      const opts = res.partial ? { isBackup:false, title:tr('Export part of your data'),
+        hint:tr('Restores only the parts you ticked. This is not a full backup.'), logNote:'Created partial export' } : {};
       if(res.gameTrouble){   // without the game it must not replace the backup in Dropbox
-        if(!res.partial) Object.assign(opts, { isBackup:false, title:'Export without The Lantern Road', logNote:'Created export without The Lantern Road' });
-        opts.hint = res.gameTrouble + ' This file is without it.' + (opts.hint ? ' ' + opts.hint : '');
+        if(!res.partial) Object.assign(opts, { isBackup:false, title:tr('Export without The Lantern Road'), logNote:'Created export without The Lantern Road' });
+        opts.hint = shown(res.gameTrouble) + ' ' + tr('This file is without it.') + (opts.hint ? ' ' + opts.hint : '');
       }
       const inFile = [['habits','habit'],['dailies','daily'],['todos','todo']]
         .some(p => keys.indexOf(p[0])!==-1 && _tasksOfType(S.tasks, p[1]).some(t => attList(t).length));
-      if(inFile) opts.hint = (opts.hint || 'Choose where to save your backup.') +
-        ' Pictures are not in this file. They stay on this device' + (syncCfg().enabled ? ' and in Dropbox.' : '.');
+      if(inFile) opts.hint = (opts.hint || tr('Choose where to save your backup.')) + ' ' +
+        (syncCfg().enabled ? tr('Pictures are not in this file. They stay on this device and in Dropbox.') : tr('Pictures are not in this file. They stay on this device.'));
       showExportChooser(res.blob, res.filename, res.eventCount, opts);
     })
     .catch(e => {
       try{ if(typeof _qDiagPush === "function") _qDiagPush('exportFailed', { error: (e && e.message) || String(e) }); }catch(_){}
-      alertDialog('Export Error', 'Could not create the backup file: ' + ((e && e.message) || String(e)));
+      alertDialog(tr('Export Error'), tr('Could not create the backup file: {error}', {error: shown((e && e.message) || String(e))}));
     })
     .then(()=>{ if(btn){ btn.disabled = false; btn.textContent = label; } });
 }
@@ -9949,25 +10128,25 @@ function runExport(sectionKeys){
 function showExportFormatPicker(keys){
   const sheet = document.getElementById('sheet');
   const hasTasks = ioHasTaskSection(keys);
-  let h = '<h3>What kind of file?</h3>';
-  h += '<div class="small" style="margin-bottom:12px">Backup restores Questa. The other two are for other apps.</div>';
+  let h = '<h3>'+esc(tr('What kind of file?'))+'</h3>';
+  h += '<div class="small" style="margin-bottom:12px">'+esc(tr('Backup restores Questa. The other two are for other apps.'))+'</div>';
   h += '<div class="ioPick">';
-  h += '<div class="ioPickRow"><span class="ioPickMain"><strong>Backup (JSON)</strong>'+
-       '<span class="small">Restores Questa. Only Questa can read it.</span></span>'+
-       '<button class="btn ghost" id="expFmtJson">Choose</button></div>';
-  h += '<div class="ioPickRow"><span class="ioPickMain"><strong>Spreadsheet (CSV)</strong>'+
-       '<span class="small">Opens in Excel or Sheets. Most task apps import this.</span></span>'+
-       '<button class="btn ghost" id="expFmtCsv"'+(hasTasks?'':' disabled')+'>Choose</button></div>';
-  h += '<div class="ioPickRow"><span class="ioPickMain"><strong>Checklist (Markdown)</strong>'+
-       '<span class="small">Plain text checklist for Obsidian, Notion or GitHub.</span></span>'+
-       '<button class="btn ghost" id="expFmtMd"'+(hasTasks?'':' disabled')+'>Choose</button></div>';
+  h += '<div class="ioPickRow"><span class="ioPickMain"><strong>'+esc(tr('Backup (JSON)'))+'</strong>'+
+       '<span class="small">'+esc(tr('Restores Questa. Only Questa can read it.'))+'</span></span>'+
+       '<button class="btn ghost" id="expFmtJson">'+esc(tr('Choose'))+'</button></div>';
+  h += '<div class="ioPickRow"><span class="ioPickMain"><strong>'+esc(tr('Spreadsheet (CSV)'))+'</strong>'+
+       '<span class="small">'+esc(tr('Opens in Excel or Sheets. Most task apps import this.'))+'</span></span>'+
+       '<button class="btn ghost" id="expFmtCsv"'+(hasTasks?'':' disabled')+'>'+esc(tr('Choose'))+'</button></div>';
+  h += '<div class="ioPickRow"><span class="ioPickMain"><strong>'+esc(tr('Checklist (Markdown)'))+'</strong>'+
+       '<span class="small">'+esc(tr('Plain text checklist for Obsidian, Notion or GitHub.'))+'</span></span>'+
+       '<button class="btn ghost" id="expFmtMd"'+(hasTasks?'':' disabled')+'>'+esc(tr('Choose'))+'</button></div>';
   h += '</div>';
   if(!hasTasks){
-    h += '<div class="small" style="margin-top:8px">CSV and Markdown hold tasks only. Tick To-dos, Dailies or Habits to use them.</div>';
+    h += '<div class="small" style="margin-top:8px">'+esc(tr('CSV and Markdown hold tasks only. Tick To-dos, Dailies or Habits to use them.'))+'</div>';
   }
   h += '<div class="settingsRow" style="margin-top:10px">'+
-       '<button class="btn ghost" id="expFmtBack">Back</button>'+
-       '<button class="btn ghost" id="expFmtCancel">Cancel</button>'+
+       '<button class="btn ghost" id="expFmtBack">'+esc(tr('Back'))+'</button>'+
+       '<button class="btn ghost" id="expFmtCancel">'+esc(tr('Cancel'))+'</button>'+
        '</div>';
   sheet.innerHTML = h;
   document.getElementById('expFmtJson').onclick = function(){ runExport(keys); };
@@ -9989,18 +10168,18 @@ function runPlainExport(sectionKeys, fmt){
   try{
     const src = sliceStateForExport(S, keys);
     const n = ((src && src.tasks) || []).length;
-    if(!n){ toast('Nothing to export'); return; }
+    if(!n){ toast(tr('Nothing to export')); return; }
     const res = buildPlainExportFile(src, fmt);
     const label = (fmt==='csv') ? 'CSV' : 'Markdown';
     showExportChooser(res.blob, res.filename, 0, {
       isBackup: false,
-      title: 'Export ' + label,
-      hint: 'For other apps. This file cannot be imported back into Questa.',
+      title: fmt==='csv' ? tr('Export CSV') : tr('Export Markdown'),
+      hint: tr('For other apps. This file cannot be imported back into Questa.'),
       logNote: 'Created ' + label + ' export'
     });
   }catch(e){
     try{ if(typeof _qDiagPush === "function") _qDiagPush('exportFailed', { error: (e && e.message) || String(e), fmt: fmt }); }catch(_){}
-    alertDialog('Export Error', 'Could not create the ' + String(fmt).toUpperCase() + ' file: ' + ((e && e.message) || String(e)));
+    alertDialog(tr('Export Error'), tr('Could not create the {format} file: {error}', {format: String(fmt).toUpperCase(), error: (e && e.message) || String(e)}));
   }
 }
 
@@ -10018,7 +10197,7 @@ async function applyImportSections(data, keys, mode){
     closeSheet();
     if(game && await lanternImport(game, mode)){
       logEvent({kind: 'import', taskTitle: 'Import Data', notes: 'Imported The Lantern Road'});
-      toast('Imported');
+      toast(tr('Imported'));
     }
     return;
   }
@@ -10045,7 +10224,7 @@ async function applyImportSections(data, keys, mode){
   _ioStampImported(prev, keys, replacing ? 'replace' : 'merge');
   save(); applyWidth(); applyCardThick(); closeSheet(); render();
   if(await _stateWritePromise === false){   // neither store took it
-    alertDialog('Import not saved', 'The storage of this device is full. You see the imported data now, but it is lost when you close the app. Free up space, then import again.');
+    alertDialog(tr('Import not saved'), tr('The storage of this device is full. You see the imported data now, but it is lost when you close the app. Free up space, then import again.'));
     return;
   }
 
@@ -10092,15 +10271,14 @@ async function applyImportSections(data, keys, mode){
     logEvent({kind: 'import', taskTitle: 'Import Data', notes: note});
     const gameSaid = [];   // the game first: one dialog tells about both
     if(game) await lanternImport(game, mode, gameSaid);
-    toast('Imported \u00b7 ' + added + ' events restored');
+    toast(trn('Imported · {n} events restored', 'Imported · {n} events restored', added));
     if(bulkRes && (bulkRes.aborted || bulkRes.failed)){
-      _ioImportSaid('Import incomplete',
-        'The sections you picked were restored, but only ' + added + ' of ' + add.length +
-        ' events could be written to this device. Keep your backup file and free up storage, then import again.',
+      _ioImportSaid(tr('Import incomplete'),
+        trn('The sections you picked were restored, but only {added} of {n} events could be written to this device. Keep your backup file and free up storage, then import again.', 'The sections you picked were restored, but only {added} of {n} events could be written to this device. Keep your backup file and free up storage, then import again.', {n: add.length, added: added}),
         gameSaid, true, eventImportSummaryHTML(impSum));
     } else {
-      _ioImportSaid('Import complete',
-        added + ' events restored to this device.',
+      _ioImportSaid(tr('Import complete'),
+        trn('{n} events restored to this device.', '{n} events restored to this device.', added),
         gameSaid, false, eventImportSummaryHTML(impSum));
     }
     if(TAB==='analytics'||TAB==='activity') render();
@@ -10113,22 +10291,21 @@ async function applyImportSections(data, keys, mode){
   } else {
     const gameSaid = [];
     const gameIn = game ? await lanternImport(game, mode, gameSaid) : false;
-    if(embeddedEvents) _ioImportSaid('Import incomplete', keys.length>1
-      ? 'The other parts you picked were restored, the event log was not: it could not be read on this device. Restart the app and import again with only Event log ticked.'
+    if(embeddedEvents) _ioImportSaid(tr('Import incomplete'), keys.length>1
+      ? tr('The other parts you picked were restored, the event log was not: it could not be read on this device. Restart the app and import again with only Event log ticked.')
       : gameIn
-      ? 'The Lantern Road was imported. The event log on this device could not be read, so the events were not imported. Restart the app and import again with only Event log ticked.'
-      : 'The event log on this device could not be read, so nothing was imported. Restart the app and import again.', gameSaid);
+      ? tr('The Lantern Road was imported. The event log on this device could not be read, so the events were not imported. Restart the app and import again with only Event log ticked.')
+      : tr('The event log on this device could not be read, so nothing was imported. Restart the app and import again.'), gameSaid);
     const what = embeddedEvents ? 'Event log not imported: the log on this device could not be read'
                : full ? 'Imported from backup'
                       : ('Imported sections: ' + keys.join('+') + ' (' + (replacing ? 'replace' : 'merge') + ')');
     logEvent({kind: 'import', taskTitle: 'Import Data', notes: what});
-    if(!embeddedEvents) toast('Imported');
+    if(!embeddedEvents) toast(tr('Imported'));
     if(TAB==='analytics'||TAB==='activity') render();
     if(!full && !embeddedEvents){
-      _ioImportSaid('Import complete',
-        'Restored: ' + keys.map(function(k){ const s=ioSectionByKey(k); return s?s.label:k; }).join(', ') +
-        '.\n\nEverything else on this device was left as it was.', gameSaid);
-    } else if(!embeddedEvents && gameSaid.length) alertDialog('The Lantern Road', gameSaid.join('\n\n'));
+      _ioImportSaid(tr('Import complete'),
+        tr('Restored: {parts}.\n\nEverything else on this device was left as it was.', {parts: keys.map(function(k){ const s=ioSectionByKey(k); return s?tr(s.label):k; }).join(', ')}), gameSaid);
+    } else if(!embeddedEvents && gameSaid.length) alertDialog(tr('The Lantern Road'), gameSaid.join('\n\n'));
     startDay();
   }
 }
@@ -10157,32 +10334,32 @@ function showImportSectionPicker(data, detected){
   const isPartialFile = !!(data._backup && data._backup.partial);
   const MODE = {v:'replace'};
 
-  let h = '<h3>What do you want to restore?</h3>';
+  let h = '<h3>'+esc(tr('What do you want to restore?'))+'</h3>';
   h += '<div class="small" style="margin-bottom:10px">'+
-       (isPartialFile ? 'This is a partial export. ' : 'This is a full backup. ')+
-       'Only the parts found in the file are listed. Untick anything you want to keep as it is now.</div>';
+       esc(isPartialFile ? tr('This is a partial export.') : tr('This is a full backup.'))+' '+
+       esc(tr('Only the parts found in the file are listed. Untick anything you want to keep as it is now.'))+'</div>';
   h += _ioRowsHTML(keys, counts, sel);
   if(game && game.line) h += '<div class="small" style="margin-top:8px">'+esc(game.line)+'</div>';
   if(missing.length){
-    h += '<div class="small" style="margin-top:8px">Not in this file, so it will not be touched: '+
-         esc(missing.map(function(k){ const s=ioSectionByKey(k); return s?s.label:k; }).join(', '))+'.</div>';
+    h += '<div class="small" style="margin-top:8px">'+
+         esc(tr('Not in this file, so it will not be touched: {parts}.', {parts: missing.map(function(k){ const s=ioSectionByKey(k); return s?tr(s.label):k; }).join(', ')}))+'</div>';
   }
   const unknown = _ioUnknownSections(data);
   if(unknown.length){
-    h += '<div class="small" style="margin-top:8px">Made by a newer version, cannot be read here: '+esc(unknown.join(', '))+'. Update Questa to restore it.</div>';
+    h += '<div class="small" style="margin-top:8px">'+esc(tr('Made by a newer version, cannot be read here: {parts}. Update Questa to restore it.', {parts: unknown.join(', ')}))+'</div>';
   }
-  h += '<div class="colTitle" style="margin-top:12px"><h2 style="font-size:13px;flex:none">How should it be applied?</h2></div>';
+  h += '<div class="colTitle" style="margin-top:12px"><h2 style="font-size:13px;flex:none">'+esc(tr('How should it be applied?'))+'</h2></div>';
   h += '<div class="ioPick">'+
        '<label class="ioPickRow"><input type="radio" class="ioModeRadio" name="ioImpMode" value="replace" checked>'+
-       '<span class="ioPickMain"><strong>Replace</strong><span class="small">Each ticked part is swapped for the copy in the file. Unticked parts stay exactly as they are now.</span></span></label>'+
+       '<span class="ioPickMain"><strong>'+esc(tr('Replace'))+'</strong><span class="small">'+esc(tr('Each ticked part is swapped for the copy in the file. Unticked parts stay exactly as they are now.'))+'</span></span></label>'+
        '<label class="ioPickRow"><input type="radio" class="ioModeRadio" name="ioImpMode" value="merge">'+
-       '<span class="ioPickMain"><strong>Merge</strong><span class="small">Nothing is removed. Items are matched by id and the newer one wins; anything that exists only on this device is kept. Character and Settings of this device are kept.</span></span></label>'+
+       '<span class="ioPickMain"><strong>'+esc(tr('Merge'))+'</strong><span class="small">'+esc(tr('Nothing is removed. Items are matched by id and the newer one wins; anything that exists only on this device is kept. Character and Settings of this device are kept.'))+'</span></span></label>'+
        '</div>';
   h += '<div class="settingsRow" style="margin-top:10px">'+
-       '<button class="btn ghost" id="ioImpAll">All</button>'+
-       '<button class="btn ghost" id="ioImpNone">None</button>'+
-       '<button class="btn ghost" id="ioImpGo">Import</button>'+
-       '<button class="btn ghost" id="ioImpCancel">Cancel</button>'+
+       '<button class="btn ghost" id="ioImpAll">'+esc(tr('select|All'))+'</button>'+
+       '<button class="btn ghost" id="ioImpNone">'+esc(tr('select|None'))+'</button>'+
+       '<button class="btn ghost" id="ioImpGo">'+esc(tr('Import'))+'</button>'+
+       '<button class="btn ghost" id="ioImpCancel">'+esc(tr('Cancel'))+'</button>'+
        '</div>';
   h += '<div class="small" id="ioImpNote" style="margin-top:8px"></div>';
   sheet.innerHTML = h;
@@ -10193,9 +10370,10 @@ function showImportSectionPicker(data, detected){
     const go = document.getElementById('ioImpGo');
     if(go) go.disabled = (picked.length===0);
     if(!note) return;
-    if(picked.length===0){ note.textContent = 'Tick at least one part.'; return; }
-    let t = picked.length + (picked.length===1 ? ' part' : ' parts') + ' \u00b7 ' + (MODE.v==='merge' ? 'Merge' : 'Replace') + '.';
-    if(sel.events) t += ' Your event log is only added to, never cleared.';
+    if(picked.length===0){ note.textContent = tr('Tick at least one part.'); return; }
+    const parts = trn('{n} part', '{n} parts', picked.length);
+    let t = MODE.v==='merge' ? tr('{parts} · Merge.', {parts: parts}) : tr('{parts} · Replace.', {parts: parts});
+    if(sel.events) t += ' ' + tr('Your event log is only added to, never cleared.');
     note.textContent = t;
   }
   _ioBindRows(sel, refresh);
@@ -10209,11 +10387,10 @@ function showImportSectionPicker(data, detected){
   document.getElementById('ioImpGo').onclick = function(){
     const picked = _ioSelected(sel, keys);
     if(!picked.length) return;
-    const label = picked.length + (picked.length===1 ? ' part' : ' parts');
-    confirmDialog('Import',
+    confirmDialog(tr('Import'),
       (MODE.v==='merge'
-        ? 'Merge ' + label + ' from this file into your current data? Nothing will be removed.'
-        : 'Replace ' + label + ' with the copy in this file? Anything you did not tick stays as it is.' + _ioSyncNote())
+        ? trn('Merge {n} part from this file into your current data? Nothing will be removed.', 'Merge {n} parts from this file into your current data? Nothing will be removed.', picked.length)
+        : trn('Replace {n} part with the copy in this file? Anything you did not tick stays as it is.', 'Replace {n} parts with the copy in this file? Anything you did not tick stays as it is.', picked.length) + _ioSyncNote())
     ).then(function(ok){
       if(!ok) return;
       return applyImportSections(data, picked, MODE.v);
@@ -10224,9 +10401,8 @@ function showImportSectionPicker(data, detected){
       // left the live state persisted, the event store untouched, the sheet closed
       // and startDay() never run -- with no dialog, no toast and nothing in the log.
       try{ if(typeof _qDiagPush === "function") _qDiagPush('importFailed', { error: (e && e.message) || String(e) }); }catch(_){}
-      alertDialog('Import Error',
-        'The import did not finish: ' + ((e && e.message) || String(e)) +
-        '\n\nSome of your data may already have been replaced. Keep your backup file and try importing it again.');
+      alertDialog(tr('Import Error'),
+        tr('The import did not finish: {error}\n\nSome of your data may already have been replaced. Keep your backup file and try importing it again.', {error: (e && e.message) || String(e)}));
     });
   };
   refresh();
@@ -10241,7 +10417,7 @@ function importData(ev){
   const f=ev.target.files[0]; if(!f)return;
   if(f.size > IMPORT_LARGE_WARN_BYTES && !ev.__largeOk){
     ev.target.value=''; // so the same file can be picked again
-    confirmDialog('Large backup', 'This backup is large (' + (f.size / (1024 * 1024)).toFixed(1) + ' MB). Import may be slow or fail on this phone. Continue?')
+    confirmDialog(tr('Large backup'), tr('This backup is large ({size} MB). Import may be slow or fail on this phone. Continue?', {size: (f.size / (1024 * 1024)).toFixed(1)}))
       .then(function(ok){ if(ok) importData({target:{files:[f], value:''}, __largeOk:true}); });
     return;
   }
@@ -10273,7 +10449,7 @@ function importData(ev){
       // payload, so legacy schema-1 files and schema-2 full backups pass exactly as
       // they did before, and both are now granularly importable.
       if(!detected.length && _ioUnknownSections(data).length){
-        alertDialog('Import Error', 'This backup was made by a newer version of Questa. Update Questa, then import it again.');
+        alertDialog(tr('Import Error'), tr('This backup was made by a newer version of Questa. Update Questa, then import it again.'));
         return;
       }
       if(!detected.length) throw 0;
@@ -10304,7 +10480,7 @@ function importData(ev){
           || (/^fallback-/.test(String(expectedHash)) ? 'fallback32' : 'sha256');
         computeHashWith(cleanStr, hashAlgo).then(check => {
           if(check !== expectedHash){
-            alertDialog('Import Error', 'This file appears to be corrupted or tampered with (hash mismatch). Import cancelled.');
+            alertDialog(tr('Import Error'), tr('This file appears to be corrupted or tampered with (hash mismatch). Import cancelled.'));
             return;
           }
           doImport();
@@ -10317,9 +10493,7 @@ function importData(ev){
       // can only mean the file came from a NEWER build. Say so. The old
       // `RM[sk] || sk` said nothing and imported a reshaped record instead.
       if(e && e.code === 'QUESTA_UNKNOWN_FIELD_CODE'){
-        alertDialog('Import Error', 'This backup was made by a newer version of'
-          + ' Questa. It uses a field this build does not understand ("'
-          + e.fieldCode + '"). Update Questa, then import it again.');
+        alertDialog(tr('Import Error'), tr('This backup was made by a newer version of Questa. It uses a field this build does not understand ("{code}"). Update Questa, then import it again.', {code: e.fieldCode}));
         return;
       }
       // A CSV or Markdown export is text, not JSON, so it lands here as a
@@ -10328,12 +10502,12 @@ function importData(ev){
       let head = '';
       try{ head = String(rd.result||'').replace(/^\uFEFF/,'').replace(/^\s+/,'').charAt(0); }catch(_){}
       if(head && head !== '{'){
-        alertDialog('Error', 'That looks like a CSV or Markdown export. Those are for other apps and cannot be imported. Only a backup .json file can be imported.');
+        alertDialog(tr('Error'), tr('That looks like a CSV or Markdown export. Those are for other apps and cannot be imported. Only a backup .json file can be imported.'));
       } else {
-        alertDialog('Error', 'That file does not look like a valid Questa backup.');
+        alertDialog(tr('Error'), tr('That file does not look like a valid Questa backup.'));
       }
     } };
-  rd.onerror=()=>alertDialog('Import Error', 'This file could not be read. If it is in a cloud storage, download it to this device first.');
+  rd.onerror=()=>alertDialog(tr('Import Error'), tr('This file could not be read. If it is in a cloud storage, download it to this device first.'));
   rd.readAsText(f); ev.target.value='';
 }
 // --- Snapshot restore picker & logic ----------------------------------------
@@ -10345,12 +10519,12 @@ async function updateLastFullBackupText(){
     const last = snapshots.find(s => s.type === "full" && s.verified);
     if(last){
       const d = new Date(last.ts);
-      el.textContent = 'Last local snapshot (on this device only): ' + d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+      el.textContent = tr('Last local snapshot (on this device only): {time}', {time: d.toLocaleDateString(appLocale()) + ' ' + d.toLocaleTimeString(appLocale(), {hour:'2-digit', minute:'2-digit'})});
     } else {
-      el.textContent = 'Last local snapshot (on this device only): None';
+      el.textContent = tr('Last local snapshot (on this device only): None');
     }
   } catch(e) {
-    el.textContent = 'Last local snapshot (on this device only): (unavailable)';
+    el.textContent = tr('Last local snapshot (on this device only): (unavailable)');
   }
 }
 
@@ -10360,9 +10534,9 @@ async function updateLastExportText(){
   const ts = S.prefs && S.prefs.lastExportTs;
   if(ts){
     const d = new Date(ts);
-    el.textContent = 'Last export: ' + d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+    el.textContent = tr('Last export: {time}', {time: d.toLocaleDateString(appLocale()) + ' ' + d.toLocaleTimeString(appLocale(), {hour:'2-digit', minute:'2-digit'})});
   } else {
-    el.textContent = 'Last export: None';
+    el.textContent = tr('Last export: None');
   }
 }
 
@@ -10375,31 +10549,31 @@ function openRestorePicker(){
       if(!still()) return; // Settings was closed meanwhile
       const verified = snapshots.filter(s => s.verified);
       if(verified.length === 0){
-        alertDialog('Restore', 'No verified local snapshots found. Save your progress first (it auto-saves), then snapshots are created when you close the app.');
+        alertDialog(tr('Restore'), tr('No verified local snapshots found. Save your progress first (it auto-saves), then snapshots are created when you close the app.'));
         return;
       }
       const sheet = document.getElementById('sheet');
-      let h = '<div class="colTitle"><h2>Select a snapshot to restore</h2></div>';
+      let h = '<div class="colTitle"><h2>'+esc(tr('Select a snapshot to restore'))+'</h2></div>';
       h += '<div style="max-height:300px;overflow-y:auto">';
       verified.forEach(s => {
         const d = new Date(s.ts);
-        const dateStr = d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+        const dateStr = d.toLocaleDateString(appLocale()) + ' ' + d.toLocaleTimeString(appLocale(), {hour:'2-digit', minute:'2-digit'});
         const sizeKB = (s.size ? (s.size / 1024).toFixed(1) : '?');
-        const typeLabel = s.type === 'full' ? 'Full' : 'Tasks and recent events';
-        const items = s.counts ? ' &middot; ' + (s.counts.events||0) + ' events' : '';
+        const typeLabel = s.type === 'full' ? tr('backup|Full') : tr('Tasks and recent events');
+        const items = s.counts ? ' &middot; ' + esc(trn('{n} events', '{n} events', s.counts.events||0)) : '';
         h += '<div style="padding:8px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px">' +
           '<span>&#x2705;</span>' +
-          '<span style="flex:1"><strong>' + dateStr + '</strong> &middot; ' + typeLabel + items + ' &middot; ' + sizeKB + 'KB</span>' +
-          '<button class="btn ghost" onclick="confirmRestore(' + s.id + ')">Restore</button>' +
+          '<span style="flex:1"><strong>' + esc(dateStr) + '</strong> &middot; ' + esc(typeLabel) + items + ' &middot; ' + sizeKB + 'KB</span>' +
+          '<button class="btn ghost" onclick="confirmRestore(' + s.id + ')">' + esc(tr('Restore')) + '</button>' +
           '</div>';
       });
       h += '</div>';
-      h += '<div class="small" style="margin-top:8px">Select a snapshot to restore. Your current progress will be replaced.</div>';
-      h += '<button class="btn ghost" onclick="closeSheet()" style="margin-top:8px">Cancel</button>';
+      h += '<div class="small" style="margin-top:8px">' + esc(tr('Select a snapshot to restore. Your current progress will be replaced.')) + '</div>';
+      h += '<button class="btn ghost" onclick="closeSheet()" style="margin-top:8px">' + esc(tr('Cancel')) + '</button>';
       sheet.innerHTML = h;
       document.getElementById('scrim').classList.add('show');
     } catch(e) {
-      alertDialog('Restore', 'Could not read backup store.');
+      alertDialog(tr('Restore'), tr('Could not read backup store.'));
     }
   })();
 }
@@ -10407,20 +10581,20 @@ async function confirmRestore(id){
   try{
     const snap = await readSnapshot(id);
     if(!snap || !snap.verified){
-      alertDialog('Restore Error', 'Snapshot not found or not verified.');
+      alertDialog(tr('Restore Error'), tr('Snapshot not found or not verified.'));
       return;
     }
-    const ok = await confirmDialog('Confirm Restore', 'This will replace ALL current progress with the snapshot from ' + new Date(snap.ts).toLocaleString() + '.' + _ioSyncNote() + ' Continue?');
+    const ok = await confirmDialog(tr('Confirm Restore'), tr('This will replace ALL current progress with the snapshot from {time}.', {time: new Date(snap.ts).toLocaleString(appLocale())}) + _ioSyncNote() + ' ' + tr('Continue?'));
     if(!ok) return;
 
     let data;
-    try{ data = JSON.parse(snap.payload); } catch(e){ alertDialog('Restore Error', 'Snapshot data is corrupted.'); return; }
+    try{ data = JSON.parse(snap.payload); } catch(e){ alertDialog(tr('Restore Error'), tr('Snapshot data is corrupted.')); return; }
 
     const stateSnapshot = data.stateSnapshot;
     const events = data.events || [];
 
     if(!stateSnapshot || !stateSnapshot.char || !Array.isArray(stateSnapshot.tasks)){
-      alertDialog('Restore Error', 'Snapshot does not contain valid state.');
+      alertDialog(tr('Restore Error'), tr('Snapshot does not contain valid state.'));
       return;
     }
 
@@ -10442,7 +10616,7 @@ async function confirmRestore(id){
       const hasBaseline = allSnapshots.some(s => s.type === 'full' && s.ts < snap.ts);
       if(!hasBaseline){
         const oldest = events.reduce(function(m, e){ return (e && e.ts < m) ? e.ts : m; }, snap.ts);
-        const proceed = await confirmDialog('Older events may be missing', 'All tasks and your character are complete. Events older than ' + new Date(oldest).toLocaleDateString() + ' may be missing if they were deleted on this device. Continue?');
+        const proceed = await confirmDialog(tr('Older events may be missing'), tr('All tasks and your character are complete. Events older than {date} may be missing if they were deleted on this device. Continue?', {date: new Date(oldest).toLocaleDateString(appLocale())}));
         if(!proceed) return;
       }
     }
@@ -10481,7 +10655,7 @@ async function confirmRestore(id){
     let eventsOk = true, told = '';   // said at the end, in one dialog with what the game says
     if(events.length > 0 && !existing){
       eventsOk = false;
-      told = 'Your tasks and your character were restored. The event log on this device could not be read, so no events were added from the snapshot.';
+      told = tr('Your tasks and your character were restored. The event log on this device could not be read, so no events were added from the snapshot.');
     } else if(events.length > 0 && typeof indexedDB !== "undefined"){
       const merge = eventMergeFilter(events, existingUidSet, existingSigSet);
       const add = merge.add, skipped = merge.skipped;
@@ -10495,32 +10669,31 @@ async function confirmRestore(id){
       logEvent({kind: 'restore', taskTitle: 'Restore from snapshot', notes: 'Restored ' + added + ' events (' + skipped + ' already present, skipped)'});
       if(bulkResult && (bulkResult.aborted || bulkResult.failed)){
         eventsOk = false;
-        told = 'The character and tasks were restored, but only ' + added + ' of ' + add.length +
-          ' events could be written to this device. Keep the snapshot and free up storage, then restore again.';
+        told = trn('The character and tasks were restored, but only {added} of {n} events could be written to this device. Keep the snapshot and free up storage, then restore again.', 'The character and tasks were restored, but only {added} of {n} events could be written to this device. Keep the snapshot and free up storage, then restore again.', {n: add.length, added: added});
       }
     }
 
     const gameSaid = [];
     if(data.lantern && typeof lanternRestore==='function') await lanternRestore(data.lantern, gameSaid);
-    if(told || gameSaid.length) alertDialog(told ? 'Restore incomplete' : 'The Lantern Road', [told].concat(gameSaid).filter(Boolean).join('\n\n'));
+    if(told || gameSaid.length) alertDialog(told ? tr('Restore incomplete') : tr('The Lantern Road'), [told].concat(gameSaid).filter(Boolean).join('\n\n'));
     closeSheet();
     startDay();   // renders; a snapshot of an earlier day must not show its ticks as today's
-    if(stored && eventsOk) toast('Restored snapshot from ' + new Date(snap.ts).toLocaleString());
+    if(stored && eventsOk) toast(tr('Restored snapshot from {time}', {time: new Date(snap.ts).toLocaleString(appLocale())}));
   } catch(e){
     console.error('Restore failed:', e);
-    alertDialog('Restore Error', 'Restore failed: ' + e.message);
+    alertDialog(tr('Restore Error'), tr('Restore failed: {error}', {error: e.message}));
   }
 }
 function uploadFace(ev){
   const f=ev.target.files[0]; ev.target.value=''; if(!f) return;
-  if(!/^image\/(jpeg|png|gif)$/.test(f.type)){ alertDialog('Error', 'Please choose a PNG, JPEG or GIF image.'); return; }
-  if(f.size>1048576){ alertDialog('Error', 'That image is '+(f.size/1048576).toFixed(1)+' MB. Please use one under 1 MB.'); return; }
+  if(!/^image\/(jpeg|png|gif)$/.test(f.type)){ alertDialog(tr('Error'), tr('Please choose a PNG, JPEG or GIF image.')); return; }
+  if(f.size>1048576){ alertDialog(tr('Error'), tr('That image is {size} MB. Please use one under 1 MB.', {size: (f.size/1048576).toFixed(1)})); return; }
   const rd=new FileReader();
-  rd.onload=()=>{ S.char.faceImg=rd.result; save(); renderStats(); openSettings(); toast('Avatar image set'); };
-  rd.onerror=()=>alertDialog('Error', 'Could not read that file.');
+  rd.onload=()=>{ S.char.faceImg=rd.result; save(); renderStats(); openSettings(); toast(tr('Avatar image set')); };
+  rd.onerror=()=>alertDialog(tr('Error'), tr('Could not read that file.'));
   rd.readAsDataURL(f);
 }
-function removeFace(){ delete S.char.faceImg; save(); renderStats(); openSettings(); toast('Image removed'); }
+function removeFace(){ delete S.char.faceImg; save(); renderStats(); openSettings(); toast(tr('Image removed')); }
 function esc(s){ return (s||'').replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
 // Escape a value that lands inside a SINGLE-quoted JS string literal within a
 // double-quoted inline handler, e.g. onclick="f('<here>')". esc() is not enough:
@@ -10711,8 +10884,8 @@ applyCardThick();
 _hlcHeal();
 if(LOAD_FAILED) reconcileDurableState().then(function(){
   try{
-    toastLong(_mirrorUsed ? 'The saved data was damaged. The second copy on this device was used.'
-      : 'Saved data could not be read' + (LOAD_FAILED.partial ? ' completely' : '') + '.' + (LOAD_FAILED.key ? ' The original is kept in this browser as "' + LOAD_FAILED.key + '".' : '') + ' Restore a backup before adding anything.');
+    toastLong(_mirrorUsed ? tr('The saved data was damaged. The second copy on this device was used.')
+        : (LOAD_FAILED.partial ? tr('Saved data could not be read completely.') : tr('Saved data could not be read.')) + (LOAD_FAILED.key ? ' ' + tr('The original is kept in this browser as "{name}".', {name: LOAD_FAILED.key}) : '') + ' ' + tr('Restore a backup before adding anything.'));
   }catch(e){}
 });
 bootStartDay(); // D3 todo 13: gates only the day-rollover decision, never the paint
@@ -10734,9 +10907,9 @@ function showSwUpdateBanner(){
     var w=document.getElementById('toast'); if(!w) return;
     var e=document.createElement('div');
     e.className='toastMsg'; e.style.animation='none';   // stays until tapped, no 2.4 s fade
-    e.textContent='Update ready';
+    e.textContent=tr('Update ready');
     var b=document.createElement('button');
-    b.textContent='Tap to reload'; b.onclick=onSwUpdateTap;
+    b.textContent=tr('Tap to reload'); b.onclick=onSwUpdateTap;
     e.appendChild(b); w.appendChild(e);
   }catch(err){}
 }
@@ -10749,14 +10922,14 @@ var _swTapPending = false;
 function onSwUpdateTap(){
   if(_swTapPending) return;
   var sheetOpen=function(){ var s=document.getElementById('scrim'); return !!(s && s.classList.contains('show')); };
-  if(sheetOpen()){ toast('Close the editor first'); return; }
+  if(sheetOpen()){ toast(tr('Close the editor first')); return; }
   var p=(typeof _syncInFlight!=='undefined' && _syncInFlight && typeof _syncInFlight.then==='function') ? _syncInFlight : null;
   if(!p){ reloadApp('swUpdate'); return; }
   _swTapPending=true;
   var done=false;
   var go=function(){
     if(done) return; done=true; _swTapPending=false;
-    if(sheetOpen()){ toast('Close the editor first'); return; }
+    if(sheetOpen()){ toast(tr('Close the editor first')); return; }
     reloadApp('swUpdate');
   };
   setTimeout(go, 5000);

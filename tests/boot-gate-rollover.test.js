@@ -34,6 +34,7 @@
 //
 // Run: node tests/boot-gate-rollover.test.js  (also run by node tests/run.js)
 
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const { extractFunction, extractLine } = require('./_extract');
 

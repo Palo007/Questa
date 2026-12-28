@@ -11,6 +11,7 @@
 // Covered by code review + on-device travel-scenario checklist.
 //
 // Run: node tests/daystamp.test.js   (also run by `node tests/run.js`)
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 // Load sync.js into a vm sandbox. Strip boot gate + trailing syncInit().

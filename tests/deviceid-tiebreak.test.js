@@ -15,6 +15,7 @@
 //      picked -- asserts the tiebreak uses the explicitly PASSED
 //      remoteDeviceId, not that guess.
 
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 // ---- sandbox bootstrap (same pattern as convergence.test.js / char-merge.test.js) ----

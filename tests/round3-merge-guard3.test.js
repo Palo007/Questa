@@ -30,6 +30,7 @@
 // the standing guard: they fail if the surviving `>=` is flipped to `>`.
 //
 // Run: node tests/round3-merge-guard3.test.js  (also run by `node tests/run.js`)
+require('./_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 let src = fs.readFileSync(path.join(__dirname, '../sync.js'), 'utf8');

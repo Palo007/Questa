@@ -291,7 +291,7 @@ async function languageScreens(){
   await press('play');
   await press('stories');
   await add('good-moss');
-  check('no row without a second language, and all text is English', !shows('Story language') && !find('storyLang') && langs() === 'en',
+  check('no row without a second language, and all text is English', !shows('Language') && !find('storyLang') && langs() === 'en',
     langs() + text());
 
   await pickFile('good-moss-sk');
@@ -301,10 +301,10 @@ async function languageScreens(){
   await press('installFile');
   check('... and "Installed" names it so', h.toasts.includes('Installed: Machové schody'), h.toasts);
   check('a device in Slovak picks Slovak', shows('Machové schody') && !shows(MOSS) && html().includes('lang="sk">Machové schody</p>'), text());
-  check('the row of choices', shows('Story language') && shows('For the stories and their screens, on this device only.') &&
+  check('the row of choices', shows('Language') && shows('For the whole app and the stories, on this device only.') &&
     langButtons().join() === '*,en,sk' && shows('Same as this device') && shows('English') && shows('Slovenčina') &&
-    html().includes('role="group" aria-label="Story language"'), langButtons().join() + text());
-  check('... under the cards, above the size', at('Story language') > at('Machové schody') && at('Story language') < at('Stories use '));
+    html().includes('role="group" aria-label="Language"'), langButtons().join() + text());
+  check('... under the cards, above the size', at('Language') > at('Machové schody') && at('Language') < at('Stories use '));
   await press('fold', about('moss'));
   check('About in Slovak', html().includes('lang="sk">Krátky výstup po machových schodoch.</p>') && shows('Licence: '), text());
   await press('fold', about('moss'));
@@ -378,7 +378,7 @@ async function languageScreens(){
 
   manage('moss');
   await answer([true], 'uninstall', of('moss'));
-  check('without that story no row', !find('storyLang') && !shows('Story language'), text());
+  check('without that story no row', !find('storyLang') && !shows('Language'), text());
   for (const id of [ROAD]) if (find('uninstall', of(id)) || find('fold', e => e.getAttribute('data-id') === 'manage:' + id)){
     manage(id); await answer([true], 'uninstall', of(id));
   }

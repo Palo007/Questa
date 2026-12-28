@@ -22,6 +22,7 @@ Ships from this directory via GitHub Pages — so **paths must stay relative**
 | `lantern-store.js` | Where the game is kept (IndexedDB `questa-lantern`) and the counting call. App knowledge comes in through `LanternStore.use(host)`. Also its sync step (`/lantern/game.json`, after the events), and the game's part in backup, import, snapshots and reset. |
 | `lantern-ui.js` | The game's screens (`LanternUI`). `app.js` opens them (functions `lantern*`: badge at the avatar, chip after a tick, switch in Settings, on by default as on Android). |
 | `lantern-story.js`, `story/` | The story steps without any screen, and the copied texts and pictures (`python3 tools/copy_story.py ANDROID_FOLDER`; never edit `story/` here). |
+| `app-text/sk.json` | The Slovak of the app (`lantern-ui/sk.json`: of the story screens); the same file as in the Android app. The English sentence in the code is the key: every text a user sees goes through `tr()` / `trn()` (block `APP_TEXT` in `app.js`), nothing that is saved, synced, logged or compared does. Wording: `tools/translations/STYLE-sk.md`; `tests/app-text.test.js` asks for every key. |
 | `sw.js` | Service worker / offline cache. `CACHE` + `ASSETS` at the top. |
 | `manifest.json`, `icon*` | PWA install assets. |
 | `tests/`, `archive/tests/` | Node test suite (§4). |

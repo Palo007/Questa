@@ -15,6 +15,7 @@
 //
 // Run: node tests/tokenize-null-roundtrip.test.js  (also run by node tests/run.js)
 
+require('./_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 const src = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');

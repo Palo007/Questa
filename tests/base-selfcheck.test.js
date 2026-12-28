@@ -9,6 +9,7 @@
 //       normal 3-way merge applies)
 //
 // Run: node tests/base-selfcheck.test.js   (also run by `node tests/run.js`)
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 let src = fs.readFileSync(path.join(__dirname, '../sync.js'), 'utf8');

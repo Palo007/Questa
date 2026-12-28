@@ -1,5 +1,6 @@
 // A broken connection to Dropbox is repeated by itself (F104), a lost login is told (F103), an old answer does
 // not touch a new login (F51), a file of a newer version stays as it is (F96), one round per edit (F112).
+require('./_words.js');
 const vm = require('vm'), fs = require('fs'), path = require('path');
 const read = f => fs.readFileSync(f, 'utf8').replace(/\/\* BEGIN_BOOT_GATE \*\/[\s\S]*?\/\* END_BOOT_GATE \*\//, '').replace(/\r?\nsyncInit\(\);\s*$/, '\n');
 const SRC = read(process.env.QUESTA_SYNC_JS || path.join(__dirname, '../sync.js')), KEY = 'questa.sync.v1';

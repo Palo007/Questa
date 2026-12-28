@@ -1,6 +1,7 @@
 // char-merge.test.js -- 2026-07-12 fresh-sync char fix (F5) + updatedAt merge (F6).
 // C1-C5: F5 untouched-guard (fresh-sync clobber fix).
 // C6-C8: F6 both-changed branch (strictly-newer remote wins, deviceId tiebreak).
+require('./_words.js'); // tr() for the pieces of the app
 const fs=require('fs'), path=require('path'), vm=require('vm');
 let src=fs.readFileSync(path.join(__dirname,'../sync.js'),'utf8');
 src=src.replace(/\/\* BEGIN_BOOT_GATE \*\/[\s\S]*?\/\* END_BOOT_GATE \*\//,'/* stripped */');

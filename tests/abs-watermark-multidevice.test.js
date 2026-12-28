@@ -11,6 +11,7 @@
 //
 // Run: node tests/abs-watermark-multidevice.test.js   (tests/run.js picks it up too)
 
+require('./_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 let src = fs.readFileSync(path.join(__dirname, '../sync.js'), 'utf8');

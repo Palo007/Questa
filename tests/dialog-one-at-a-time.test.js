@@ -1,4 +1,5 @@
 // confirmDialog and alertDialog share one overlay: a new one must answer the open one, or its caller waits forever.
+require('./_words.js');
 const fs = require('fs'), path = require('path');
 const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 const from = app.indexOf('let _closeDialog = null;'), to = app.indexOf('function longPressMs(');

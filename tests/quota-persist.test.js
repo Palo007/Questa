@@ -28,6 +28,7 @@
 // Run: node tests/quota-persist.test.js   (also run by `node tests/run.js`)
 'use strict';
 
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');

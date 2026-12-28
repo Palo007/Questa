@@ -17,6 +17,7 @@
 //
 // Run: node tests/yester-credit-live-task.test.js
 
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 const appSrc = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');

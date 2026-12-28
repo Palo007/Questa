@@ -3,6 +3,7 @@
 // Design: .omo/plans/2026-07-11-cron-merge-recency.md
 // Same vm-sandbox pattern as sync-fixes-tests.js (loads sync.js only — app.js's
 // runCron itself is NOT exercised here; see the C12 note at the bottom for why).
+require('../../tests/_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const code = fs.readFileSync(path.join(__dirname, '..', '..', 'sync.js'), 'utf8');
 const ctx = {

@@ -4,6 +4,7 @@
 // (dbx*), dialogs, toasts and render() are replaced.
 // To run a test against another version: QUESTA_APP_JS=/path/app.js node tests/x.test.js
 // (QUESTA_SYNC_JS the same).
+require('./_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.join(__dirname, '..');
 const APP = process.env.QUESTA_APP_JS || path.join(ROOT, 'app.js');

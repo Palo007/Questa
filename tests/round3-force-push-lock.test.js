@@ -23,6 +23,7 @@
 //
 // Run: node tests/round3-force-push-lock.test.js  (also run by tests/run.js)
 'use strict';
+require('./_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 let src = fs.readFileSync(path.join(__dirname, '../sync.js'), 'utf8');

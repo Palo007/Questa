@@ -1,6 +1,7 @@
 // reset-local.test.js -- #2 this-device-only reset: merge-layer assertions.
 // Verifies that after a reset (empty local, no base), reconnecting pulls
 // the world back — the empty local does not clobber remote data.
+require('./_words.js'); // tr() for the pieces of the app
 const fs=require('fs'), path=require('path'), vm=require('vm');
 let src=fs.readFileSync(path.join(__dirname,'../sync.js'),'utf8');
 src=src.replace(/\/\* BEGIN_BOOT_GATE \*\/[\s\S]*?\/\* END_BOOT_GATE \*\//,'/* stripped */');

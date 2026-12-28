@@ -10,6 +10,7 @@
 //
 // Run: node tests/missed-reminders.test.js
 
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const { extractFunction } = require('./_extract.js');
 
@@ -241,8 +242,17 @@ attempt('MP8', () => {
 // (no browser permission), so its heading must not say "while Questa was closed".
 attempt('MP9', () => {
   const renderSrc = tryExtract(/^function renderMissedReminders\(\) \{/, 'renderMissedReminders');
-  assert('MP9: card heading is "Missed reminders"', renderSrc.includes("h.textContent = 'Missed reminders';"));
+  assert('MP9: card heading is "Missed reminders"', renderSrc.includes("h.textContent = tr('Missed reminders');"));
   assert('MP9: old "while Questa was closed" heading gone', !/while Questa was closed/.test(renderSrc));
+});
+
+attempt('MR9w', () => {
+  const src = ['inAndroidWrapper() {', 'getReminderNotificationPayload(t, r, missed) {'].map(s => {
+    const at = appSrc.indexOf('function ' + s); return appSrc.slice(at, appSrc.indexOf('\n}', at) + 2); }).join('\n');
+  const run = referrer => new Function('tr', 'document', 'sessionStorage', src + '\nreturn getReminderNotificationPayload({id: "a", type: "habit"}, {time: "08:00"}, true).body;')(
+    (s, v) => 'SK ' + (v && v.text ? v.time + ' ' + v.text : s), { referrer }, { d: {}, getItem(k) { return this.d[k] || null; }, setItem(k, v) { this.d[k] = v; } });
+  assert('MR9w: the wrapper gets the English words it looks for in every language', /^Missed at 08:00 - SK /.test(run('android-app://a.b')));
+  assert('MR9w: everybody else the language of the app', run('https://a.b') === 'SK 08:00 SK Time to score your habit!');
 });
 
 // ---- MR9 guard pins / MR10 wiring (source regex) ----

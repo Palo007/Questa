@@ -1,5 +1,6 @@
 // paste-edit-task.test.js
 // Drives pasteEditTask parsing logic extracted from app.js against a mock context.
+require('./_words.js');
 const fs = require('fs');
 const path = require('path');
 

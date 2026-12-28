@@ -7,6 +7,7 @@
 //   N5: tagFilterBar returns '' (no None button) when S.tags is empty
 //
 // Run: node tests/none-tag-filter.test.js   (also run by `node tests/run.js`)
+require('./_words.js');
 const fs = require('fs');
 const path = require('path');
 

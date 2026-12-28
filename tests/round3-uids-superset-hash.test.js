@@ -24,6 +24,7 @@
 // Red gate against pre-fix sync.js: exit 1.
 //
 // Run: node tests/round3-uids-superset-hash.test.js  (also run by tests/run.js)
+require('./_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const nodeCrypto = require('crypto');
 

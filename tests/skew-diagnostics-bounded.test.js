@@ -37,6 +37,7 @@
 // if the eventual diagnostics patch ever accidentally starts clamping.
 //
 // Run: node tests/skew-diagnostics-bounded.test.js
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 let SRC = fs.readFileSync(path.join(__dirname, '../sync.js'), 'utf8');

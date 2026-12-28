@@ -24,6 +24,7 @@
 //   T12 ring cap      — many skips in one pull still respect the 50-entry ring
 //
 // Run: node tests/evtpull-instrumentation.test.js  (also run by node tests/run.js)
+require('./_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 let src = fs.readFileSync(path.join(__dirname, '../sync.js'), 'utf8');

@@ -1,5 +1,6 @@
 // archive/tests/sync-fixes-tests.js — run: node archive/tests/sync-fixes-tests.js
 // Loads sync.js in a stubbed browser-ish sandbox and unit-tests the 2026-07-11 fixes.
+require('../../tests/_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const code = fs.readFileSync(path.join(__dirname, '..', '..', 'sync.js'), 'utf8');
 const ctx = {

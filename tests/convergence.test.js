@@ -4,6 +4,7 @@
 // mergeDevices).  All branches now PASS after #1 landed (F6 char tiebreak +
 // deterministic deviceId tiebreak in both char and mergeDevices).
 
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 // ---- sandbox bootstrap (same pattern as char-merge.test.js) ----

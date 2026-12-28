@@ -15,6 +15,7 @@
 //       local events" and the advisory appears (0 < 50)
 //
 // Run: node tests/confirm-force-push-event-count.test.js  (also run by node tests/run.js)
+require('./_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 let src = fs.readFileSync(path.join(__dirname, '../sync.js'), 'utf8');

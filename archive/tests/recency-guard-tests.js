@@ -4,6 +4,7 @@
 // .omo/plans/2026-07-11-recency-guard-merge.md ; spec: 2026-07-11-recency-guard-HANDOFF.md
 // Same vm-sandbox pattern as sync-fixes-tests.js / cron-merge-tests.js /
 // subtask-merge-tests.js (loads sync.js only).
+require('../../tests/_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const code = fs.readFileSync(path.join(__dirname, '..', '..', 'sync.js'), 'utf8');
 const ctx = {

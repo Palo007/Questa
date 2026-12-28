@@ -10,6 +10,7 @@
 //
 // Run: node tests/durability-ux.test.js   (also run by `node tests/run.js`)
 'use strict';
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path');
 const { extractFunction } = require('./_extract');
 

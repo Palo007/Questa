@@ -24,6 +24,7 @@
 //
 // Run: node tests/char-tiebreak-convergence.test.js  (also run by node tests/run.js)
 
+require('./_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 // K4_SYNC lets the same file run against an older sync.js to prove the RED baseline.

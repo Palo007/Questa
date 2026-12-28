@@ -24,6 +24,7 @@
 // Run: node tests/conflict-attribution.test.js
 // (Deliberately NOT wired into tests/run.js by this change.)
 
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
 const { extractLine, extractFunction, extractSpan, functionEndLineIndex } = require('./_extract');
 

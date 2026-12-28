@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- build: v2026.12.28-1620 (the version stamp; sw.js refuses another one) -->
+<!-- build: v2026.12.28-1847 (the version stamp; sw.js refuses another one) -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -1093,14 +1093,14 @@
     <div class="avatar" id="avatarFace">WIZ</div>
     <div class="who">
       <div class="name" id="charName">Adventurer</div>
-      <div class="lvl">Level <b id="charLvl">1</b> &middot; <span id="charClass">Warrior</span></div>
+      <div class="lvl"><span data-tr>Level</span> <b id="charLvl">1</b> &middot; <span id="charClass">Warrior</span></div>
     </div>
     <div class="coins">
-      <span title="Gold"><svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align:-3px;margin-right:2px" aria-label="gold" role="img"><circle cx="12" cy="12" r="10" fill="#ffbe5c" stroke="#c8862f" stroke-width="1.5"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#c8862f" stroke-width="1.2" opacity="0.7"/><text x="12" y="16" text-anchor="middle" font-size="9" font-weight="700" fill="#7a4d12" font-family="serif">$</text></svg><b id="statGold">0</b></span>
+      <span title="Gold" data-tr-attr="title"><svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align:-3px;margin-right:2px" aria-label="Gold" data-tr-attr="aria-label" role="img"><circle cx="12" cy="12" r="10" fill="#ffbe5c" stroke="#c8862f" stroke-width="1.5"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#c8862f" stroke-width="1.2" opacity="0.7"/><text x="12" y="16" text-anchor="middle" font-size="9" font-weight="700" fill="#7a4d12" font-family="serif">$</text></svg><b id="statGold">0</b></span>
     </div>
     <button id="syncBadge" type="button" hidden onclick="openSettings()"><span class="sbDot"></span><span class="sbLbl" id="syncBadgeLbl"></span></button>
-    <button id="refreshBtn" title="Refresh" aria-label="Refresh" onclick="reloadApp('button')">&#8635;</button>
-    <button id="gearBtn" title="Settings" onclick="openSettings()">&#9881;</button>
+    <button id="refreshBtn" title="Refresh" aria-label="Refresh" data-tr-attr="title,aria-label" onclick="reloadApp('button')">&#8635;</button>
+    <button id="gearBtn" title="Settings" data-tr-attr="title" onclick="openSettings()">&#9881;</button>
   </div>
   <div class="bars">
     <div class="bar hp"><i id="hpFill"></i><div class="lab" id="hpLab"></div></div>
@@ -1112,12 +1112,12 @@
 
 <div id="navWrap">
 <nav>
-  <button data-tab="habits" class="on"><span class="ic">&#128257;</span>Habits</button>
-  <button data-tab="dailies"><span class="ic">&#128197;</span>Dailies</button>
-  <button data-tab="todos"><span class="ic">&#9989;</span>To-Dos</button>
-  <button data-tab="analytics"><span class="ic">&#128202;</span>Analytics</button>
-  <button data-tab="rewards"><span class="ic">&#127978;</span>Rewards</button>
-  <button data-tab="activity"><span class="ic">&#128203;</span>Activity</button>
+  <button data-tab="habits" class="on"><span class="ic">&#128257;</span><span data-tr="tab|Habits">Habits</span></button>
+  <button data-tab="dailies"><span class="ic">&#128197;</span><span data-tr="tab|Dailies">Dailies</span></button>
+  <button data-tab="todos"><span class="ic">&#9989;</span><span data-tr="tab|To-Dos">To-Dos</span></button>
+  <button data-tab="analytics"><span class="ic">&#128202;</span><span data-tr="tab|Analytics">Analytics</span></button>
+  <button data-tab="rewards"><span class="ic">&#127978;</span><span data-tr="tab|Rewards">Rewards</span></button>
+  <button data-tab="activity"><span class="ic">&#128203;</span><span data-tr="tab|Activity">Activity</span></button>
 </nav>
 </div>
 
@@ -1125,21 +1125,21 @@
 <div class="yScrim" id="yScrim"></div>
 <div class="optScrim" id="optScrim"><div class="optMenu" id="optMenu"></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<div id="missedReminders" role="region" aria-label="Missed reminders" hidden></div>
+<div id="missedReminders" role="region" aria-label="Missed reminders" data-tr-attr="aria-label" hidden></div>
 <div id="lvlFlash"><b id="lvlFlashTxt"></b></div>
-<div class="deathOverlay" id="deathOverlay" role="alertdialog" aria-modal="true" aria-label="You died"><div class="card">
-  <h2>You died!</h2>
-  <p class="small">You ran out of Health. You lost a level and some gold, and your HP was restored. Be careful out there.</p>
-  <button class="btn primary" onclick="document.getElementById('deathOverlay').classList.remove('show')">Continue</button>
+<div class="deathOverlay" id="deathOverlay" role="alertdialog" aria-modal="true" aria-label="You died" data-tr-attr="aria-label"><div class="card">
+  <h2 data-tr>You died!</h2>
+  <p class="small" data-tr>You ran out of Health. You lost a level and some gold, and your HP was restored. Be careful out there.</p>
+  <button class="btn primary" onclick="document.getElementById('deathOverlay').classList.remove('show')" data-tr>Continue</button>
 </div></div>
 
 <div class="deathOverlay" id="confirmOverlay" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText" style="background:rgba(10,5,20,.88);z-index:100">
   <div class="card" style="background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:24px;width:100%;max-width:340px;text-align:center;box-shadow:0 12px 36px rgba(0,0,0,.6)">
-    <h2 id="confirmTitle" style="margin-top:0;font-size:18px;color:var(--ink)">Confirm Action</h2>
+    <h2 id="confirmTitle" style="margin-top:0;font-size:18px;color:var(--ink)" data-tr>Confirm Action</h2>
     <p class="small" id="confirmText" style="margin:14px 0 20px;font-size:13px;color:var(--muted);line-height:1.4"></p>
     <div class="settingsRow" style="display:flex;gap:8px;margin-bottom:0">
-      <button class="btn primary" id="confirmYesBtn" style="flex:1">Yes</button>
-      <button class="btn ghost" id="confirmNoBtn" style="flex:1">Cancel</button>
+      <button class="btn primary" id="confirmYesBtn" style="flex:1" data-tr>Yes</button>
+      <button class="btn ghost" id="confirmNoBtn" style="flex:1" data-tr>Cancel</button>
     </div>
   </div>
 </div>

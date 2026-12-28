@@ -25,6 +25,7 @@
 //
 // Run: node tests/force-push-events-button.test.js  (also run by node tests/run.js)
 
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const { extractSpan } = require('./_extract');
 

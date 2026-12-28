@@ -27,6 +27,7 @@
 //                G4 ...and still preserves deviceId / evtFileCounts (round 2).
 //
 // Run: node tests/round3-sync-retry-auth.test.js  (also run by `node tests/run.js`)
+require('./_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 let src = fs.readFileSync(path.join(__dirname, '../sync.js'), 'utf8');

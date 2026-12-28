@@ -28,6 +28,7 @@
 //
 // Run: node tests/round3-export-compat.test.js
 
+require('./_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 const appSrc = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');

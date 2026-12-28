@@ -10,6 +10,7 @@
 //
 // Run: node tests/feed-hide-sync.test.js  (also run by node tests/run.js)
 
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const { extractLine, extractFunction, extractSpan, functionEndLineIndex } = require('./_extract');
 

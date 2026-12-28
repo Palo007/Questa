@@ -42,6 +42,7 @@
 // run at refactor time would have caught a mismatch, and node --check /
 // tests/run.js will fail loudly rather than silently mis-extracting.
 
+require('./_words.js');
 const fs = require('fs');
 
 function throwAnchor(label, regex, count) {

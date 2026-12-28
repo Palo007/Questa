@@ -36,3 +36,25 @@ Status: names, glossary and tone approved by the user on 2026-12-28 (sample: pro
 | inch (the Keeper's trick) | centimeter | |
 | {nemesis}, afterwards "it" | "to" | never a past-tense verb or an adjective that agrees with the name |
 | the Keeper's spare key | náhradný kľúč | |
+
+## The app (approved by the user on 2026-12-28)
+"ty", no gender of the player. What the user typed, Questa and Dropbox stay as they are. What is saved or synced is never translated.
+| English | Slovak | Note |
+|---|---|---|
+| habit | zvyk, zvyky, zvykov | NOT návyk; "vo zvyku", "so zvykom", "zo zvykov" |
+| daily | denná úloha | on the tab: Denné |
+| to-do | jednorazová úloha | on the tab: Úlohy |
+| checklist / subtask | zoznam krokov / krok | |
+| tag / reminder | štítok / pripomienka | |
+| Difficulty: Trivial, Easy, Medium, Hard, Log | Náročnosť: maličkosť, ľahká, stredná, ťažká, záznam | |
+| streak | séria | 7-day streak: 7 dní po sebe |
+| gold / level | zlato / úroveň | |
+| XP / HP | Skúsenosti (XP) / Zdravie (HP) | in tight places XP, HP |
+| Rewards / Shop | Odmeny / Obchod | |
+| potion / Orb of Rebirth | elixír / Guľa znovuzrodenia | |
+| You died! | Tvoj hrdina padol! | |
+| Activity / Analytics / heatmap | Aktivita / Štatistiky / kalendár aktivity | |
+| Settings / Appearance | Nastavenia / Vzhľad | |
+| backup / restore / export / import | záloha / obnoviť / exportovať / importovať | |
+| Sync now | Synchronizovať | |
+| Force push / Force pull | Prepísať Dropbox týmto zariadením / Prepísať toto zariadenie z Dropboxu | |

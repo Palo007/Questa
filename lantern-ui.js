@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.28-1620   (the version stamp; sw.js refuses another one)
+// build: v2026.12.28-1847   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');
@@ -819,8 +819,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     const choice = (code, label) => '<button type="button" class="lt-btn" data-act="storyLang" data-code="' + code +
       '" data-key="lang:' + code + '" aria-pressed="' + (now === code) + '"' + (code ? ' lang="' + code + '"' : '') + '>' +
       esc(label) + '</button>';
-    return strong(tr('Story language')) + note(tr('For the stories and their screens, on this device only.')) +
-      '<div class="lt-row" role="group" aria-label="' + esc(tr('Story language')) + '">' + choice('', tr('Same as this device')) +
+    return strong(tr('Language')) + note(tr('For the whole app and the stories, on this device only.')) +
+      '<div class="lt-row" role="group" aria-label="' + esc(tr('Language')) + '">' + choice('', tr('Same as this device')) +
       choice('en', 'English') + [...there].sort().map(code => choice(code, languageName(code))).join('') + '</div>';
   }
 
@@ -1397,7 +1397,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       ui.fold = ui.fold === fold ? null : fold;
     },
     cancelFile: () => dropQuestion(),
-    storyLang: el => chooseLang(el.getAttribute('data-code')),
+    storyLang: el => { const code = el.getAttribute('data-code'); chooseLang(code); if (typeof setAppLang === 'function') setAppLang(code); },
     lookOpen: () => { ui.lookOpen = !ui.lookOpen; },
     shopOpen: () => { ui.shopOpen = !ui.shopOpen; },
     forge: el => { ui.forge = ui.forge === el.getAttribute('data-id') ? null : el.getAttribute('data-id'); },
@@ -1627,6 +1627,6 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const isOpen = () => root !== null;
   const settled = () => work;   // for tests: the work started by the last open or tap
 
-  return { use, open, close, isOpen, count, tr, trn, lang: uiLang, loadBook, portrait, book: () => roadBook, screen: screenOf, settled, hasDrafts, emberCount };
+  return { choose: chooseLang, use, open, close, isOpen, count, tr, trn, lang: uiLang, loadBook, portrait, book: () => roadBook, screen: screenOf, settled, hasDrafts, emberCount };
 })();
 if(typeof module!=="undefined") module.exports=LanternUI;

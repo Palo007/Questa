@@ -13,6 +13,7 @@
 // This file is the red gate for that change. Against pre-fix sync.js it fails.
 //
 // Run: node tests/round3-charhistory-atomic.test.js  (also run by tests/run.js)
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 let src = fs.readFileSync(path.join(__dirname, '../sync.js'), 'utf8');

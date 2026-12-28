@@ -12,6 +12,7 @@
 //      code was added for it
 //
 // Run: node tests/task-attachments.test.js   (also run by `node tests/run.js`)
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const { extractFunction } = require('./_extract');
 
@@ -304,7 +305,7 @@ const stateWith = function(shas){ return { tasks: [{ id: 't1', attachments: shas
   let depth = 0, minDepth = 0;
   for(let i = di; i < ui && di >= 0; i++){ if(st[i] === '{') depth++; else if(st[i] === '}'){ depth--; if(depth < minDepth) minDepth = depth; } }
   assert('F5: saveTask declares _attDelta before the edit-event change list, in an enclosing block', di >= 0 && ui > di && minDepth >= 0);
-  assert('F6: Activity feed renders the attachments change as "images"', /c\.field==='attachments'[\s\S]{0,200}'images'/.test(appSrc));
+  assert('F6: Activity feed renders the attachments change as "images"', /c\.field==='attachments'[\s\S]{0,200}tr\('field\|images'\)/.test(appSrc));
 
   if(failures){ console.error('\n' + failures + ' FAILED'); process.exit(1); }
   console.log('\nAll task-attachments tests passed.');

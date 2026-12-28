@@ -5,6 +5,7 @@
 // driven ONLY by explicit tombstones.
 //
 // Run: node tests/tombstone.test.js   (also run by `node tests/run.js`)
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 // Load sync.js into a vm sandbox. Strip the boot gate so no DOM/idb is touched

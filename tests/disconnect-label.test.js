@@ -7,6 +7,7 @@
 //
 // Run: node tests/disconnect-label.test.js   (also run by `node tests/run.js`)
 
+require('./_words.js');
 const fs = require('fs'), path = require('path');
 
 const appJsPath = path.join(__dirname, '../app.js');
@@ -22,7 +23,7 @@ function assert(desc, cond) {
 // 1. Structural guards on app.js (the actual shipped source)
 // ---------------------------------------------------------------------------
 assert('disconnect label uses esc(devShort) (short device id)',
-  /devDisconnectLbl">Device '\+esc\(devShort\)/.test(code));
+  /devDisconnectLbl">'\+esc\(tr\('Device \{id\}', \{id: devShort\}\)\)/.test(code));
 
 assert('disconnect label does NOT use esc(myDevLabel) (user-entered name)',
   !/esc\(myDevLabel\)/.test(code));

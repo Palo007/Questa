@@ -16,6 +16,7 @@
 // sets lastError + schedules setTimeout, then returns. HttpError THROWS (bubbles).
 //
 // Run: node tests/upload-409.test.js   (also run by `node tests/run.js`)
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 let src = fs.readFileSync(path.join(__dirname, '../sync.js'), 'utf8');

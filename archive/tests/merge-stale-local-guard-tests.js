@@ -4,6 +4,7 @@
 // revert records that `base` + `remote` agree are current.
 // Design: .omo/plans/2026-07-11-persistence-loss-fix-plan.md §3, §4.
 // Same vm-sandbox pattern as recency-guard-tests.js (loads sync.js only).
+require('../../tests/_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const code = fs.readFileSync(path.join(__dirname, '..', '..', 'sync.js'), 'utf8');
 const ctx = {

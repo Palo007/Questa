@@ -22,6 +22,7 @@
 //   G8  neither mode can shrink a list, and the events section never removes
 //
 // Run: node tests/granular-export-import.test.js  (also run by node tests/run.js)
+require('./_words.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
 const appSrc = fs.readFileSync(path.join(__dirname, '../app.js'), 'utf8');

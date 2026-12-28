@@ -5,16 +5,16 @@
 /* VERSION must equal APP_VERSION (app.js line 3); tests/sw-update.test.js T5
    fails when they differ. The cache is named after the build. Without a new
    stamp NO installed copy ever gets the new files. */
-const VERSION = "v2026.12.28-1620";
+const VERSION = "v2026.12.28-1847";
 const CACHE = "questa-" + VERSION;
 /* These belong together: they are always answered from one build. */
 const SHELL = ["./index.html", "./app.js", "./sync.js", "./lantern.js", "./lantern-store.js", "./lantern-story.js",
   "./lantern-pack.js", "./lantern-pack-store.js", "./lantern-ui.js"];
-const LANGS = ["sk"];   // the other languages of The Lantern Road, as in story/files.json
+const LANGS = ["sk"];   // the other languages of the app and The Lantern Road, as in story/files.json
 const ASSETS = SHELL.concat(["./manifest.json", "./icon.svg", "./icon-192.png", "./icon-512.png"],
   ["files", "hero-art", "en/book", "en/extras", "en/gear", "en/prologue", "en/shades", "en/stage1", "en/stage2", "en/stage3", "en/stage4", "en/stage5"]
     .concat(LANGS.map(l => l + "/text")).map(n => "./story/" + n + ".json"),
-  LANGS.map(l => "./lantern-ui/" + l + ".json"));
+  LANGS.map(l => "./lantern-ui/" + l + ".json"), LANGS.map(l => "./app-text/" + l + ".json"));
 const SCOPE = self.registration.scope;
 const at = file => new URL(file, SCOPE).href;
 

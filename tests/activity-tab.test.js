@@ -12,6 +12,7 @@
 //
 // Run: node tests/activity-tab.test.js  (also run by node tests/run.js)
 
+require('./_words.js'); // tr() for the pieces of the app
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const { extractLine, extractFunction, extractSpan, functionEndLineIndex } = require('./_extract');
 
@@ -44,7 +45,7 @@ const TABS = new vm.Script('(function(){' + tabsLine + '; return TABS;})()').run
 assert('TABS has 6 entries', TABS.length === 6);
 assert("TABS ends with 'activity' (after rewards)", TABS[5] === 'activity' && TABS[4] === 'rewards');
 assert('index.html nav has the activity button after rewards',
-  /data-tab="rewards"[^\n]*\n\s*<button data-tab="activity"[^>]*>[\s\S]*?Activity<\/button>/.test(htmlSrc));
+  /data-tab="rewards"[^\n]*\n\s*<button data-tab="activity"[^>]*>[\s\S]*?Activity(?:<\/span>)?<\/button>/.test(htmlSrc));
 assert('refreshAnalytics no longer renders the anEventDetails block', refreshAnalyticsSrc.indexOf('anEventDetails') < 0);
 assert('refreshAnalytics no longer calls renderEventDetail', refreshAnalyticsSrc.indexOf('renderEventDetail') < 0);
 assert('refreshAnalytics has the "See activity for this period" link -> evOpenActivityRange',
@@ -52,7 +53,7 @@ assert('refreshAnalytics has the "See activity for this period" link -> evOpenAc
 assert('render() dispatches the activity tab', /TAB==='activity'\s*\?\s*viewActivity\(\)/.test(renderFnSrc));
 assert('render() skips drag reorder on activity', /TAB!=='analytics'\s*&&\s*TAB!=='activity'/.test(renderFnSrc));
 assert('openEdit has a History button wired to evOpenTaskHistory',
-  /\(t\.id\?'<button class="btn ghost" onclick="evOpenTaskHistory[^\n]*>History<\/button>'/.test(appSrc));
+  /\(t\.id\?'<button class="btn ghost" onclick="evOpenTaskHistory[^\n]*>'\+esc\(tr\('History'\)\)\+'<\/button>'/.test(appSrc));
 assert('feed asks getEvents for diagnostics (includeDiag:true)', /getEvents\(\{[^}]*includeDiag:\s*true/.test(renderBlock));
 
 // ---- sandbox ---------------------------------------------------------------

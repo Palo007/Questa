@@ -419,7 +419,7 @@ function tick() { return new Promise(function (res) { setTimeout(res, 5); }); }
   // M1: the long toast itself (the plain 2.4 s toast stays as it was)
   attempt('T17', function () {
     var src = extractFunction(appSrc, /^function toastLong\(msg, onSeen\)\{/, 'toastLong');
-    var toastSrc = extractFunction(appSrc, /^function toast\(msg\)\{/, 'toast');
+    var toastSrc = extractFunction(appSrc, /^function toast\(msg, lang\)\{/, 'toast');
     assert('T17a plain toast still 2.4 s', /setTimeout\(\(\)=>e\.remove\(\),2400\)/.test(toastSrc));
     function run(visibility) {
       var timers = [], kids = [], seen = 0, el = null;

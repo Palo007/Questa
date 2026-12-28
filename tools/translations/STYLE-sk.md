@@ -1,6 +1,6 @@
 # Slovak style sheet
 
-Status: sample (prologue, classes, stage 1) waits for the user's yes. Until then names and glossary are proposals.
+Status: names, glossary and tone approved by the user on 2026-12-28 (sample: prologue, classes, stage 1).
 
 ## All stories
 - Tone: a calm, dry storyteller. Short sentences, everyday words, humour without a wink. No fairy-tale pathos.
@@ -30,3 +30,8 @@ Status: sample (prologue, classes, stage 1) waits for the user's yes. Until then
 | Ysolde / Perrin / Obb | Izolda / Perrin / Obb | Izolda is the Slovak form |
 | Warrior, Mage, Ranger, Bard | bojovník, mág, hraničiar, bard | the class names on the screens stay English until T7 |
 | Stand Firm, Foresight, Pathfinding, Rally | Pevný postoj, Predvídavosť, Cit pre cestu, Spoločnými silami | |
+| fox, fox cub / heron | líška, malá líška / volavka | |
+| ward | ochranná páska, páska | "Keď {wardIf}, tak {wardThen}." The player writes in the first person |
+| inch (the Keeper's trick) | centimeter | |
+| {nemesis}, afterwards "it" | "to" | never a past-tense verb or an adjective that agrees with the name |
+| the Keeper's spare key | náhradný kľúč | |

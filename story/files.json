@@ -8,7 +8,7 @@
   {
    "path": "story/en/extras.json",
    "size": 3243,
-   "sha256": "eef38207342a9a17052cf77432a523faee30bce1c659500d1f0c9379b769ae53"
+   "sha256": "c3cd5727bfb4449fa636e46f4cb4603ba811d9e4fe95c3cd5ffb3f86e6d05e8d"
   },
   {
    "path": "story/en/gear.json",
@@ -49,11 +49,6 @@
    "path": "story/en/stage5.json",
    "size": 13643,
    "sha256": "3d38c290be8bf59bb39c25a2686ec4c159733d5e842da791313a46a251a864ec"
-  },
-  {
-   "path": "story/sk/text.json",
-   "size": 70554,
-   "sha256": "d04aa2e07461f301b0af1f1eb38caca06b1ab5fb0c2b3ff383807015e45f40ca"
   },
   {
    "path": "story/hero-art.json",
@@ -114,6 +109,11 @@
    "path": "story/art/art_shade_toll_taker.webp",
    "size": 33494,
    "sha256": "9b4d73fdc228e8ecc3f7e7797cfa3017f364a725da90e30e78f80d81d54e43c1"
+  },
+  {
+   "path": "story/sk/text.json",
+   "size": 70552,
+   "sha256": "1521aafc113c948361bec7b894d2a78ec9661de15d23ab5d0c95c0e26be38994"
   }
  ]
 }

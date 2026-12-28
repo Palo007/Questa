@@ -176,7 +176,7 @@ const local = async patch => { await Store.change(x => { Object.assign(x.local, 
 const root = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 const SK = JSON.parse(read('lantern-ui/sk.json')).texts;
-const STORY_WORD = /^(an )?(ember|opponent|road)s?$/i;
+const STORY_WORD = /^(an )?(opponent|road)s?$/i;
 
 // ---------------------------------------------------------------- the keys
 
@@ -262,7 +262,7 @@ async function pages(){
   }
   slovak('the class page', 'Kto sa vydá na cestu?', 'Cnosť: ', 'Odporúčané pre teba', 'k jednému hodu za kapitolu');
   await press('pick'); await press('class');
-  slovak('the road', 'Dnes', 'Cesta lampášov', '1 uhlík', 'Otvoriť ďalšiu scénu (1 uhlík)', 'Prejdené scény: ');
+  slovak('the road', 'Dnes', 'Cesta lampášov', '1 iskra', 'Otvoriť ďalšiu scénu (1 iskra)', 'Prejdené scény: ');
   await press('hero');
   slovak('the hero', 'Cnosti', 'Úlohy do ďalšieho bodu: 0 z 12', 'Tvoje návyky a denné úlohy', 'Spomienky', 'Tvoja postava, ');
   await press('chronicle');
@@ -294,10 +294,10 @@ async function pages(){
     'Odinštalovať']), JSON.stringify(h.questions));
   h.yes = true;
 
-  const shown = [1, 2, 5].map(n => UI.trn('{n} {ember}', '{n} {embers}', { n }, ROAD));
-  check('the forms of 1, 2 and 5', shown.join() === '1 uhlík,2 uhlíky,5 uhlíkov', shown);
-  const next = [1, 2, 5].map(n => UI.trn('Next {ember}: {n} more task.', 'Next {ember}: {n} more tasks.', { n }, ROAD));
-  check('... in a sentence', next.join('|') === 'Ďalší uhlík: ešte 1 úloha.|Ďalší uhlík: ešte 2 úlohy.|Ďalší uhlík: ešte 5 úloh.', next);
+  const shown = [1, 2, 5].map(n => UI.trn('{n} spark', '{n} sparks', { n }, ROAD));
+  check('the forms of 1, 2 and 5', shown.join() === '1 iskra,2 iskry,5 iskier', shown);
+  const next = [1, 2, 5].map(n => UI.trn('Next spark: {n} more task.', 'Next spark: {n} more tasks.', { n }, ROAD));
+  check('... in a sentence', next.join('|') === 'Ďalšia iskra: ešte 1 úloha.|Ďalšia iskra: ešte 2 úlohy.|Ďalšia iskra: ešte 5 úloh.', next);
 
   // Saved in English, also when bought and changed on a Slovak screen.
   await press('gear');
@@ -330,8 +330,8 @@ async function packages(){
   await press('road');
   const story = () => [...html().matchAll(/ lang="en"/g)].length;
   slovak('a package with English only: Slovak screens', 'Výstroj', 'Dnes');
-  check('... its story says it is English', story() > 0 && UI.trn('{n} {ember}', '{n} {embers}', { n: 2 }, 'moss') === '2 spores',
-    UI.trn('{n} {ember}', '{n} {embers}', { n: 2 }, 'moss'));
+  check('... its story says it is English', story() > 0 && UI.trn('{n} spark', '{n} sparks', { n: 2 }, 'moss') === '2 iskry',
+    UI.trn('{n} spark', '{n} sparks', { n: 2 }, 'moss'));
 
   await press('stories');
   await press('uninstall', of(ROAD));
@@ -343,13 +343,14 @@ async function packages(){
     html().includes('<span lang="en">' + credits.slice(0, 5).replace(/[&<>"]/g, '')), credits);
   await add('good-moss-sk');
   await press('road');
-  const forms = () => [1, 2, 5].map(n => UI.trn('{n} {ember}', '{n} {embers}', { n }, 'moss')).join();
-  check('own words with Slovak forms', forms() === '1 spóra,2 spóry,5 spór' &&
-    UI.trn('Next {ember}: {n} more task.', 'Next {ember}: {n} more tasks.', { n: 5 }, 'moss') === 'Ďalšia odmena (spóra): ešte 5 úloh.', forms());
-  slovak('... on the road', 'spóra', 'spór');
+  const forms = () => [1, 2, 5].map(n => UI.trn('{n} spark', '{n} sparks', { n }, 'moss')).join();
+  check('one name in every story, whatever the package calls it', forms() === '1 iskra,2 iskry,5 iskier' &&
+    UI.trn('Next spark: {n} more task.', 'Next spark: {n} more tasks.', { n: 5 }, 'moss') === 'Ďalšia iskra: ešte 5 úloh.', forms());
+  slovak('... on the road', 'isk');
+  check('... and nowhere its own word', !/spór|spore/i.test(text()), text());
   const word = global.LanternPackStore.word;
   global.LanternPackStore.word = () => null;
-  check('own words without forms: the English word in the Slovak sentence', forms() === '1 spore,2 spores,5 spores' &&
+  check('own words without forms',
     UI.tr('The {road} goes on', {}, 'moss') === 'Príbeh pokračuje', forms());
   global.LanternPackStore.word = word;
 }

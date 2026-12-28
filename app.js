@@ -8990,9 +8990,9 @@ function lanternReset(){
 
 // ---- The Lantern Road in the app: header entry, chip and settings row ----
 var _lanternHero = '', _lanternHeroTurn = 0;   // the drawn head of the hero, as svg
-var _lanternEmbers = 0, _lanternEmberWord = 'ember', _lanternChipTimer = null, _lanternSaid = false, _lanternFromSheet = false;
+var _lanternEmbers = 0, _lanternChipTimer = null, _lanternSaid = false, _lanternFromSheet = false;
 var _lanternState = { error: '', newer: false, continued: false, copy: 0 };
-const LANTERN_TIP = 'Finished tasks light embers, and embers open new scenes. The game never changes your tasks, gold or HP. A Questa backup contains the game too.';
+const LANTERN_TIP = 'Finished tasks give sparks, and sparks open new scenes. The game never changes your tasks, gold or HP. A Questa backup contains the game too.';
 
 // Reads the game for the badge and the settings row.
 function lanternBadge(){
@@ -9001,7 +9001,6 @@ function lanternBadge(){
   return LanternStore.packsReady().catch(function(){}).then(function(){ return LanternStore.read(); }).then(function(got){
     const local = got.local || {};
     _lanternEmbers = got.status==='ok' ? Lantern.balance(got.game) : 0;
-    _lanternEmberWord = lanternWords(got).ember;
     _lanternState = { error: local.lastError || '', newer: got.status==='newer' || !!local.newer, continued: !!local.continued, copy: LanternStore.safetySaved(got) };
     lanternDraw();
     return lanternPortrait(got);
@@ -9026,7 +9025,7 @@ function lanternFace(a){
   return true;
 }
 
-// The avatar is the way in, with a small lantern while embers wait. Off: the header as it was.
+// The avatar is the way in, with the number of sparks while some wait. Off: the header as it was.
 function lanternHeader(){
   const a = document.getElementById('avatarFace');
   if(!a || !a.setAttribute) return;
@@ -9045,22 +9044,17 @@ function lanternHeader(){
   a.setAttribute('onclick', "lanternShow('gear')");
   a.setAttribute('role', 'button');
   a.setAttribute('tabindex', '0');
-  a.setAttribute('aria-label', 'Open The Lantern Road' + (n>0 ? ', ' + lanternCount(n, _lanternEmberWord) + ' waiting' : ''));
+  a.setAttribute('aria-label', 'Open The Lantern Road' + (n>0 ? ', ' + lanternCount(n, 'spark') + ' waiting' : ''));
   a.style.position = 'relative'; a.style.cursor = 'pointer';
   if(n>0){
     const b = document.createElement('span');
     b.id = 'lanternBadge';
-    b.textContent = '\u{1F3EE}' + n;
+    b.textContent = '\u2728' + n;
     b.style.cssText = 'position:absolute;right:-4px;bottom:-4px;font-size:9px;font-weight:700;color:var(--gold);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:0 3px;white-space:nowrap';
     a.appendChild(b);
   }
 }
-// Counts and names in the words of the story that is played, as inside the game.
 function lanternCount(n, word){ return typeof LanternUI==="undefined" ? n + ' ' + word + (n===1 ? '' : 's') : LanternUI.count(n, word); }
-function lanternWords(got){
-  return typeof LanternUI==="undefined" || !got || got.status!=='ok' ? { ember: 'ember', opponent: 'Shade', road: 'road' }
-    : LanternUI.wordsOf(Lantern.activePack(got.game));
-}
 
 // Opens the game, on the named page or the road. A window of the app is closed first: its step back would shut the game.
 function lanternShow(page){
@@ -9087,7 +9081,7 @@ function lanternChipText(report, before, after, books){
   const parts = [], id = after && after.status==='ok' ? Lantern.activePack(after.game) : undefined;
   const say = function(text, values){ return LanternUI.tr(text, values, id); };
   const some = function(one, other, values){ return LanternUI.trn(one, other, values, id); };
-  if(report.embers > 0) parts.push(some('+{n} {ember}', '+{n} {embers}', { n: report.embers }));
+  if(report.embers > 0) parts.push(some('+{n} spark', '+{n} sparks', { n: report.embers }));
   const shadeOf = function(got){
     return got && got.status==='ok' && books && typeof LanternStory!=="undefined"
       ? LanternStory.view(got.game, books, S.tasks || [], got.notes, Date.now(), lanternZone(),

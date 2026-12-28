@@ -21,12 +21,12 @@ async function start(opt){
   A.ui = { host: null, opened: 0, drafts: false, isUp: false };
   A.sb.LanternUI = { use: h => { A.ui.host = h; }, open: page => { A.ui.opened++; A.ui.page = page; }, isOpen: () => A.ui.isUp, lang: () => 'en', screen: () => undefined, hasDrafts: () => A.ui.drafts,
     count: (n, one) => n + ' ' + one + (n === 1 ? '' : 's'),
-    wordsOf: id => id === 'moss' ? { ember: 'spore', opponent: 'sleeper', road: 'stair' } : { ember: 'ember', opponent: 'Shade', road: 'road' },
+    wordsOf: id => id === 'moss' ? { opponent: 'sleeper', road: 'stair' } : { opponent: 'Shade', road: 'road' },
     tr: (text, values, id) => A.sb.LanternUI.trn(text, text, values, id),
     trn: (one, other, values, id) => ((values || {}).n === 1 ? one : other).replace(/\{(\w+)\}/g, (all, k) => {
       if (values && k in values) return values[k];
       const words = A.sb.LanternUI.wordsOf(id);
-      return k === 'embers' ? words.ember + 's' : words[k]; }) };
+      return words[k]; }) };
   A.avatar = real(A.el('avatarFace'));
   A.packs = [];
   if (opt && opt.packStore) A.sb.LanternPackStore = { start(){}, onChange: f => { A.packs.push(f); } };
@@ -118,7 +118,7 @@ run([
     A.ev('renderStats()');
     const n = L.balance(GAME);
     check('H3 the avatar is a named button', A.avatar.at.role === 'button' && A.avatar.at.tabindex === '0' && A.avatar.at.onclick === "lanternShow('gear')" &&
-      A.avatar.at['aria-label'].startsWith('Open The Lantern Road') && (n === 0 || A.avatar.at['aria-label'].includes(n + ' ember')), [n, A.avatar.at]);
+      A.avatar.at['aria-label'].startsWith('Open The Lantern Road') && (n === 0 || A.avatar.at['aria-label'].includes(n + ' spark')), [n, A.avatar.at]);
     A.ev('setLantern(false)');
     check('H4 switched off, the attributes are gone', Object.keys(A.avatar.at).length === 0, A.avatar.at);
     check('H5 and the game is kept', (await A.ev('LanternStore.read()')).status === 'ok');
@@ -164,7 +164,7 @@ run([
     const A = await start({ lantern: 'on' });
     await seed(A, GAME);
     const text = (r, book) => { A.sb.__r = r; A.sb.__b = book; return A.ev('(async () => { const g = await LanternStore.read(); return lanternChipText(__r, g, g, __b ? await lanternBooks() : null); })()'); };
-    check('C1 embers and a find', await text({ embers: 2, strikes: 0, find: true }) === '+2 embers\nA find on the road');
+    check('C1 embers and a find', await text({ embers: 2, strikes: 0, find: true }) === '+2 sparks\nA find on the road');
     check('C2 nothing to say', await text({ embers: 0, strikes: 0 }) === '');
     const shade = A.ev('LanternStory.view')(GAME, await A.ev('lanternBooks()'), [], [], Date.now(), 'UTC').shade;
     if(shade){
@@ -182,15 +182,15 @@ run([
     const named = await text({ embers: 0, strikes: 2 }, true);
     check('C6 the Shade of the active package', named.includes('The Moss Shade'), named);
     const words = await text({ embers: 2, strikes: 0, find: true }, true);
-    check('C8 in the words of that story', words === '+2 spores\nA find on the stair', words);
+    check('C8 in the words of that story', words === '+2 sparks\nA find on the stair', words);
     A.sb.__moss = {};
     const bare = await text({ embers: 3, strikes: 2 }, true);
-    check('C7 without its files only the embers', bare === '+3 spores', bare);
+    check('C7 without its files only the embers', bare === '+3 sparks', bare);
     A.ev('LanternStore.usePacks({ books: () => ({}), ready: async () => {} })');
     await seed(A, GAME);
     A.ev('LanternStore.countNow = async () => ({ embers: 1, strikes: 0 }); lanternQuick()');
     await wait(40);
-    check('C4 the quick count shows it', A.el('lanternChip').textContent === '+1 ember', A.el('lanternChip').textContent);
+    check('C4 the quick count shows it', A.el('lanternChip').textContent === '+1 spark', A.el('lanternChip').textContent);
     A.el('lanternChip').textContent = '';
     A.ui.isUp = true;
     A.ev('lanternQuick()');

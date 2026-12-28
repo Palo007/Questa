@@ -1,11 +1,6 @@
 {
  "v": 1,
  "texts": {
-  "ember": {
-   "one": "uhlík",
-   "few": "uhlíky",
-   "other": "uhlíkov"
-  },
   "opponent": {
    "one": "súper",
    "few": "súperi",
@@ -38,7 +33,7 @@
   "daily": "denná úloha",
   "The Lantern Road": "Cesta lampášov",
   "This story": "Tento príbeh",
-  "A lantern, a river and a long road. Finished tasks light embers, and embers open new scenes.": "Lampáš, rieka a dlhá cesta. Splnené úlohy rozžíhajú uhlíky a uhlíky otvárajú nové scény.",
+  "A lantern, a river and a long road. Finished tasks give sparks, and sparks open new scenes.": "Lampáš, rieka a dlhá cesta. Za splnené úlohy získavaš iskry a iskry otvárajú nové scény.",
   "Art: the fox, the moth, the other Shades and the small lantern drawn as SVG by Claude; the river, the road, the ferrywoman and the large lantern generated with Google Gemini.": "Obrázky: líšku, moľu, ostatné Tiene a malý lampáš nakreslil Claude ako SVG; rieka, cesta, prievozníčka a veľký lampáš vznikli v Google Gemini.",
   "Hero": "Postava",
   "Gear": "Výstroj",
@@ -69,8 +64,7 @@
   "Virtue: {virtue}": "Cnosť: {virtue}",
   "{skill}: adds {bonus} to one roll per chapter": "{skill}: pridá {bonus} k jednému hodu za kapitolu",
   "Return to the scene": "Späť do scény",
-  "Open the next scene (1 ember)": "Otvoriť ďalšiu scénu (1 uhlík)",
-  "Open the next scene (1 {ember})": "Otvoriť ďalšiu scénu (1 {ember})",
+  "Open the next scene (1 spark)": "Otvoriť ďalšiu scénu (1 iskra)",
   "The road goes on": "Cesta pokračuje",
   "The {road} goes on": "Príbeh pokračuje",
   "The {road} is open": "Príbeh je otvorený",
@@ -83,21 +77,18 @@
   "{Road}: {walked} of {length} scenes walked": "Prejdené scény: {walked} z {length}",
   "Your tasks light this road": "Tvoje úlohy osvetľujú túto cestu",
   "Your tasks light this {road}": "Tvoje úlohy posúvajú tento príbeh",
-  "Every stage has a Shade in the way. Finishing your real tasks wears it down. They also give embers, and an ember opens the next scene.": "V každej etape ti stojí v ceste Tieň. Oslabuješ ho tým, že plníš svoje skutočné úlohy. Získavaš za ne aj uhlíky a uhlík otvorí ďalšiu scénu.",
-  "Every stage has {an opponent} in the way. Finishing your real tasks wears it down. They also give {embers}, and {an ember} opens the next scene.": "V každej etape treba niekoho prekonať ({opponent}). Pomáha ti pri tom plnenie skutočných úloh. Získavaš za ne aj odmenu ({embers}), ktorá otvára ďalšie scény.",
+  "Every stage has a Shade in the way. Finishing your real tasks wears it down. They also give sparks, and a spark opens the next scene.": "V každej etape ti stojí v ceste Tieň. Oslabuješ ho tým, že plníš svoje skutočné úlohy. Získavaš za ne aj iskry a iskra otvorí ďalšiu scénu.",
+  "Every stage has {an opponent} in the way. Finishing your real tasks wears it down. They also give sparks, and a spark opens the next scene.": "V každej etape treba niekoho prekonať ({opponent}). Pomáha ti pri tom plnenie skutočných úloh. Získavaš za ne aj iskry a iskra otvorí ďalšiu scénu.",
   "+ on a habit: 1 strike, up to 3 a day": "+ pri návyku: 1 úder, najviac 3 za deň",
   "A daily: 2 strikes, or 3 with a 7-day streak": "Denná úloha: 2 údery alebo 3, ak ju plníš 7 dní po sebe",
   "A to-do: 3 strikes": "Jednorazová úloha: 3 údery",
   "Something long avoided: 1 more": "Dlho odkladaná úloha: o 1 viac",
   "All of today's dailies: 3 more": "Všetky denné úlohy splnené: o 3 viac",
   "Missing a day costs nothing here. Habits with the difficulty Log do not strike.": "Vynechaný deň tu nič nestojí. Návyky s náročnosťou „Log“ neudierajú.",
-  "All of today's embers are lit. Your first task tomorrow brings the next.": "Všetky dnešné uhlíky už žiaria. Prvá zajtrajšia úloha prinesie ďalší.",
-  "All of today's {embers} are lit. Your first task tomorrow brings the next.": "{Embers}: na dnes je to všetko. Ďalšiu odmenu prinesie prvá zajtrajšia úloha.",
-  "All of today's embers are lit.": "Všetky dnešné uhlíky už žiaria.",
-  "All of today's {embers} are lit.": "{Embers}: na dnes je to všetko.",
+  "You have all of today's sparks. Your first task tomorrow brings the next.": "Máš všetky dnešné iskry. Ďalšiu prinesie prvá zajtrajšia úloha.",
+  "You have all of today's sparks.": "Máš všetky dnešné iskry.",
   "Finish a task you have not done today to light the lantern.": "Splň úlohu, ktorá dnes ešte nie je hotová, a lampáš sa rozsvieti.",
-  "Finish a task you have not done today for the next ember.": "Splň úlohu, ktorá dnes ešte nie je hotová, a získaš ďalší uhlík.",
-  "Finish a task you have not done today for the next {ember}.": "Splň úlohu, ktorá dnes ešte nie je hotová, a získaš ďalšiu odmenu ({ember}).",
+  "Finish a task you have not done today for the next spark.": "Splň úlohu, ktorá dnes ešte nie je hotová, a získaš ďalšiu iskru.",
   "{name} stands in the way. Your tasks wear it down.": "{name} ti stojí v ceste. Pomáha plnenie úloh.",
   "A Shade stands in the way. Your tasks wear it down.": "V ceste ti stojí Tieň. Oslabuješ ho plnením úloh.",
   "{An opponent} stands in the way. Your tasks wear it down.": "Cesta ešte nie je voľná ({opponent}). Pomôže plnenie úloh.",
@@ -119,8 +110,7 @@
   "Found on the road today": "Dnešný nález na ceste",
   "Found on the {road} today": "Dnešný nález",
   "No story chosen": "Nie je vybraný žiadny príbeh",
-  "Your tasks still bring embers, but nothing strikes until you choose a story.": "Úlohy ďalej prinášajú uhlíky, ale údery sa počítajú až potom, keď si vyberieš príbeh.",
-  "Your tasks still bring {embers}, but nothing strikes until you choose a story.": "Úlohy ďalej prinášajú odmeny ({embers}), ale údery sa počítajú až potom, keď si vyberieš príbeh.",
+  "Your tasks still bring sparks, but nothing strikes until you choose a story.": "Úlohy ďalej prinášajú iskry, ale údery sa počítajú až potom, keď si vyberieš príbeh.",
   "Choose a story": "Vybrať príbeh",
   "{title} is not on this device": "Tento príbeh nie je v zariadení: {title}",
   "Your tasks still count. Install the story here to read on.": "Úlohy sa počítajú ďalej. Ak chceš čítať ďalej, nainštaluj si príbeh aj sem.",
@@ -294,11 +284,11 @@
   "Download started. Check your Downloads folder.": "Sťahovanie sa začalo. Pozri si priečinok so stiahnutými súbormi.",
   "One moment, a story file is being read.": "Chvíľku, číta sa súbor s príbehom.",
   "Start {title} again from the beginning?": "Začať príbeh odznova? {title}",
-  "Gear and finds stay. Embers you spent stay spent. This can't be undone.": "Výstroj a nálezy zostanú. Čo sa už minulo, to sa nevráti. Nedá sa to vziať späť.",
+  "Gear and finds stay. Sparks you spent stay spent. This can't be undone.": "Výstroj a nálezy zostanú. Minuté iskry sa nevrátia. Nedá sa to vziať späť.",
   "Uninstall {title}?": "Odinštalovať príbeh? {title}",
   "The story and its gear go from all your devices.\n\nYour place, gear and finds are remembered. They come back when you install it again.": "Príbeh a jeho výstroj zmiznú zo všetkých tvojich zariadení.\n\nTvoje miesto, výstroj a nálezy zostanú zapamätané. Vrátia sa, keď príbeh znova nainštaluješ.",
   "Forget {title}?": "Zabudnúť príbeh? {title}",
-  "This deletes the story, your place, its gear and your finds on all your devices. If you install it again, it starts as new.\n\nYour tasks, gold, level and other stories stay. Embers you spent stay spent. A copy of the present game is kept first.": "Vymaže sa príbeh, tvoje miesto v ňom, jeho výstroj a tvoje nálezy na všetkých tvojich zariadeniach. Po novej inštalácii sa začne odznova.\n\nTvoje úlohy, zlato, úroveň a ostatné príbehy zostanú. Čo sa už minulo, to sa nevráti. Najprv sa uloží kópia terajšej hry.",
+  "This deletes the story, your place, its gear and your finds on all your devices. If you install it again, it starts as new.\n\nYour tasks, gold, level and other stories stay. Sparks you spent stay spent. A copy of the present game is kept first.": "Vymaže sa príbeh, tvoje miesto v ňom, jeho výstroj a tvoje nálezy na všetkých tvojich zariadeniach. Po novej inštalácii sa začne odznova.\n\nTvoje úlohy, zlato, úroveň a ostatné príbehy zostanú. Minuté iskry sa nevrátia. Najprv sa uloží kópia terajšej hry.",
   "Forget": "Zabudnúť",
   "Really forget {title}?": "Naozaj zabudnúť príbeh? {title}",
   "Installing it again will not bring your place, gear or finds back.": "Nová inštalácia ti miesto v príbehu, výstroj ani nálezy nevráti.",
@@ -308,22 +298,15 @@
   "This game was saved by a newer Questa. Update the app to go on. Until then nothing here is counted or played. Your tasks are not affected.": "Túto hru uložila novšia Questa. Ak chceš pokračovať, aktualizuj aplikáciu. Dovtedy sa tu nič nepočíta ani nehrá. Tvojich úloh sa to netýka.",
   "The saved game on this phone is damaged. Bring in a backup in Settings: a saved game file with \"Load game from a file\" under The Lantern Road, or a Questa backup with \"Import\" under Backup & transfer. The damaged game is kept as a safety copy first. Your tasks are not affected.": "Uložená hra v tomto telefóne je poškodená. Načítaj zálohu v „Settings“: súbor s uloženou hrou cez „Load game from a file“ v časti „The Lantern Road“ alebo zálohu Questy cez „Import“ v časti „Backup & transfer“. Poškodená hra sa najprv uloží ako bezpečnostná kópia. Tvojich úloh sa to netýka.",
   "{die1} + {die2} + {bonus} = {total}, target {target}": "{die1} + {die2} + {bonus} = {total}, treba {target}",
-  "{n} embers": {
-   "one": "{n} uhlík",
-   "few": "{n} uhlíky",
-   "other": "{n} uhlíkov"
+  "{n} sparks": {
+   "one": "{n} iskra",
+   "few": "{n} iskry",
+   "other": "{n} iskier"
   },
-  "{n} {embers}": "{n} {embers}",
-  "+{n} embers": {
-   "one": "+{n} uhlík",
-   "few": "+{n} uhlíky",
-   "other": "+{n} uhlíkov"
-  },
-  "+{n} {embers}": "+{n} {embers}",
-  "{n} embers in your lantern": {
-   "one": "{n} uhlík v tvojom lampáši",
-   "few": "{n} uhlíky v tvojom lampáši",
-   "other": "{n} uhlíkov v tvojom lampáši"
+  "+{n} sparks": {
+   "one": "+{n} iskra",
+   "few": "+{n} iskry",
+   "other": "+{n} iskier"
   },
   "{damage} of {n} strikes": {
    "one": "{damage} z {n} úderu",
@@ -355,15 +338,10 @@
    "few": "{n} údery do ďalšieho súboja",
    "other": "{n} úderov do ďalšieho súboja"
   },
-  "Next ember: {n} more tasks.": {
-   "one": "Ďalší uhlík: ešte {n} úloha.",
-   "few": "Ďalší uhlík: ešte {n} úlohy.",
-   "other": "Ďalší uhlík: ešte {n} úloh."
-  },
-  "Next {ember}: {n} more tasks.": {
-   "one": "Ďalšia odmena ({ember}): ešte {n} úloha.",
-   "few": "Ďalšia odmena ({ember}): ešte {n} úlohy.",
-   "other": "Ďalšia odmena ({ember}): ešte {n} úloh."
+  "Next spark: {n} more tasks.": {
+   "one": "Ďalšia iskra: ešte {n} úloha.",
+   "few": "Ďalšia iskra: ešte {n} úlohy.",
+   "other": "Ďalšia iskra: ešte {n} úloh."
   },
   "Something to find on the road: {n} more tasks.": {
    "one": "Na ceste čaká nález: ešte {n} úloha.",
@@ -380,15 +358,10 @@
    "few": "Splň dnes ešte {n} rôzne úlohy a lampáš sa rozsvieti.",
    "other": "Splň dnes ešte {n} rôznych úloh a lampáš sa rozsvieti."
   },
-  "Finish {n} more different tasks today for the next ember.": {
-   "one": "Splň dnes ešte {n} inú úlohu a získaš ďalší uhlík.",
-   "few": "Splň dnes ešte {n} rôzne úlohy a získaš ďalší uhlík.",
-   "other": "Splň dnes ešte {n} rôznych úloh a získaš ďalší uhlík."
-  },
-  "Finish {n} more different tasks today for the next {ember}.": {
-   "one": "Splň dnes ešte {n} inú úlohu a získaš ďalšiu odmenu ({ember}).",
-   "few": "Splň dnes ešte {n} rôzne úlohy a získaš ďalšiu odmenu ({ember}).",
-   "other": "Splň dnes ešte {n} rôznych úloh a získaš ďalšiu odmenu ({ember})."
+  "Finish {n} more different tasks today for the next spark.": {
+   "one": "Splň dnes ešte {n} inú úlohu a získaš ďalšiu iskru.",
+   "few": "Splň dnes ešte {n} rôzne úlohy a získaš ďalšiu iskru.",
+   "other": "Splň dnes ešte {n} rôznych úloh a získaš ďalšiu iskru."
   }
  }
 }

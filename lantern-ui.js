@@ -8,7 +8,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const Packs = need('LanternPackStore', typeof LanternPackStore !== 'undefined' ? LanternPackStore : undefined, './lantern-pack-store.js');
 
   const ROAD = L.LANTERN_ROAD, ROAD_TITLE = 'The Lantern Road';
-  const ROAD_SUMMARY = 'A lantern, a river and a long road. Finished tasks light embers, and embers open new scenes.';
+  const ROAD_SUMMARY = 'A lantern, a river and a long road. Finished tasks give sparks, and sparks open new scenes.';
   const ROAD_CREDITS = 'Art: the fox, the moth, the other Shades and the small lantern drawn as SVG by Claude; ' +
     'the river, the road, the ferrywoman and the large lantern generated with Google Gemini.';
   const VIRTUES = [['might', 'Might'], ['wit', 'Wit'], ['grit', 'Grit'], ['heart', 'Heart']];
@@ -89,9 +89,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     lang: langFor(game ? L.activePack(game) : ROAD), wording: uiLang() });
 
   function wordsOf(id){
-    if (id === ROAD) return { ember: 'ember', opponent: 'Shade', road: 'road' };
+    if (id === ROAD) return { opponent: 'Shade', road: 'road' };
     const info = Packs.info(id), words = (info && info.manifest.words) || {};
-    return { ember: words.ember || 'ember', opponent: words.opponent || 'opponent', road: words.road || 'road' };
+    return { opponent: words.opponent || 'opponent', road: words.road || 'road' };
   }
 
   // The name of a story, also without its files. The English one is what may be saved.
@@ -113,8 +113,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   // ---------------------------------------------------------------- wording of the screens
   // The English sentence in the code is the key of its translation in lantern-ui/LL.json (the same file as in the
   // Android app); without one the English is shown. A value is a text, or {one, few, other} by the number {n}.
-  // {ember}, {opponent}, {road} are words of the story: also {embers}, {Ember}, {an ember}. A sentence is looked up
-  // with the English words of the story first ("Next ember: ..."), for only those can be declined.
+  // {opponent}, {road} are words of the story: also {opponents}, {Opponent}, {an opponent}. A sentence is looked up
+  // with the English words of the story first ("The road goes on"), for only those can be declined.
+  // What the player gathers is a spark in every story, for there is one purse; in the code it is still an ember.
   // Anything that is saved stays English: never tr() there.
 
   const SCREEN_LANGS = ['sk'];   // each has its lantern-ui/LL.json, also in sw.js
@@ -124,8 +125,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const formOf = (n, lang) => n === 1 ? 'one' : (lang === 'sk' || lang === 'cs') && n >= 2 && n <= 4 ? 'few' : 'other';
   const inForm = (entry, n, lang) => typeof entry === 'string' ? entry : entry[formOf(n, lang)] || entry.other;
 
-  const STORY_WORD = /^(an )?(ember|opponent|road)(s?)$/i;
-  // null when name is no word of the story. Without a number {embers} is the plural of a list.
+  const STORY_WORD = /^(an )?(opponent|road)(s?)$/i;
+  // null when name is no word of the story. Without a number {opponents} is the plural of a list.
   function storyWord(name, id, lang, n){
     const m = STORY_WORD.exec(name);
     if (!m) return null;
@@ -254,17 +255,17 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
 
   function rules(){
     return card(strong(tr('Your tasks light this {road}')) +
-      body(tr('Every stage has {an opponent} in the way. Finishing your real tasks wears it down. They also give {embers}, ' +
-        'and {an ember} opens the next scene.')) + RULES.map(t => note(tr(t))).join(''));
+      body(tr('Every stage has {an opponent} in the way. Finishing your real tasks wears it down. They also give sparks, ' +
+        'and a spark opens the next scene.')) + RULES.map(t => note(tr(t))).join(''));
   }
 
   function emberNote(v){
     const n = v.today.toNextEmber;
-    if (n === null) return tr('All of today\'s {embers} are lit. Your first task tomorrow brings the next.');
+    if (n === null) return tr('You have all of today\'s sparks. Your first task tomorrow brings the next.');
     if (n === 1) return pack === ROAD ? tr('Finish a task you have not done today to light the lantern.')
-      : tr('Finish a task you have not done today for the next {ember}.');
+      : tr('Finish a task you have not done today for the next spark.');
     return pack === ROAD ? tr('Finish {n} more different tasks today to light the lantern.', { n: n })
-      : tr('Finish {n} more different tasks today for the next {ember}.', { n: n });
+      : tr('Finish {n} more different tasks today for the next spark.', { n: n });
   }
 
   function nextPart(v){
@@ -274,7 +275,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     if (next.type === 'extra') return button(tr('Read'), 'open', here);
     if (next.type === 'chooseClass') return button(tr('Choose your class'), 'story');
     if (next.type === 'road'){
-      const out = button(tr('Open the next scene (1 {ember})'), 'open', here, v.embers > 0 && !next.guarded ? '' : ' disabled');
+      const out = button(tr('Open the next scene (1 spark)'), 'open', here, v.embers > 0 && !next.guarded ? '' : ' disabled');
       if (next.guarded) return out + note(v.shade ? tr('{name} stands in the way. Your tasks wear it down.', { name: told(v.shade.name) })
         : tr('{An opponent} stands in the way. Your tasks wear it down.'));
       return v.embers <= 0 ? out + note(emberNote(v)) : out;
@@ -314,8 +315,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       out += strong(trn('{task}: {n} strike', '{task}: {n} strikes', { task: s.title, n: s.strikes }));
       if (s.notes.length) out += note(cap(s.notes.map(n => tr(NOTE[n] || n)).join(', ')));
     }
-    out += note(today.toNextEmber === null ? tr('All of today\'s {embers} are lit.')
-      : trn('Next {ember}: {n} more task.', 'Next {ember}: {n} more tasks.', { n: today.toNextEmber }));
+    out += note(today.toNextEmber === null ? tr('You have all of today\'s sparks.')
+      : trn('Next spark: {n} more task.', 'Next spark: {n} more tasks.', { n: today.toNextEmber }));
     const useful = shade !== null && (!shade.fallen || shade.moreToCome);
     if (useful && !today.fullLantern && today.dailiesLeft > 0){
       out += note(tr('All of today\'s dailies done gives 3 more strikes. Still open: {left}.', { left: today.dailiesLeft }));
@@ -331,7 +332,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   function noStory(why){
     const message = (head, text, label) => card(heading(head) + body(text) + button(label, 'stories', { from: 'road' }));
     if (why === 'off') return message(tr('No story chosen'),
-      tr('Your tasks still bring {embers}, but nothing strikes until you choose a story.'), tr('Choose a story'));
+      tr('Your tasks still bring sparks, but nothing strikes until you choose a story.'), tr('Choose a story'));
     const title = titleOf(held.game, pack);
     if (why === 'noFiles') return message(tr('{title} is not on this device', { title: told(title) }),
       tr('Your tasks still count. Install the story here to read on.'), tr('Go to your stories'));
@@ -924,9 +925,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     const title = book && book.title ? book.title : pack === ROAD ? titleOf(null, ROAD) : tr('Stories');
     let bar = '';
     if (c.embers !== null){
-      const n = { n: c.embers }, shown = trn('{n} {ember}', '{n} {embers}', n);
-      const spoken = pack === ROAD ? trn('{n} ember in your lantern', '{n} embers in your lantern', n) : shown;
-      bar = '<div class="lt-row"><span class="lt-embers" aria-label="' + esc(spoken) + '">' + esc(shown) + '</span></div><div class="lt-nav">' +
+      const n = { n: c.embers }, shown = trn('{n} spark', '{n} sparks', n);
+      bar = '<div class="lt-row"><span class="lt-embers">' + esc(shown) + '</span></div><div class="lt-nav">' +
         button(tr('Hero'), 'hero') + button(tr('Gear'), 'gear') + button(tr('Chronicle'), 'chronicle') + button(tr('Stories'), 'stories') + '</div>';
     }
     const lang = uiLang();
@@ -1300,13 +1300,13 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const STORY_ACTIONS = {
     play: play,
     restart: askedStep('restart', title => [[tr('Start {title} again from the beginning?', { title: title }),
-      tr('Gear and finds stay. Embers you spent stay spent. This can\'t be undone.'), tr('Start again')]], id => Store.restart(id)),
+      tr('Gear and finds stay. Sparks you spent stay spent. This can\'t be undone.'), tr('Start again')]], id => Store.restart(id)),
     uninstall: askedStep('uninstall', title => [[tr('Uninstall {title}?', { title: title }),
       tr('The story and its gear go from all your devices.\n\nYour place, gear and finds are remembered. They come back when ' +
         'you install it again.'), tr('Uninstall')]], id => Packs.uninstall(id)),
     forget: askedStep('forget', title => [[tr('Forget {title}?', { title: title }),
       tr('This deletes the story, your place, its gear and your finds on all your devices. If you install it again, it starts as ' +
-        'new.\n\nYour tasks, gold, level and other stories stay. Embers you spent stay spent. A copy of the present game is kept first.'),
+        'new.\n\nYour tasks, gold, level and other stories stay. Sparks you spent stay spent. A copy of the present game is kept first.'),
       tr('Forget')],
     [tr('Really forget {title}?', { title: title }), tr('Installing it again will not bring your place, gear or finds back.'),
       tr('Yes, forget it')]], id => Packs.forget(id)),
@@ -1627,6 +1627,6 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   const isOpen = () => root !== null;
   const settled = () => work;   // for tests: the work started by the last open or tap
 
-  return { use, open, close, isOpen, wordsOf, count, tr, trn, lang: uiLang, loadBook, portrait, book: () => roadBook, screen: screenOf, settled, hasDrafts, emberCount };
+  return { use, open, close, isOpen, count, tr, trn, lang: uiLang, loadBook, portrait, book: () => roadBook, screen: screenOf, settled, hasDrafts, emberCount };
 })();
 if(typeof module!=="undefined") module.exports=LanternUI;

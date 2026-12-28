@@ -14,7 +14,8 @@ Status: names, glossary and tone approved by the user on 2026-12-28 (sample: pro
 | English | Slovak | Note |
 |---|---|---|
 | lantern / lamp | lampáš / lampa | the lamp stands at home, the lantern goes on the road |
-| ember | uhlík, uhlíky, uhlíkov | sleeps in the stove; also what the player gathers |
+| spark | iskra, iskry, iskier | what the player gathers, the same in every story |
+| ember | uhlík, uhlíky, uhlíkov | only the one that sleeps in the stove |
 | Shade | Tieň, Tiene | |
 | haze / The Forgetting | opar / Zabúdanie | |
 | lane, village | ulička, dedina | |

@@ -461,7 +461,7 @@ async function storyScreens(){
   check('Stories comes after Chronicle', at('Chronicle') < at('Stories') && !!find('road', e => e.getAttribute('data-from') === 'top'));
 
   await press('fold', about(ROAD));
-  check('About The Lantern Road, without Export', shows('A lantern, a river and a long road. Finished tasks light embers, and embers open new scenes.') &&
+  check('About The Lantern Road, without Export', shows('A lantern, a river and a long road. Finished tasks give sparks, and sparks open new scenes.') &&
     shows('Comes with Questa.') && shows('generated with Google Gemini.') && !find('exportFile') && !shows('Version '), text());
   await press('fold', about(ROAD));
   manage(ROAD);   // About closed it, the next checks look inside
@@ -556,11 +556,11 @@ async function storyScreens(){
     !!find('open') && !find('choose'), text());
   await change(g => { g.class = ['', 0, 0]; tale(g).prologueWalked = 0; tale(g).shades = []; });
   check('the words of the package', shows('Your tasks light this stair') && shows('Every stage has a sleeper in the way.') &&
-    shows('They also give spores, and a spore opens the next scene.') && /\d+ spores?\n/.test(text()) &&
-    !/ember|lantern|Shade|road/i.test(text()), text());
-  check('without the lantern', /aria-label="\d+ spores?"/.test(dialog().html) && shows('Next spore: 3 more tasks.'), text());
+    shows('They also give sparks, and a spark opens the next scene.') && /\d+ sparks?\n/.test(text()) &&
+    !/ember|spore|lantern|Shade|road/i.test(text()), text());
+  check('without the lantern', /lt-embers">\d+ sparks?</.test(dialog().html) && shows('Next spark: 3 more tasks.'), text());
   await change(g => { g.class = ['wanderer', 0, 0]; tale(g).prologueWalked = 1; tale(g).spent = L.balance(g); });
-  check('nothing to spend: for the next one; the class of the hero is not asked again', !shows('Who sets out?') && shows('Finish 3 more different tasks today for the next spore.'), text());
+  check('nothing to spend: for the next one; the class of the hero is not asked again', !shows('Who sets out?') && shows('Finish 3 more different tasks today for the next spark.'), text());
   await change(g => { tale(g).prologueWalked = 0; tale(g).spent = 0; });
   await press('open');
   check('its first scene asks for a word', tale().open.scene === 'p1' && !!typed(), text());
@@ -629,7 +629,7 @@ async function storyScreens(){
     gearOf('moss').some(r => 'moss:' + r[0] === wanted), JSON.stringify(h.paid));
   await press('road');
   await press('chronicle');
-  check('the chronicle has the words too', !/ember|lantern|Shade|road/i.test(text()), text());
+  check('the chronicle has the words too', !/ember|spore|lantern|Shade|road/i.test(text()), text());
 
   await press('road');
   const middle = disk.data.get('game');
@@ -642,7 +642,7 @@ async function storyScreens(){
   const was = () => disk.data.get('game');
   let kept = was();
   await answer([false], 'restart', of('moss'));
-  check('Start again asks', h.questions.join('|') === 'Start ' + MOSS + ' again from the beginning?,Gear and finds stay. Embers you spent ' +
+  check('Start again asks', h.questions.join('|') === 'Start ' + MOSS + ' again from the beginning?,Gear and finds stay. Sparks you spent ' +
     'stay spent. This can\'t be undone.,Start again' && was() === kept, h.questions);
   const gearNow = gearOf('moss').length;
   h.synced = 0;
@@ -658,7 +658,7 @@ async function storyScreens(){
     steps('moss').join() === ['Install again: ' + MOSS, 'Forget this story: ' + MOSS].join() && Packs.info('moss') === null, text());
   check('the uninstalled one is last', at(MOSS) > at('Installed.'));
   await press('road');
-  check('no story chosen', shows('No story chosen') && shows('Your tasks still bring embers, but nothing strikes until you choose a story.') &&
+  check('no story chosen', shows('No story chosen') && shows('Your tasks still bring sparks, but nothing strikes until you choose a story.') &&
     dialog().html.includes('>Choose a story</button>') && shows('Today') && />Stories<\/h2>/.test(dialog().html) && !find('open'), text());
   await press('hero'); check('the hero page without a story', shows('Virtues'), text());
   await press('gear'); check('the gear page without a story', shows('Worn and carried') || shows('Your gear on a roll'), text());
@@ -753,7 +753,7 @@ async function storyScreens(){
   await answer([false], 'forget', of('moss'));
   check('the first No keeps the story', h.questions.length === 1 && h.questions[0].join('|') === 'Forget ' + MOSS + '?|This deletes the story, your ' +
     'place, its gear and your finds on all your devices. If you install it again, it starts as new.\n\nYour tasks, gold, level and other ' +
-    'stories stay. Embers you spent stay spent. A copy of the present game is kept first.|Forget' &&
+    'stories stay. Sparks you spent stay spent. A copy of the present game is kept first.|Forget' &&
     was() === kept, h.questions);
   await answer([true, false], 'forget', of('moss'));
   check('the second No too', h.questions.length === 2 && h.questions[1].join('|') === 'Really forget ' + MOSS + '?|Installing it again will not bring your place, gear or ' +

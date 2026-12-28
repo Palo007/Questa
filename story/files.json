@@ -51,6 +51,11 @@
    "sha256": "3d38c290be8bf59bb39c25a2686ec4c159733d5e842da791313a46a251a864ec"
   },
   {
+   "path": "story/sk/text.json",
+   "size": 70554,
+   "sha256": "d04aa2e07461f301b0af1f1eb38caca06b1ab5fb0c2b3ff383807015e45f40ca"
+  },
+  {
    "path": "story/hero-art.json",
    "size": 121805,
    "sha256": "f359ff2245383dc2fcb0660cdf45baf27f6232228cd9cf896da98177c4f20f39"

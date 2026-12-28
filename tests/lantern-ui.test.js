@@ -108,7 +108,10 @@ const ART = { v: 1, size: [200, 250], colors: { skin: table(['1', '2', '3', '4',
 global.fetch = async url => {
   if (story.fail) return { ok: false };
   if (url === 'story/hero-art.json') return { ok: true, json: async () => ART };
-  return { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(__dirname, '..', url), 'utf8')) };
+  const data = JSON.parse(fs.readFileSync(path.join(__dirname, '..', url), 'utf8'));
+  // The Lantern Road only in English here; roadLanguage() brings a language of its own.
+  if (url === 'story/files.json') data.files = data.files.filter(f => !/^story\/(?!en\/)[a-z]{2}\/text\.json$/.test(f.path));
+  return { ok: true, json: async () => data };
 };
 
 global.LanternStory = require('../lantern-story.js');
@@ -383,7 +386,7 @@ async function languageScreens(){
   delete navigator.languages;
 }
 
-// The Lantern Road has no language file yet: one is made up here, then one that does not load.
+// A made-up language file in place of the real one, then one that does not load.
 async function roadLanguage(broken){
   const real = global.fetch, book = await global.LanternStory.load(async p => (await real(p)).json());
   const list = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'story/files.json'), 'utf8'));
@@ -404,7 +407,7 @@ async function roadLanguage(broken){
     ['finds', ['text']], ['gear', ['name', 'text']]]) for (const x of book[name]) put(name + '/' + x.id + '/', x, fields);
   for (const s of book.shades) put('shades/' + s.stage + '/', s, ['name', 'pictureAlt', 'arrives', 'falls']);
   global.fetch = async url => {
-    if (url === 'story/files.json') return { ok: true, json: async () => ({ files: list.files.concat({ path: 'story/sk/text.json' }) }) };
+    if (url === 'story/files.json') return { ok: true, json: async () => ({ files: list.files.filter(f => f.path !== 'story/sk/text.json').concat({ path: 'story/sk/text.json' }) }) };
     if (url === 'story/sk/text.json') return broken ? { ok: false } : { ok: true, json: async () => ({ v: 1, texts: texts }) };
     return real(url);
   };

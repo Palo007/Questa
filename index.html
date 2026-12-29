@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- build: v2026.12.29-2250 (the version stamp; sw.js refuses another one) -->
+<!-- build: v2026.12.29-2314 (the version stamp; sw.js refuses another one) -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -86,6 +86,11 @@
   @keyframes shine{0%,60%{transform:translateX(-100%)}100%{transform:translateX(220%)}}
   .bar .lab{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;font-size:10px;
     font-weight:700;color:#fff;text-shadow:-1px -1px 0 rgba(0,0,0,0.8), 1px -1px 0 rgba(0,0,0,0.8), -1px 1px 0 rgba(0,0,0,0.8), 1px 1px 0 rgba(0,0,0,0.8), 0 1px 2px rgba(0,0,0,0.9);pointer-events:none;padding-top:1px}
+  #lanternInvite{display:flex;align-items:center;gap:4px;margin:10px auto 0;width:calc(100% - 20px);max-width:calc(var(--appw) - 20px);background:var(--panel);border:1px solid var(--gold);border-radius:12px}
+  #lanternInvite[hidden]{display:none}
+  #lanternInvite button{min-height:48px;background:none;border:0;color:var(--ink);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+  #lanternInvite .go{flex:1;min-width:0;text-align:left;padding:8px 0 8px 12px}
+  #lanternInvite .no{flex:none;width:48px;color:var(--muted)}
   body.lowhp header{animation:hpwarn 1.4s ease-in-out infinite}
   @keyframes hpwarn{0%,100%{box-shadow:none}50%{box-shadow:inset 0 0 0 2px var(--hp)}}
   main{padding:0 10px;overflow-x:clip}
@@ -1108,6 +1113,7 @@
   </div>
 </header>
 
+<div id="lanternInvite" hidden></div>
 <main id="view"></main>
 
 <div id="navWrap">

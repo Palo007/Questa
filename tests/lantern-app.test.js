@@ -62,6 +62,39 @@ run([
     check('O4 the game cannot be opened', A.ui.opened === 0);
     check('O5 the row shows only the switch', A.ev('lanternMore()') === '' && !/ checked /.test(A.ev('lanternRow()')));
   }],
+  ['invitation', async () => {
+    const A = await start({ lantern: 'on' });
+    const strip = A.el('lanternInvite');
+    const seen = () => { A.ev('renderStats()'); return !strip.hidden && /Your tasks can light a road/.test(strip.innerHTML); };
+    A.ev("TAB = 'habits'");
+    check('I1 without a game the task screen invites', seen() && /lanternShow\(\)/.test(strip.innerHTML), strip.innerHTML);
+    A.ev("TAB = 'analytics'");
+    check('I2 only above the tasks', !seen());
+    A.ev("TAB = 'dailies'");
+    check('I3 and there again', seen());
+    const begun = lr(GAME), blank = JSON.parse(JSON.stringify(GAME));
+    blank.class = ['', 0];
+    Object.assign(lr(blank), { open: null, prologueWalked: 0, walked: 0 });
+    const got = g => ({ status: 'ok', game: g, local: {} });
+    const unread = g => { A.sb.__got = got(g); return A.ev('lanternUnread(__got)'); };
+    check('I4 a game before its first scene still invites', unread(blank) === true);
+    const second = JSON.parse(JSON.stringify(blank)); lr(second).prologueWalked = 1;
+    check('I5 not after the first scene', unread(second) === false);
+    check('I6 a broken game does not invite', A.ev("lanternUnread({ status: 'broken', local: {} })") === false);
+    await seed(A, GAME);
+    check('I7 gone once the story has begun', begun && !seen());
+
+    const B = await start({ lantern: 'on' });
+    B.ev("TAB = 'todos'; renderStats()");
+    check('I8 shown before it is closed', !B.el('lanternInvite').hidden);
+    B.ev('lanternNoInvite()');
+    await B.ev('lanternBadge()');
+    B.ev('renderStats()');
+    check('I9 closed, it stays closed', B.el('lanternInvite').hidden === true);
+    const C = await start();
+    C.ev("TAB = 'habits'; renderStats()");
+    check('I10 with the game off there is none', C.el('lanternInvite').hidden === true);
+  }],
   ['hero', async () => {
     const A = await start({ lantern: 'on', packStore: true });
     const face = () => A.avatar._hero ? A.avatar.innerHTML : A.avatar.textContent;

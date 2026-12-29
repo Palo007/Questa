@@ -554,6 +554,7 @@
   "How should it be applied?": "Ako sa to má použiť?",
   "HP fully restored": "HP sú znova plné",
   "HP Loss": "Strata HP",
+  "Hide this invitation": "Skryť túto pozvánku",
   "If buzz() returns \"accepted\" but no vibration is felt: Android DND / Silent mode suppresses vibration silently. The API has no way to detect this.": "Ak buzz() vráti „accepted“, ale vibráciu necítiť: v režime Nerušiť alebo v tichom režime ju Android potlačí bez upozornenia. API to nevie zistiť.",
   "If that looks low, it may not be the most up-to-date device.": "Ak sa ti to zdá málo, najnovšie údaje sú možno v inom zariadení.",
   "Image is not on this device (sync is off)": "Obrázok nie je v tomto zariadení (synchronizácia je vypnutá)",
@@ -1435,6 +1436,7 @@
   "Your progress lives only on this device. Export a file to back up or move to another phone, then import it there to continue. Export now includes your full event log (subtask/tap/completion history), so one file is a complete backup.": "Tvoj postup je uložený iba v tomto zariadení. Exportuj súbor ako zálohu alebo na prechod do iného telefónu. Tam ho potom importuj a pokračuj. Export obsahuje aj celý záznam udalostí (kroky, ťuknutia, splnené úlohy), takže jeden súbor je úplná záloha.",
   "Your Rewards": "Tvoje odmeny",
   "Your tasks and your character were restored. The event log on this device could not be read, so no events were added from the snapshot.": "Tvoje úlohy aj postava sa obnovili. Záznam udalostí v tomto zariadení sa nepodarilo prečítať, preto sa z uloženého stavu nepridali žiadne udalosti.",
+  "Your tasks can light a road. See how.": "Tvoje úlohy môžu rozsvietiť cestu. Pozri si, ako to funguje.",
   "Your tasks, streaks, history, rewards and story stay.": "Tvoje úlohy, série, história, odmeny a príbeh zostanú.",
   "{days}d": "{days} d",
   "{done} of {n} dailies": {

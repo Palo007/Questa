@@ -1,6 +1,6 @@
 // Questa app logic — extracted from index.html on 2026-06-24 18:48
 // APP_VERSION is stamped on every edit; it is shown at the bottom of Settings. It must equal sw.js VERSION.
-const APP_VERSION = "v2026.12.29-2250";
+const APP_VERSION = "v2026.12.29-2314";
 // Global diagnostic error ring buffer (2026-07-12): mobile has no console, so
 // capture uncaught errors + promise rejections into a bounded buffer that the
 // full diagnostic export (questaFullDiagnostic) includes. Last 50 only.
@@ -9149,7 +9149,7 @@ function lanternSnapshotText(){
   return LanternStore.snapshotText().catch(function(e){ console.warn('lantern snapshot', e); return null; });
 }
 function lanternReset(){
-  try{ localStorage.removeItem('questa.lantern.on'); }catch(e){}
+  try{ localStorage.removeItem('questa.lantern.on'); localStorage.removeItem('questa.lantern.invite'); }catch(e){}
   _lanternStarted = false;
   if(typeof LanternStore==="undefined") return Promise.resolve();
   return LanternStore.reset().then(function(after){
@@ -9163,6 +9163,7 @@ function lanternReset(){
 
 // ---- The Lantern Road in the app: header entry, chip and settings row ----
 var _lanternHero = '', _lanternHeroTurn = 0;   // the drawn head of the hero, as svg
+var _lanternFresh = false;   // The Lantern Road is there and nothing of it has been read
 var _lanternEmbers = 0, _lanternChipTimer = null, _lanternSaid = false, _lanternFromSheet = false;
 var _lanternState = { error: '', newer: false, continued: false, copy: 0 };
 const LANTERN_TIP = trKey('Finished tasks give sparks, and sparks open new scenes. The game never changes your tasks, gold or HP. A Questa backup contains the game too.');
@@ -9174,12 +9175,39 @@ function lanternBadge(){
   return LanternStore.packsReady().catch(function(){}).then(function(){ return LanternStore.read(); }).then(function(got){
     const local = got.local || {};
     _lanternEmbers = got.status==='ok' ? Lantern.balance(got.game) : 0;
+    _lanternFresh = lanternUnread(got);
     _lanternState = { error: local.lastError || '', newer: got.status==='newer' || !!local.newer, continued: !!local.continued, copy: LanternStore.safetySaved(got) };
     lanternDraw();
     return lanternPortrait(got);
   }).catch(function(e){ console.warn('lantern', e); });
 }
 function lanternDraw(){ lanternHeader(); lanternRowDraw(); }
+
+// Nobody has begun: no game yet, or The Lantern Road before its first scene.
+function lanternUnread(got){
+  if(got.status==='none') return true;
+  if(got.status!=='ok' || got.local && got.local.newer || got.game.class[0]) return false;
+  const story = Lantern.activePack(got.game)===Lantern.LANTERN_ROAD && Lantern.storyOf(got.game, Lantern.LANTERN_ROAD);
+  return !!story && !story.open && !story.prologueWalked;
+}
+// The invitation above the task lists, until the story has begun or it is closed on this device.
+function lanternInvite(){
+  const el = document.getElementById('lanternInvite');
+  if(!el) return;
+  let closed = false;
+  try{ closed = localStorage.getItem('questa.lantern.invite')==='0'; }catch(e){}
+  el.hidden = closed || !_lanternFresh || typeof LanternUI==="undefined" || !lanternOn() || ['habits','dailies','todos'].indexOf(TAB)<0;
+  const html = el.hidden ? '' : '<button type="button" class="go" onclick="lanternShow()">\u{1F3EE} '+esc(tr('Your tasks can light a road. See how.'))+'</button>'+
+    '<button type="button" class="no" aria-label="'+esc(tr('Hide this invitation'))+'" onclick="lanternNoInvite()">\u2715</button>';
+  if(el._html!==html){ el._html = html; el.innerHTML = html; }
+}
+function lanternNoInvite(){
+  try{ localStorage.setItem('questa.lantern.invite', '0'); }catch(e){}
+  _lanternFresh = false;   // also without storage, until the next start
+  lanternInvite();
+  const a = document.getElementById('avatarFace');   // the way in that stays
+  if(a && a.focus) a.focus();
+}
 
 // Draws the hero for the header again. The last call wins: an older one may end later.
 function lanternPortrait(got){
@@ -9200,6 +9228,7 @@ function lanternFace(a){
 
 // The avatar is the way in, with the number of sparks while some wait. Off: the header as it was.
 function lanternHeader(){
+  lanternInvite();
   const a = document.getElementById('avatarFace');
   if(!a || !a.setAttribute) return;
   const old = document.getElementById('lanternBadge');

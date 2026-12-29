@@ -1,0 +1,379 @@
+{
+ "scenes": [
+  {
+   "id": "s6_inn",
+   "title": "The Inn Without an Innkeeper",
+   "text": "The window you saw from the ridge belongs to an inn. Inside, every table is full: walkers with their coats on and their packs on their knees, looking politely at an empty bar. There is a bell on it that nobody has touched. Only the woman in the window is doing anything. She lit the lamp, for company, and she is knitting a jumper, one sleeve so far. \"We are waiting for the innkeeper,\" she says. \"Some of us since spring.\"",
+   "picture": "art_scene_s6_inn",
+   "pictureAlt": "A crowded inn at night, everybody with coat and pack still on, and an untouched hand bell on the empty bar",
+   "also": [
+    {
+     "requires": {
+      "memory": "DOOR"
+     },
+     "text": "You have left the door open behind you, out of habit by now. Before you have even found a place to stand, two more walkers have come in out of the dark."
+    }
+   ],
+   "choices": [
+    {
+     "id": "a",
+     "text": "Ring the bell",
+     "roll": {
+      "virtue": "heart",
+      "target": 7
+     },
+     "triumph": {
+      "text": "It is much louder than you meant. Forty people look at you, then at the kitchen, then at each other. A carpenter stands up and says he can do eggs. After that nobody can remember who the guests were.",
+      "memories": [
+       "INN"
+      ]
+     },
+     "cost": {
+      "text": "It rings, and forty faces turn to you with relief: the innkeeper, at last. You carry plates until midnight. Somewhere past the tenth table, people begin to carry theirs back.",
+      "memories": [
+       "INN"
+      ]
+     },
+     "setback": {
+      "text": "The clapper falls out and rolls under a bench. Looking for it, five strangers meet on their hands and knees and get talking. Supper is very late, but it is those five who cook it.",
+      "memories": [
+       "INN"
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "text": "Take off your coat and cook for everyone",
+     "roll": {
+      "virtue": "grit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "Onions first, then whatever there is. You are no cook, you only keep stirring. By the time it smells of something, six people are cutting bread and somebody has hung up all the coats.",
+      "memories": [
+       "INN"
+      ]
+     },
+     "cost": {
+      "text": "Soup for forty takes a good deal longer than soup for one. It is thin and late, and it is eaten to the last drop. By way of thanks you are given the washing-up.",
+      "memories": [
+       "INN"
+      ]
+     },
+     "setback": {
+      "text": "You burn it, thoroughly. The smoke gets everybody out of their seats at last. A grandmother takes the spoon from your hand, not unkindly, and puts you on carrots.",
+      "memories": [
+       "INN"
+      ]
+     }
+    },
+    {
+     "id": "c",
+     "text": "Find out whose inn it is",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "The guest book lies behind the bar. On the first page it says: \"First one in, please light the stove.\" You read it aloud. There is a silence, and then quite a lot of people stand up.",
+      "memories": [
+       "INN"
+      ]
+     },
+     "cost": {
+      "text": "You go from table to table and ask. Nobody has ever seen an innkeeper. By the last table they are asking each other, and you notice that you are the one holding the apron.",
+      "memories": [
+       "INN"
+      ]
+     },
+     "setback": {
+      "text": "You find a ledger, a cellar and a cat, but no owner. When you come up again, covered in dust, they take you for the innkeeper and ask about soup. Well. Somebody has to be.",
+      "memories": [
+       "INN"
+      ]
+     }
+    },
+    {
+     "id": "d",
+     "text": "Break Ysolde's bread and pass it on",
+     "requires": {
+      "memory": "BREAD"
+     },
+     "lockedHint": "Needs a memory you do not have",
+     "result": {
+      "text": "You put her loaf on the table and tear it in two. It makes a very small noise. Then there is cheese out of one pack and apples out of another, and nobody seems to be waiting any more.",
+      "memories": [
+       "INN"
+      ]
+     }
+    },
+    {
+     "id": "e",
+     "text": "Sit down with the others for a while",
+     "result": {
+      "text": "It is warm, and nobody does anything, and it is really quite pleasant. That is how it happens. Then a late walker comes in, soaked, and looks at the empty bar. You get up and find a bowl.",
+      "memories": [
+       "INN"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "s6_companion",
+   "title": "Something at Your Heel",
+   "text": "In the morning something follows you out of the inn. It is round, no bigger than an apple, and it glows. When you stop, it stops and studies the hedge. Wherever it bounces it leaves a small bright dot on the stones, and when you look back there is a whole row of them, from long before the inn. So it is not new. It is one of the small things you do, over and over, without ever turning round.",
+   "picture": "art_scene_s6_companion",
+   "pictureAlt": "A small round light bouncing along a misty stone road, with a row of glowing dots behind it",
+   "inputs": [
+    {
+     "key": "companion",
+     "prompt": "What does it answer to? One of the small things you do often.",
+     "default": "the small daily thing",
+     "maxLength": 40,
+     "pick": "habits"
+    }
+   ],
+   "also": [
+    {
+     "requires": {
+      "memory": "FOX"
+     },
+     "text": "The fox walks round it once, sniffs, and gives it a push with its nose. It rolls, and comes back. The fox looks at you as if to say that this one may stay."
+    }
+   ],
+   "choices": [
+    {
+     "id": "a",
+     "text": "Call it by its name",
+     "result": {
+      "text": "\"{companion},\" you say. It bounces so high that it hits your elbow. Then it goes ahead for the first time, three bounces, and waits for you there, as if it had known the way for weeks. Very likely it has."
+     }
+    },
+    {
+     "id": "b",
+     "text": "See whether it can keep up",
+     "roll": {
+      "virtue": "grit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "Uphill, through a ford, over two walls. It gets no faster and falls no further behind. At the top you are the one out of breath, and it draws a neat ring of dots round your boots."
+     },
+     "cost": {
+      "text": "You shake it off at the second wall and are rather proud of that. Then you get a stitch. While you are sitting there it arrives, in no hurry at all, and sits down too."
+     },
+     "setback": {
+      "text": "You lose it in the gorse, and the day goes oddly flat. You turn back. It is waiting exactly where you last looked round, not offended, only a little dimmer than before."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Find out what it eats",
+     "roll": {
+      "virtue": "wit",
+      "target": 7
+     },
+     "triumph": {
+      "text": "Not bread, not cheese, not praise, though it does not mind praise. In the end you do the thing itself, two minutes of it, by the side of the road. It grows by a finger's width and hums."
+     },
+     "cost": {
+      "text": "You offer it your breakfast, one thing after another, until it is covered in crumbs and you have none. What it wanted was the two minutes that come after breakfast."
+     },
+     "setback": {
+      "text": "You try lamp oil. That was wrong. It sneezes sparks for an hour, and you walk behind it stamping on the grass. By noon it has forgiven you, in return for the usual two minutes."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Let it ride in the lantern",
+     "result": {
+      "text": "There is room beside the flame. From now on two lights burn in there: the big one, which ducks when the wind gets up, and the small one, which has simply never noticed any wind."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s6_rival",
+   "title": "Always Ahead",
+   "text": "High up at the next bend stands somebody with a copper plait, waving a notebook. \"Marrin!\" the somebody shouts down, which turns out to be a name. \"Two thousand one hundred steps from the inn! You?\" You have no idea. \"I thought so,\" says Marrin, quite kindly, and writes it down. The boot prints up the hill are perfectly straight. In the notebook, you see when you reach the bend, you already have a column of your own.",
+   "picture": "art_scene_s6_rival",
+   "pictureAlt": "High on a hill road a walker with a copper plait waves a notebook, above a line of very straight boot prints",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Race to the top",
+     "roll": {
+      "virtue": "might",
+      "target": 11
+     },
+     "triumph": {
+      "text": "You get there first, by the length of a nose. Marrin looks at you, turns to a clean page and cannot find the right column for this. \"Again?\" you both say, and neither of you has the breath to laugh.",
+      "memories": [
+       "RIVAL"
+      ]
+     },
+     "cost": {
+      "text": "You lose by ten steps and win a stone in your boot. Marrin waits while you shake it out, looks at the watch, and then at the valley. \"Has that always been there?\" The valley, Marrin means.",
+      "memories": [
+       "RIVAL"
+      ]
+     },
+     "setback": {
+      "text": "You are overtaken by Marrin, by a post cart and by a goat. At the top your time is read out to you. All the same, you have never gone up a hill so fast in your life.",
+      "memories": [
+       "RIVAL"
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "text": "Compare notebooks",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "Marrin's is full of numbers, all of them about other people. Yours is the back of a bread wrapper with three things on it that you finished. Marrin reads it twice. \"And where do the others go?\"",
+      "memories": [
+       "RIVAL"
+      ]
+     },
+     "cost": {
+      "text": "Marrin explains the system: forty columns, two colours. You understand about half, and you both miss the turning. Marrin has not missed a turning in eleven years, and enters it in red.",
+      "memories": [
+       "RIVAL"
+      ]
+     },
+     "setback": {
+      "text": "By Marrin's count you are behind in everything, blinking included. You hear yourself ask who is best at blinking. It takes you a mile to notice that you are walking in step, and to stop.",
+      "memories": [
+       "RIVAL"
+      ]
+     }
+    },
+    {
+     "id": "c",
+     "text": "Wave, and keep your own pace",
+     "result": {
+      "text": "You wave. Marrin waves back, waits a little, and goes on, looking round more often than the road needs. Your own steps are uneven, and of no particular number, and every one of them gets a small bright dot.",
+      "memories": [
+       "RIVAL"
+      ]
+     }
+    },
+    {
+     "id": "d",
+     "text": "Carry Marrin's pack to the top as well",
+     "requires": {
+      "cls": "Warrior"
+     },
+     "lockedHint": "Needs the back of a Warrior",
+     "result": {
+      "text": "You swing it up on top of your own. It weighs like a wall: old notebooks, all the way down. Marrin walks beside you with empty hands, does not know where to put them, and forgets to count for an entire hill.",
+      "memories": [
+       "RIVAL"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "s6_market",
+   "title": "The Market of Unfinished Things",
+   "text": "That night there is a market in the forest, and nothing on the stalls is finished. A boat with ribs but no planks. A chair with three legs. And there hangs the jumper from the inn, still with its one sleeve, and the woman beside it, not selling very hard. The tags do not say what a thing costs, only how far somebody got. \"Obb,\" says the old man behind the boat, meaning himself. He looks at the parcel in your pack. \"And how far is that one?\"",
+   "picture": "art_scene_s6_market",
+   "pictureAlt": "A night market in a forest, its stalls hung with a one-sleeved jumper, a boat without planks and a chair with three legs",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Knit the second sleeve",
+     "roll": {
+      "virtue": "grit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "Row after row, while the market walks past. Towards morning there are two sleeves, one of them a little longer. The woman puts it on, holds out both arms, and goes home like a whole procession.",
+      "memories": [
+       "MARKET"
+      ]
+     },
+     "cost": {
+      "text": "You get as far as the elbow, and then there is no more wool. She puts it on anyway. \"One and a half,\" she says, very pleased, and turns the tag over. \"This morning it was one.\"",
+      "memories": [
+       "MARKET"
+      ]
+     },
+     "setback": {
+      "text": "You drop a stitch at the beginning and find it at the end. All of it comes undone. Obb brings you a stool and some tea. When the market closes there is one cuff, small, even, and finished.",
+      "memories": [
+       "MARKET"
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "text": "Swap a story for a boat rib",
+     "roll": {
+      "virtue": "heart",
+      "target": 7
+     },
+     "triumph": {
+      "text": "You tell the one about the woman with the keys, who sits by the river on an upturned boat. Obb goes very quiet. \"She sits on it?\" he says. \"Good.\" He pulls a rib off his own and gives it to you.",
+      "memories": [
+       "MARKET"
+      ]
+     },
+     "cost": {
+      "text": "It gets long, and you lose the end somewhere in the middle. Obb says that he came for the middle. You are given a boat rib, and lead it through the whole market like a very thin cow.",
+      "memories": [
+       "MARKET"
+      ]
+     },
+     "setback": {
+      "text": "Halfway through you notice that you are telling Marrin's story, with all the numbers. You stop. Obb pours you tea and gives you the rib on credit, against the day you bring him your own.",
+      "memories": [
+       "MARKET"
+      ]
+     }
+    },
+    {
+     "id": "c",
+     "text": "Ask what the parcel would bring, just as it is",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "Obb names a price, and it is a good one. You hear yourself say no so fast that you both have to laugh. He writes a new tag and ties it to your parcel: \"Still in use.\"",
+      "memories": [
+       "MARKET"
+      ]
+     },
+     "cost": {
+      "text": "He would rather sell than buy. After an hour of hard bargaining you own the chair with three legs. You set it down against the first tree beside somebody tired, and there it stands perfectly well.",
+      "memories": [
+       "MARKET"
+      ]
+     },
+     "setback": {
+      "text": "He is better at this than you are. In the end you own a kite with no tail, and he owns your second-best socks. The kite flies all the same, in circles, and very happily.",
+      "memories": [
+       "MARKET"
+      ]
+     }
+    },
+    {
+     "id": "d",
+     "text": "Leave something of yours here, on purpose",
+     "result": {
+      "text": "Not the parcel. The other thing, the one you have been going to finish for years and never even liked. You hang it on a hook yourself. Somebody here will love it. The walk back is noticeably shorter.",
+      "memories": [
+       "MARKET"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

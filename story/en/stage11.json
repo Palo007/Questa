@@ -1,0 +1,318 @@
+{
+ "scenes": [
+  {
+   "id": "s11_out",
+   "title": "The Lantern Goes Out",
+   "text": "On the moor, half a day from home, the lantern goes out. There is no storm, and no enemy. You have done nothing wrong. It was burning, and now there is one red spark on the wick, and a thread of smoke, and the three leaves on the handle hang down. The jar at your back has gone dim, and so has the small light at your heel. This happens. People do not mention it, because each of them thinks that it only ever happened to them.",
+   "picture": "art_scene_s11_out",
+   "pictureAlt": "A lantern whose flame has just gone out, standing on a dark moor with one red spark on its wick",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Sit down in the dark",
+     "result": {
+      "text": "The ground is wet, it stays dark, and nothing whatever comes of it. After a while you can tell the sky from the moor. After another while there are stars. They were there before. It had been too bright for them."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Feel for the wick",
+     "roll": {
+      "virtue": "grit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "It is still warm. You hold your hand round it and only keep the wind off. The spark does not get any bigger. But it does not get smaller, and you can do this for a long time."
+     },
+     "cost": {
+      "text": "You burn your finger, and have never been so pleased about a burn. So there is something there. You tear a strip off your shirt and lay it round the lantern like a scarf."
+     },
+     "setback": {
+      "text": "You find the wick, the matches and a puddle, in the wrong order. For a while you say things to the moor, which has heard worse. Then you sit down and take the lantern between your knees."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Call out",
+     "roll": {
+      "virtue": "heart",
+      "target": 9
+     },
+     "triumph": {
+      "text": "\"I am here!\" you call, which is not quite the same as \"help\", but closely related. Nothing. Then, from very far away and as thin as a thread, somebody calls back: \"Where is here?\""
+     },
+     "cost": {
+      "text": "The first time you call so softly that it would not disturb anyone. The second time it carries right across the moor. A dog barks, a shutter bangs. So there is still a somewhere."
+     },
+     "setback": {
+      "text": "What comes out is a croak. A frog answers, and then another, and in the end the entire moor is croaking. You did not get any help, but nobody could call it silent out here now."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Go on without a light",
+     "requires": {
+      "cls": "Warrior"
+     },
+     "lockedHint": "Needs the back of a Warrior",
+     "result": {
+      "text": "You do not have to see the road. You have to take one step, and there is a stone under it, and then one more. Nothing gets any brighter. You are afraid, and you are walking. It turns out that a person can do both."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s11_words",
+   "title": "Your Own Words",
+   "text": "By the road stands a bare thorn bush, and two things are turning in the wind on one of its branches: your brass tag and your strip of cloth. They must have caught there when you felt your way past in the dark. You hold them close to the last red spark, and can just read them. \"{want}.\" So that is what it was, that morning at breakfast. \"If {wardIf}, then {wardThen}.\" It is your own writing. It looks like the writing of somebody who had slept better.",
+   "picture": "art_scene_s11_words",
+   "pictureAlt": "A brass tag and a strip of cloth hanging from a bare thorn branch at night, above a dark lantern",
+   "inputs": [
+    {
+     "key": "want2",
+     "prompt": "And what do you want now? Your old words may stay, too.",
+     "default": "the same, only braver",
+     "maxLength": 40
+    }
+   ],
+   "choices": [
+    {
+     "id": "a",
+     "text": "It is still true",
+     "result": {
+      "text": "You read it again, word by word. It is still true, and some of it is truer than it was at breakfast. You tie the tag back onto the handle of a dark lantern. It is odd how much more like a lantern it looks."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Write it new",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "The spark gives just enough light for one line: \"{want2}.\" You do not cross out the old one. The two of them stand there one below the other, like people who are related."
+     },
+     "cost": {
+      "text": "You write it in the dark, and it lands right on top of the old words. In the morning you will see that you can read them both: what it said before, and \"{want2}\"."
+     },
+     "setback": {
+      "text": "The charcoal breaks at the first letter, so you have to say it out loud: \"{want2}.\" There is nobody out here to hear it except you. That turns out to be the person it was meant for."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Laugh about it",
+     "roll": {
+      "virtue": "heart",
+      "target": 7
+     },
+     "triumph": {
+      "text": "You read it out in the voice of your left knee. It is not a good joke. But it is yours, and it is dark, and you are laughing out loud on a moor at night. The spark jumps, and glows a little redder."
+     },
+     "cost": {
+      "text": "It begins as a laugh, turns into something else in the middle, and at the end it is a laugh again. You wipe your nose on the ward. Cloth is cloth."
+     },
+     "setback": {
+      "text": "You try, and it sounds like a gate. The bush shakes in the wind, and all the drops on it go down your neck at once. All right. That was funny."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Read it in the puddle",
+     "requires": {
+      "cls": "Mage"
+     },
+     "lockedHint": "Needs the eyes of a Mage",
+     "result": {
+      "text": "In the puddle the letters run backwards, so you begin at the end. There you see who carried this all the way here: over the rope, past the chair, through the felt. That person is looking up at you out of the water."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s11_lights",
+   "title": "Who Comes with a Light",
+   "text": "Over the hill comes a light. Then a second, and a third, and then it is a whole line of them, swaying the way lanterns do when the people carrying them are in a hurry and do not want it to show. All this time you thought that you were fetching a light for other people. Now you do not quite know what to do with your face. Marrin is there, counting heads out loud. \"Only so that nobody gets lost.\" The woman from the inn is wearing her jumper.",
+   "picture": "art_scene_s11_lights",
+   "pictureAlt": "A long line of lanterns coming over a dark hill, carried by people in silhouette, with a small fox in front",
+   "also": [
+    {
+     "requires": {
+      "memory": "LAMP"
+     },
+     "text": "Perrin has come in slippers, carrying the flame you once shared. It has burned down to almost nothing. It is here, though."
+    },
+    {
+     "requires": {
+      "memory": "BREAD"
+     },
+     "text": "Ysolde has brought bread, naturally. She puts the end of a loaf in your hand. \"There is salt in it,\" she says, as if that explained everything."
+    },
+    {
+     "requires": {
+      "memory": "GUEST"
+     },
+     "text": "At the back somebody in a slate blue travelling coat holds up a lantern that was cold when you first saw it. \"I stopped saving it,\" says the stranger."
+    },
+    {
+     "requires": {
+      "memory": "TRUTH"
+     },
+     "text": "Something jingles. The Keeper bends down and looks at your spark for a long time. \"Well,\" she says. \"That is an inch.\""
+    },
+    {
+     "requires": {
+      "memory": "FOX"
+     },
+     "text": "The fox, which has been gone since dusk, sits down in front of you as if it had arranged all this. It does not deny it."
+    }
+   ],
+   "choices": [
+    {
+     "id": "a",
+     "text": "Say what has happened",
+     "roll": {
+      "virtue": "heart",
+      "target": 7
+     },
+     "triumph": {
+      "text": "\"It has gone out,\" you say. Nobody is shocked. \"Mine did, in March,\" says the woman from the inn. \"Mine on Thursday.\" It goes all the way round, like a plate. You were the only one who had not known."
+     },
+     "cost": {
+      "text": "\"It has only just,\" you begin, and \"a moment ago it was still,\" and Marrin puts a hand on your arm. \"It does not matter in the least,\" says Marrin, who owns four notebooks full of things that matter."
+     },
+     "setback": {
+      "text": "Not a word will come out. Somebody takes the lantern from you, somebody lays a coat round you, and somebody else starts a long and quite unnecessary story about a herring, so that nobody has to look at you."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Go to meet them",
+     "roll": {
+      "virtue": "grit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "You walk towards them in the dark, and they walk towards you in the light. Somewhere in the middle you are standing in it. It was no more than ten steps, but they were yours."
+     },
+     "cost": {
+      "text": "The bog keeps one of your boots, and you arrive in the other. Nobody remarks on it. Somebody has brought a pair of dry socks, as if it had been written down somewhere that you would need them."
+     },
+     "setback": {
+      "text": "You go into the bog up to your belt. It takes four lanterns, a rope and a great many opinions to get you out. You have not laughed like this since you left. Nor, by the look of it, have they."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Count the lights",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "You make it eleven. \"Twelve,\" says Marrin. You count again: eleven. Marrin points at the lantern in your own hand, where something is still red. Marrin has lost count once this year, and is not going to do it again tonight."
+     },
+     "cost": {
+      "text": "You get as far as nine, and then every lantern has a ring round it, and after that there are too many. \"Enough,\" says Marrin. It is the best number you have ever heard Marrin say."
+     },
+     "setback": {
+      "text": "They will not keep still. Marrin offers to help, loses count as well, and is almost indecently happy about it. In the end you both agree on \"several\"."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Stay where you are and let them come",
+     "result": {
+      "text": "You sit down on a stone and make room, left and right. One after another they squeeze in, until it is warm. With so many lanterns there, one could forget that yours is out. Nobody forgets it. They wait with you."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s11_breath",
+   "title": "One Breath",
+   "text": "They have put their lanterns down in a ring, and nobody speaks. You could light yours at any one of them, and nobody would think less of it. But there is still that spark on your wick, a single one, and it has come with you all the way from the valley. You kneel down. Your breath mists the glass. One is enough now, and it need not be a big one. Who is it for, once it burns?",
+   "picture": "art_scene_s11_breath",
+   "pictureAlt": "A red spark on a lantern wick behind misted glass, and a first small tongue of flame rising from it",
+   "choices": [
+    {
+     "id": "a",
+     "text": "For the lane",
+     "roll": {
+      "virtue": "heart",
+      "target": 7
+     },
+     "triumph": {
+      "text": "\"For the lane,\" you say, and breathe. The spark thinks about it. Then it stands up, small and yellow, with a whole street of windows in it. Behind you somebody begins very quietly to count the houses.",
+      "memories": [
+       "BREATH"
+      ]
+     },
+     "cost": {
+      "text": "You breathe too hard. It ducks, and everybody holds their breath. Then it comes up again at the edge of the wick, crooked and thoroughly alive. \"For the lane,\" they all say, not quite together.",
+      "memories": [
+       "BREATH"
+      ]
+     },
+     "setback": {
+      "text": "It goes out. Then there are a dozen hands with a dozen flames, and you light it at all of them at once. It is the same flame. Every one of them had it from somebody who had it from somebody.",
+      "memories": [
+       "BREATH"
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "text": "For the next one who stands here",
+     "roll": {
+      "virtue": "grit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "When it burns you light a second one from it and hang it in the thorn bush, for somebody who will think that this has only ever happened to them. You tie it on so that it will last a winter.",
+      "memories": [
+       "BREATH"
+      ]
+     },
+     "cost": {
+      "text": "It takes four breaths and a cramp in your leg. Then there are two, yours and the one in the bush. The wind tries yours, and then the other. Then it goes to look for somebody else.",
+      "memories": [
+       "BREATH"
+      ]
+     },
+     "setback": {
+      "text": "The first one goes out, and the second. The third you light at Marrin's lantern, and you sit by the bush until it has got used to the place. Nobody says that it is getting late.",
+      "memories": [
+       "BREATH"
+      ]
+     }
+    },
+    {
+     "id": "c",
+     "text": "For {nemesis}",
+     "requires": {
+      "memory": "SPARED"
+     },
+     "lockedHint": "Needs a memory you do not have",
+     "result": {
+      "text": "\"For {nemesis},\" you say, and it grows very quiet. The flame comes at once. Far off in the hills there is another light, large and shy, and it has been there for some time. You lift your lantern. After a moment it lifts its own.",
+      "memories": [
+       "BREATH"
+      ]
+     }
+    },
+    {
+     "id": "d",
+     "text": "Breathe, and wait",
+     "result": {
+      "text": "You breathe on it, very gently, and want nothing from it. One. Two. And there it is, as if it had only closed its eyes for a moment. The three leaves on the handle stand up. Nobody claps. Somebody sniffs.",
+      "memories": [
+       "BREATH"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

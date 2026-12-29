@@ -1,0 +1,364 @@
+{
+ "scenes": [
+  {
+   "id": "s7_pack",
+   "title": "What You Packed",
+   "text": "Past the market the trees stop, and the road runs down to a black, still lake. On the other side there is nothing at all, only grey. So you do what people do at such a place. You spread out a blanket and lay everything you own on it, in rows: a coil of rope, a loaf from the inn, the strip of cloth, the brass tag. In the middle goes the parcel: \"{want}\". Somewhere in the hedge a small voice asks what you will do if it rains.",
+   "picture": "art_scene_s7_pack",
+   "pictureAlt": "An open travelling pack on a wool blanket, with a rope, a loaf, a stone, a strip of cloth, a brass tag and a key laid out in rows",
+   "also": [
+    {
+     "requires": {
+      "memory": "STONE"
+     },
+     "text": "At the end of the last row lies a small stone from the road. It has seen no sun all day, and it is warm all the same."
+    }
+   ],
+   "show": "items",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Take out what you only carry in case",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "Three things go: the second kettle, a spare spare sock, and a list of people who might be cross with you. You leave them at the roadside for somebody more worried. The pack sighs when you lift it."
+     },
+     "cost": {
+      "text": "You take out six things and put four back. One of them is a doorknob. You could not say why, and the doorknob is no help, but the strap has stopped cutting into your shoulder."
+     },
+     "setback": {
+      "text": "You weigh and compare until it is dark, and your things cover half the meadow. In the morning the dew has been at them. Whatever is still dry comes with you. That does settle it."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Sew the ward into the lining",
+     "roll": {
+      "virtue": "grit",
+      "target": 7
+     },
+     "triumph": {
+      "text": "Small stitches, all the way round: \"If {wardIf}, then {wardThen}.\" Now it lies flat against your back, where it cannot be left behind or lent to anyone. When you shrug, you can feel it."
+     },
+     "cost": {
+      "text": "You sew it in very firmly, together with your own sleeve. Unpicked and sewn again, it sits a little crooked. It turns out that it says exactly the same thing crooked."
+     },
+     "setback": {
+      "text": "The needle finds your thumb more often than the cloth. In the end the ward hangs on by three stitches and a fish hook. You say it aloud to make sure, \"{wardThen}\", and it still works."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Pack it all again and carry everything",
+     "roll": {
+      "virtue": "might",
+      "target": 11
+     },
+     "triumph": {
+      "text": "You get up under it like a barn door coming off its hinges, and you stay up. After a hundred steps you have the trick of it. After a thousand you are whistling. Nothing has been left behind."
+     },
+     "cost": {
+      "text": "You get as far as the first bend. There you go through it all again, sitting down, and the second kettle stays on a fence post. Somebody will be glad of it, you tell yourself, and somebody is."
+     },
+     "setback": {
+      "text": "The strap tears, and everything rolls down to the lake by the shortest way. You go after it. That saves you an hour of path, all told, and you learn that the loaf floats."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Read what each thing remembers",
+     "requires": {
+      "cls": "Mage"
+     },
+     "lockedHint": "Needs the eyes of a Mage",
+     "result": {
+      "text": "You lay your hand on them, one after another. The rope remembers a river, the loaf an oven, the brass tag a breakfast table. The parcel remembers you, a good deal younger, tying the string. You put it in last, on top."
+     }
+    },
+    {
+     "id": "e",
+     "text": "Pack it the way it was, and go",
+     "result": {
+      "text": "You know where everything is, even what is in the wrong place. It is not a good order, but it is yours, and your hand can find the matches in it in the dark."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s7_map",
+   "title": "The Map Fills In",
+   "text": "On a flat rock by the water you unfold the sheet the Keeper tucked into your pack. It was blank when you got it. Now the left half is full. A road winds across it, past small lit houses, over a river on a single rope, and every bit of it is a day on which you finished something. The ink at the near end is still wet. The right half is white, and it stays white however long you look at it.",
+   "picture": "art_scene_s7_map",
+   "pictureAlt": "A sheet of paper on a rock at dusk, its left half covered by a painted winding road, its right half still white",
+   "show": "helpers",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Fold it so that somebody else can read it",
+     "roll": {
+      "virtue": "heart",
+      "target": 7
+     },
+     "triumph": {
+      "text": "Beside the bad places you write what they are really like, and beside the good ones where to sit. Now it is a map for two. Folded, it fits any pocket, and the road shines through the paper.",
+      "items": [
+       "road_sheet"
+      ]
+     },
+     "cost": {
+      "text": "You explain so much that there is more writing than road. A walker coming the other way reads it to the end, laughing, and asks whether they might copy out the part about the chair.",
+      "items": [
+       "road_sheet"
+      ]
+     },
+     "setback": {
+      "text": "You fold it wrong. Everybody folds it wrong. After the ninth try it is as thick as a loaf, with your own village on the outside. So at least people will know where to bring it back.",
+      "items": [
+       "road_sheet"
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "text": "Work out how far it still is",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "You measure with the string from the parcel, first from your door to here, then from here on. The second piece is shorter. You measure again, and it is still shorter. The knot you tie afterwards is rather casual.",
+      "items": [
+       "road_sheet"
+      ]
+     },
+     "cost": {
+      "text": "You do the sum twice and get two answers, one for a person who sleeps and one for a person who does not. You take the one who sleeps. It is about a Tuesday longer.",
+      "items": [
+       "road_sheet"
+      ]
+     },
+     "setback": {
+      "text": "The white half has no scale. For some time you have been measuring your own thumb. What you do know now, to the exact thumb, is how far you have come. That was not the question.",
+      "items": [
+       "road_sheet"
+      ]
+     }
+    },
+    {
+     "id": "c",
+     "text": "Draw in the bad days too",
+     "result": {
+      "text": "There were some. You find them by the gaps, and draw them small and grey, each with a bench beside it. It takes nothing away from the road. If anything, one can see at last how it got from here to there.",
+      "items": [
+       "road_sheet"
+      ]
+     }
+    },
+    {
+     "id": "d",
+     "text": "Leave the right half white",
+     "result": {
+      "text": "You hold it up against the far shore. It is much the same white. So that is not a wall over there, only a part that nobody has drawn yet. You roll up the sheet and take it with you.",
+      "items": [
+       "road_sheet"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "s7_boathouse",
+   "title": "The Locked Boathouse",
+   "text": "There is one way across, and it is shut up in an old boathouse at the end of a jetty. The lock on the door is as big as a loaf. Under the door lies a thin line of warm light, although nobody has crossed the dust on the step in years. You stand in front of it for quite some time. You know this kind of standing. You have done it in front of the parcel.",
+   "picture": "art_scene_s7_boathouse",
+   "pictureAlt": "An old boathouse on a black, still lake, with a heavy lock and a line of warm light under the door",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Knock",
+     "roll": {
+      "virtue": "heart",
+      "target": 9
+     },
+     "triumph": {
+      "text": "You knock, feel foolish, and knock again. \"Coming,\" says somebody, and there are slippers, and a bolt. Behind the door stands nobody. Only a lamp, a small boat, and on the bow, half painted, your name."
+     },
+     "cost": {
+      "text": "Nobody comes. So you tell the door why you need to get across. It takes a while and becomes rather honest. By the end the old hasp has slipped out of the wood, and inside lies a boat with half your name on it."
+     },
+     "setback": {
+      "text": "You knock so politely that only a duck comes out, underneath. It shows you how it gets in. That way is low, wet and undignified, and at the end of it lies a boat with half your name on it."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Pick the lock",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "The lock is there to be looked at. Its screws are on the outside. Four turns, and there is a lamp, a boat, and a pot of paint with the brush still soft. Somebody got as far as the middle of your name."
+     },
+     "cost": {
+      "text": "After an hour the lock gives way, and so does your last good needle. Inside lies a boat with half your name on the bow. For the other half there is some paint left, if you scrape."
+     },
+     "setback": {
+      "text": "The lock wins. You lean against the wall to think, and the wall, which is much older than the lock, lets you in. There is a lamp. There is a boat. Half your name is on it."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Swim round to the water side",
+     "roll": {
+      "virtue": "might",
+      "target": 7
+     },
+     "triumph": {
+      "text": "The lake is so cold that it leaves no room for worrying. Three strokes, a post, an open gate. Inside it is dry and warm, and there lies a boat with your name on it, as far as it goes."
+     },
+     "cost": {
+      "text": "You get round. Your boots, which you were holding over your head, get round a little later by themselves. Lamplight, a small boat, and on the bow in careful letters the first half of your name."
+     },
+     "setback": {
+      "text": "You swim round the wrong hut, and then round the right one. When you crawl out between the posts there is a towel on a nail, a lamp, a boat with half your name, and nobody to be embarrassed in front of."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Try the Spare Key",
+     "requires": {
+      "item": "ferry_key"
+     },
+     "lockedHint": "Needs something you do not carry",
+     "result": {
+      "text": "It turns at once, with a small, satisfied click. So this is what you have been standing outside. Inside burns a lamp, and beside the lamp lies a small boat. On its bow is your name, painted as far as the middle."
+     }
+    },
+    {
+     "id": "e",
+     "text": "Simply push the door",
+     "result": {
+      "text": "It opens. The lock has been hanging there all these years without being locked, and everybody has looked at the lock. Inside, a lamp, a boat, and on the bow your name, painted as far as the middle."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s7_lastlamp",
+   "title": "The Last Lamp Before the Dark",
+   "text": "You row across under half a name. On the far shore the road goes on for three steps, and then into a wall of grey. Right in front of it stands an iron lamp post, the last one, and its light makes a small round island. Hundreds of ribbons and notes are tied to it, one from everybody who ever stood here. A bit of string has been left over for you.",
+   "picture": "art_scene_s7_lastlamp",
+   "pictureAlt": "A lone lamp post at the edge of a wall of grey haze, hung with ribbons and notes",
+   "inputs": [
+    {
+     "key": "note",
+     "prompt": "What do you write on yours? One line.",
+     "default": "I was here, and I went on.",
+     "maxLength": 60
+    }
+   ],
+   "also": [
+    {
+     "requires": {
+      "memory": "GUEST"
+     },
+     "text": "One ribbon is slate blue, torn off a travelling coat. \"I will light it on the way back,\" it says. You know that coat. It has slept beside your stove."
+    }
+   ],
+   "choices": [
+    {
+     "id": "a",
+     "text": "Read all the others first",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "\"What if I can't,\" says the first. \"What if I can't,\" says the second. They all begin like that, in four hundred handwritings. And every one is tied to the far side of the post, on the way in.",
+      "memories": [
+       "LASTLAMP"
+      ]
+     },
+     "cost": {
+      "text": "It takes until midnight. You learn eleven spellings of \"afraid\", one good recipe for dumplings, and that nobody who stood here ever thought they were the right person for it. Then you tie on yours.",
+      "memories": [
+       "LASTLAMP"
+      ]
+     },
+     "setback": {
+      "text": "The wind keeps turning them, so that you only get halves: \"if only the\", \"tell her I\", \"my left boot\". You tie the loose ones down properly, and yours among them. The next reader will have it easier.",
+      "memories": [
+       "LASTLAMP"
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "text": "Trim the lamp for whoever comes next",
+     "roll": {
+      "virtue": "grit",
+      "target": 7
+     },
+     "triumph": {
+      "text": "You clean the glass, cut the wick and fill up the oil, and the island grows by two steps. Whoever stands here next will not know that it was ever smaller. You find that you like that.",
+      "memories": [
+       "LASTLAMP"
+      ]
+     },
+     "cost": {
+      "text": "For want of a rag you use your scarf. Now the lamp gleams, and the scarf never will again. You put it back on. It smells of lamp, and that turns out to be good company.",
+      "memories": [
+       "LASTLAMP"
+      ]
+     },
+     "setback": {
+      "text": "You put it out by mistake. For the length of one breath it is darker than you have ever known it. Then you light it again from your own lantern, with quite steady hands. So that is what it is like.",
+      "memories": [
+       "LASTLAMP"
+      ]
+     }
+    },
+    {
+     "id": "c",
+     "text": "Tie yours on and go in at once",
+     "roll": {
+      "virtue": "might",
+      "target": 9
+     },
+     "triumph": {
+      "text": "The road has three steps left, and you take four. The grey is cold on your face, and then it is only weather. Behind you the lamp swings, as if somebody had patted it on the back.",
+      "memories": [
+       "LASTLAMP"
+      ]
+     },
+     "cost": {
+      "text": "You go in at such a run that you come out again, facing the lamp. The second time you go slowly and count your steps. There is a road under there. You can feel it through your boots.",
+      "memories": [
+       "LASTLAMP"
+      ]
+     },
+     "setback": {
+      "text": "For quite a while you stand with one foot inside. That is half. Then you fetch the other foot. Nobody is watching but four hundred notes, and they have all stood like that.",
+      "memories": [
+       "LASTLAMP"
+      ]
+     }
+    },
+    {
+     "id": "d",
+     "text": "Tie yours on, at eye level",
+     "result": {
+      "text": "\"{note}\" It flutters between two others, one from a cook and one, by the seal, from a queen, and they say much the same. You take a step back and read yours as if somebody had left it here for you.",
+      "memories": [
+       "LASTLAMP"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,333 @@
+{
+ "scenes": [
+  {
+   "id": "s10_way",
+   "title": "Not the Way You Came",
+   "text": "At the foot of the mountain the road forks. One way is the old one, wide and straight, with ruts so deep that your feet would find it in their sleep. The other is narrow and has small white flowers in the middle, so nobody has walked on it this year. Both of them go home. The arms of the signpost have been worn quite blank. You have a flame in your lantern, a light in a jar, and a parcel you could open any time now.",
+   "picture": "art_scene_s10_way",
+   "pictureAlt": "A crossroads at dawn with a blank signpost, one wide road with deep ruts and one narrow path with white flowers",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Take the new path",
+     "roll": {
+      "virtue": "might",
+      "target": 9
+     },
+     "triumph": {
+      "text": "Brambles, a bog, a fallen tree, another fallen tree. You go through like a cart. When you look round, there is a path behind you, and it is as wide as you are. You walked round every one of the flowers."
+     },
+     "cost": {
+      "text": "You get through, and one of your sleeves does not. One and a half, then. You know somebody at a market who would turn the tag over and call that progress."
+     },
+     "setback": {
+      "text": "After an hour of brambles you come out again at the signpost, from the other side. It is blank on this side too. You have a drink of water and go back in through your own hole. That is much quicker."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Take the old road, with new eyes",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "The ruts are deep, so you walk on the strip between them. It is a hand wide, and it is another road. From up here you can see where everybody slips in, and all the places where one could get out."
+     },
+     "cost": {
+      "text": "You see a great many things you never noticed. What you do not see is the ditch. It has been there every time, and every time you thought that it was you. Now you know."
+     },
+     "setback": {
+      "text": "Your feet know the way so well that they go without you. You wake up a mile further on, deep in the rut, whistling the old tune. You climb out, and whistle something else."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Let the fox choose",
+     "requires": {
+      "memory": "FOX"
+     },
+     "lockedHint": "Needs a memory you do not have",
+     "result": {
+      "text": "It sits down at the fork and thinks. Then it goes neither left nor right, but through the hedge in between, stops, looks over its shoulder and waits. By now you know how this goes. You duck."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Read which path is walked by night",
+     "requires": {
+      "cls": "Ranger"
+     },
+     "lockedHint": "Needs the eyes of a Ranger",
+     "result": {
+      "text": "Hedgehog, badger, hare: all of them on the narrow one, and all down towards the water. Nobody who lives here uses the wide road. You go with the ones who know, close to the edge, where the ground is firm."
+     }
+    },
+    {
+     "id": "e",
+     "text": "Go where there is smoke",
+     "result": {
+      "text": "Beside the narrow path, about an hour away, somebody has lit a fire. That is reason enough. It turns out to be a charcoal burner with too much soup, who has been hoping since noon that the flowers would not put people off."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s10_keep",
+   "title": "What You Keep",
+   "text": "At the ford a raft is waiting. On the bank stands everything you have learned to do since you left your gate, stacked and tied with string: early mornings, evening walks, a list, a list of lists. On the raft somebody has nailed a board. \"THREE,\" it says, and underneath, in smaller letters: \"The rest can walk.\" So nothing gets thrown away here. You only have to say which ones are to come with you when there is no road any more to hold them together.",
+   "picture": "art_scene_s10_keep",
+   "pictureAlt": "A small raft at a river ford, with bundles, a clock and lanterns sorted into two heaps on the bank",
+   "inputs": [
+    {
+     "key": "kept",
+     "prompt": "Three that stay. The first:",
+     "default": "a glass of water in the morning",
+     "maxLength": 40,
+     "pick": "habits"
+    },
+    {
+     "key": "kept2",
+     "prompt": "The second:",
+     "default": "ten minutes on foot",
+     "maxLength": 40,
+     "pick": "habits"
+    },
+    {
+     "key": "kept3",
+     "prompt": "The third:",
+     "default": "the lamp out on time",
+     "maxLength": 40,
+     "pick": "habits"
+    }
+   ],
+   "choices": [
+    {
+     "id": "a",
+     "text": "Put those three on board and push off",
+     "result": {
+      "text": "\"{kept}.\" \"{kept2}.\" \"{kept3}.\" A lantern for each of them, and the raft lies in the water quite level. The others stand under the tree and wave. Some of them, you can tell, will follow on their own.",
+      "memories": [
+       "KEPT"
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "text": "Weigh each one in your hand first",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "The big ones weigh next to nothing, and the small ones are remarkably heavy. So it was the small ones that carried you, and not the other way about. \"{kept}\" goes in the middle, where it stays dry.",
+      "memories": [
+       "KEPT"
+      ]
+     },
+     "cost": {
+      "text": "You ask each of them: \"Do I do you, or do I only own you?\" Two of them look at the ground. That is an answer. It takes until evening, but afterwards the raft does not wobble at all.",
+      "memories": [
+       "KEPT"
+      ]
+     },
+     "setback": {
+      "text": "You take one off, put one on, and take one off. Meanwhile the raft has quietly floated away, with exactly three on it. You wade after it. When you look closely, they are the right ones.",
+      "memories": [
+       "KEPT"
+      ]
+     }
+    },
+    {
+     "id": "c",
+     "text": "Thank the ones that stay behind",
+     "roll": {
+      "virtue": "heart",
+      "target": 9
+     },
+     "triumph": {
+      "text": "You go from one to the next and shake hands, where there are hands. One was only ever meant for the winter. One really belonged to somebody else. You would not be at this river without them, and you tell them so.",
+      "memories": [
+       "KEPT"
+      ]
+     },
+     "cost": {
+      "text": "One of them clings to your leg. You talk it over. In the end you agree on Sundays. It hops up onto a tree stump and begins at once to practise waiting.",
+      "memories": [
+       "KEPT"
+      ]
+     },
+     "setback": {
+      "text": "It was going to be a quick thank-you. Then you are sitting under the tree with all of them, telling old stories, and it gets dark. Nobody is sorry about that. The raft waits. It is good at it.",
+      "memories": [
+       "KEPT"
+      ]
+     }
+    },
+    {
+     "id": "d",
+     "text": "Let the small light go first",
+     "result": {
+      "text": "\"{companion},\" you say, and point. There was no need. It has been on board for some time and has made room beside it. You put the others next to it, and it looks them over like somebody about to share a tent.",
+      "memories": [
+       "KEPT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "s10_rival",
+   "title": "The Rival, Sitting Down",
+   "text": "On a stone by the road sits somebody with a copper plait. The boots are muddy, and the notebook is shut. \"I have lost count,\" says Marrin. \"At four hundred thousand and something. A bird flew up. I was going to start again. And then I thought...\" That is as far as it goes. The stone beside it is flat, and free. The sun is low. You realise that until now you have mostly seen Marrin from behind.",
+   "picture": "art_scene_s10_rival",
+   "pictureAlt": "A walker with a copper plait resting on a roadside stone in the evening sun, a closed notebook on muddy knees",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Sit down on the other stone",
+     "result": {
+      "text": "For a long time neither of you says anything. \"A lark,\" says Marrin. And later, \"Another one.\" You wait for the number, but it does not come. It was only a lark, and then another one."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Share your boot grease",
+     "roll": {
+      "virtue": "heart",
+      "target": 7
+     },
+     "triumph": {
+      "text": "You do the left ones and Marrin does the right ones. \"How far was it, for you?\" asks Marrin. You do not know. \"Nor do I,\" says Marrin, for the very first time, and seems to be trying out how it sounds."
+     },
+     "cost": {
+      "text": "There is enough for three boots. So each of you has a shiny one, and the third you share out as best you can. You look like two people who got dressed in the dark, and walk on in step, by accident."
+     },
+     "setback": {
+      "text": "The tin has been in your pack next to the cheese. Marrin smells it, and something happens to that tidy face. It takes you a moment to be sure that it is laughing."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Offer a race to the next tree",
+     "roll": {
+      "virtue": "might",
+      "target": 9
+     },
+     "triumph": {
+      "text": "\"Which tree?\" asks Marrin, already running. You get there together, and quarrel about it, each in favour of the other. Nobody writes it down. So the two of you will just have to remember it."
+     },
+     "cost": {
+      "text": "Marrin is letting you win. You notice, and stop one step before the tree. Marrin stops too. You might both be standing there still, if it had not begun to rain."
+     },
+     "setback": {
+      "text": "You fall over a root, and Marrin falls over you. From underneath it is a beautiful tree. \"Four hundred thousand and something,\" says Marrin, up into the leaves. \"And one.\""
+     }
+    },
+    {
+     "id": "d",
+     "text": "Show your worst week on the sheet",
+     "requires": {
+      "item": "road_sheet"
+     },
+     "lockedHint": "Needs something you do not carry",
+     "result": {
+      "text": "You put your finger on it: small, grey, nothing in it. \"And then?\" asks Marrin. You move your finger along by an inch, to where the road goes on. Marrin looks at that inch for a long time. \"I always tore those pages out.\""
+     }
+    }
+   ]
+  },
+  {
+   "id": "s10_river",
+   "title": "The River from the Other Side",
+   "text": "The gorge, the one fat rope, the loud river. You know this place, only the other way round. Over there is the jetty, very small, with the upturned boat and a fire on the beach. On this side somebody has begun to tie planks along the rope, and got as far as the seventh. You remember standing over there, looking at that rope, and thinking that somebody really ought to do something about it. Beside you lies a heap of wood.",
+   "picture": "art_scene_s10_river",
+   "pictureAlt": "A river gorge with one rope and the first few planks tied to it, and a tiny jetty and a beach fire on the far side",
+   "also": [
+    {
+     "requires": {
+      "memory": "FOX"
+     },
+     "text": "Over there the mooring net still hangs on its post. The fox gives it a long look across the whole width of the river, and then sits down behind your legs."
+    }
+   ],
+   "choices": [
+    {
+     "id": "a",
+     "text": "Tie a second rope to hold on to",
+     "roll": {
+      "virtue": "grit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "One to walk on, and one for your hand. It takes two days and every knot you learned by the river. Then you walk across upright, with the lantern in your free hand. That was all that had ever been missing."
+     },
+     "cost": {
+      "text": "The knots slip, you tie them again, and they slip again. Then somebody shouts across the water, \"Under, not over!\", and there is a jingling of keys. After that they hold."
+     },
+     "setback": {
+      "text": "The rope falls into the river, and you are still holding the other end. The river is as cold as it looks, and only waist deep. At least the next one to fall in will have something to climb out by. You tie it there."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Hang up a bell for the next one",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "A bell on either bank, and a line between. One pull: somebody is here. Two pulls: somebody is coming. You try it once. On the far side an old woman gets up from her boat, looks across for a while, and pulls twice."
+     },
+     "cost": {
+      "text": "It is an old cooking pot, and that is what it sounds like. You ring it anyway. On the beach somebody shades her eyes with her hand and rings back, so firmly that the pot comes off."
+     },
+     "setback": {
+      "text": "You build something with three pulleys. It rings when the wind blows, when a gull lands, and when nobody is there. You take two of the pulleys out. Now it rings when somebody pulls."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Lay the planks",
+     "roll": {
+      "virtue": "might",
+      "target": 11
+     },
+     "triumph": {
+      "text": "You carry one, lay it and tie it down, standing on the one before. When you set down the last, you are on the other bank. You have walked across the river without once having had to cross it."
+     },
+     "cost": {
+      "text": "The wood runs out three steps before the end. You jump, and it is quite a jump for somebody carrying a fire. But whoever comes next will have three steps of rope to cross, and not thirty."
+     },
+     "setback": {
+      "text": "You lay them crooked, they sway, and every one makes a different noise when you tread on it. It is more of an instrument than a bridge. The same evening people walk across it, some of them twice."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Take somebody across",
+     "roll": {
+      "virtue": "heart",
+      "target": 7
+     },
+     "triumph": {
+      "text": "Towards evening a walker comes who has never crossed. You explain nothing. You take the pack, go in front, and say what the next step is, each time. On the jetty the walker looks back, astonished at who did that."
+     },
+     "cost": {
+      "text": "It is a grandmother with a goose. The goose goes first. You arrive with a bitten ear, and by way of thanks you are given an egg and the exact way to your own village."
+     },
+     "setback": {
+      "text": "Halfway across you are both hugging the rope while the river makes remarks. \"Is it always like this?\" asks the other. \"Yes,\" you say. \"And then it is over.\" And then it is."
+     }
+    },
+    {
+     "id": "e",
+     "text": "Lay one plank, and tie it well",
+     "result": {
+      "text": "It does not have to be finished by you. One plank and two good knots: that is one step less for everybody after you. The rest you cross on the rope. Behind you, somebody has picked up the next plank."
+     }
+    }
+   ]
+  }
+ ]
+}

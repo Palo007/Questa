@@ -1,6 +1,6 @@
 // ============================================================================
 // lantern-store.js - where the shared story game is kept, and the counting call
-// build: v2026.12.29-2330   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-0029   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // The app gives everything it knows through use(host); no app globals here.
 //   events({from}) -> promise of log records, null when the read failed

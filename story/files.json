@@ -2,13 +2,13 @@
  "files": [
   {
    "path": "story/en/book.json",
-   "size": 2817,
-   "sha256": "78af02171dceb02d53969f5acb5391786e13bf97ddb22f0b62309da375315f82"
+   "size": 8606,
+   "sha256": "7d2d772cfa032a9b38c3f3b63b6dff441027f8c42e5c67b76e7e653f4caf9ccd"
   },
   {
    "path": "story/en/extras.json",
-   "size": 3611,
-   "sha256": "306b85448ba44c12cc3e2478bad8a4daf20fb3f2e07bfb06ff646d01b097cd75"
+   "size": 3666,
+   "sha256": "a8e27cb5c4312fceea19156729424cbb2fcbdad0eaf0e4b06d3593a0fe920977"
   },
   {
    "path": "story/en/gear.json",
@@ -22,13 +22,28 @@
   },
   {
    "path": "story/en/shades.json",
-   "size": 7197,
-   "sha256": "69af4068101291445faa87560e938217d1158188c0bc76289d506e9b001e5445"
+   "size": 14988,
+   "sha256": "f23f89ffb0e80bcb6fb54322826409dfcca551bb74d604ceee89d89f5e177a23"
   },
   {
    "path": "story/en/stage1.json",
    "size": 10845,
    "sha256": "e5b703697a323beb5eb265b47c6b51228dce1d58fc87397a6f3ee10689ae574c"
+  },
+  {
+   "path": "story/en/stage10.json",
+   "size": 14965,
+   "sha256": "958745ac9df286e2397d8609626eff97b0beba7fd4731236b298d83950789645"
+  },
+  {
+   "path": "story/en/stage11.json",
+   "size": 14122,
+   "sha256": "622efbb02748e24d1879cd3c809015bb3ae3980181d8e26747d10d1bd5195748"
+  },
+  {
+   "path": "story/en/stage12.json",
+   "size": 12589,
+   "sha256": "2e6a9f9f86a0edeea480c19c27be19e4b0fd8b097368052ebafd3373b22849e6"
   },
   {
    "path": "story/en/stage2.json",
@@ -51,14 +66,254 @@
    "sha256": "519d7c3a758847466dbac2ef853d70c8abb6e9499098f6a85902b3884e4dd58a"
   },
   {
+   "path": "story/en/stage6.json",
+   "size": 15190,
+   "sha256": "153264e3a49c1ddb74704e73495a43266830872ffe7e1dfc97a4e475a59b3de7"
+  },
+  {
+   "path": "story/en/stage7.json",
+   "size": 15521,
+   "sha256": "b080d1f34b5679a311a9e247ac2ece6efff3aa9f470fdefc84ffea33f0b9947d"
+  },
+  {
+   "path": "story/en/stage8.json",
+   "size": 15292,
+   "sha256": "1f6d75ce7bd6bc81409e784af2bbccfaa6c88e8e60ce9b380ca66ef94f6fda89"
+  },
+  {
+   "path": "story/en/stage9.json",
+   "size": 17188,
+   "sha256": "ca72c65201ad9065cd652a5a48f5a973cf7756197628220f93badb8f4bf25804"
+  },
+  {
    "path": "story/hero-art.json",
    "size": 121805,
    "sha256": "f359ff2245383dc2fcb0660cdf45baf27f6232228cd9cf896da98177c4f20f39"
   },
   {
+   "path": "story/art/art_fall_echo.webp",
+   "size": 79562,
+   "sha256": "3adf82e7549154b006e8187fd8f1a8ca046629d5db611396b382ca0343095876"
+  },
+  {
+   "path": "story/art/art_fall_fogling.webp",
+   "size": 41540,
+   "sha256": "f384d6c68149921c97b11ef241522f4b5f161bebde500bb4a3c7333d6b58d9f9"
+  },
+  {
+   "path": "story/art/art_fall_later.webp",
+   "size": 43360,
+   "sha256": "a2c17306484b5b4e8821a26479b309f1c5ce397fa29791844b7c35ed5612f5f5"
+  },
+  {
+   "path": "story/art/art_fall_naysayer.webp",
+   "size": 36714,
+   "sha256": "e76c970d331906dc110fad69de153cdda30403e264a84e62ec2e190dd792ae34"
+  },
+  {
+   "path": "story/art/art_fall_nemesis_great.webp",
+   "size": 50538,
+   "sha256": "6c7e776eb1e023a24b7ffb3edfe1b9dee96b8de2e33196890fa8e07163d4416f"
+  },
+  {
+   "path": "story/art/art_fall_not_enough.webp",
+   "size": 40044,
+   "sha256": "14e87d8c0cb76bc1495719a9ba48b66e639ca889973855b5fb1479916875a37c"
+  },
+  {
+   "path": "story/art/art_fall_old_rut.webp",
+   "size": 50620,
+   "sha256": "e7a42378a90d21db30e9e1167bcda943c92c49c465fdc577444485209be17fd7"
+  },
+  {
+   "path": "story/art/art_fall_quiet_after.webp",
+   "size": 49684,
+   "sha256": "de8d844757dee6546cbee3a179e6479ca299e64a01959ab1c441d834e9fa4de3"
+  },
+  {
+   "path": "story/art/art_fall_scorekeeper.webp",
+   "size": 39328,
+   "sha256": "0c96b14ae0d7a1f42505be1e6476f9a8b6d05e3889df993c2c6c277343ad6ecb"
+  },
+  {
+   "path": "story/art/art_fall_tangle.webp",
+   "size": 52216,
+   "sha256": "0a3e867ae72c56fdf08b01885512c97f85f7e0cbbdd799c28e9274bc434e0f58"
+  },
+  {
+   "path": "story/art/art_fall_toll_taker.webp",
+   "size": 46646,
+   "sha256": "bfc86fd11f442282e01d1c2586f9199f8d5fa40b964415666ab377774a1e0744"
+  },
+  {
+   "path": "story/art/art_fall_what_if.webp",
+   "size": 33724,
+   "sha256": "e258ecdde1cdfbaccf8c752840b7b90abcda6201880d2707346bfaedca5db2b9"
+  },
+  {
+   "path": "story/art/art_find_f01.webp",
+   "size": 17440,
+   "sha256": "c132c9535ff040bbbf06944fa0593e66ded5d50b7e3bbdeee2d6ec778d098eb3"
+  },
+  {
+   "path": "story/art/art_find_f02.webp",
+   "size": 35092,
+   "sha256": "1b2ca5cd49b375574b17a094866da8b02fd1a227ea0e8a4be67dd2bd0ad323e1"
+  },
+  {
+   "path": "story/art/art_find_f03.webp",
+   "size": 20618,
+   "sha256": "103047493daea8399e5495287b8748cfb077b6fb67e2a2847b8809aaffcb7ee9"
+  },
+  {
+   "path": "story/art/art_find_f04.webp",
+   "size": 21122,
+   "sha256": "cf131a6970281f16598e9a4d5d5a11ff8967599933a1b1ba508f1fc6169a2013"
+  },
+  {
+   "path": "story/art/art_find_f05.webp",
+   "size": 18664,
+   "sha256": "9029d86669e0bd1b7e17e33a9d98abf70ec1a1cc824a6d75580c605a6ec09ffa"
+  },
+  {
+   "path": "story/art/art_find_f06.webp",
+   "size": 18626,
+   "sha256": "628ff9fa13958bd25b8d25d5dc74ab652f849c2a738a5332cd40be2d1be2b360"
+  },
+  {
+   "path": "story/art/art_find_f07.webp",
+   "size": 20186,
+   "sha256": "37c7d019658cd270b5f287a85eb13a931d9ab8bb07842d7000d6a63129640fd1"
+  },
+  {
+   "path": "story/art/art_find_f08.webp",
+   "size": 23362,
+   "sha256": "1392be4bd271cec37813d7b908365b8218e1bd69401b7f800029f4d9585d593d"
+  },
+  {
+   "path": "story/art/art_find_f09.webp",
+   "size": 20810,
+   "sha256": "3cc8ca1b100a6ac89bfd1672e9b008ee58fe09e069c66f7e482f5abb98a441ad"
+  },
+  {
+   "path": "story/art/art_find_f10.webp",
+   "size": 14664,
+   "sha256": "f330960da0ebf0cba900194d8949ce7ae738a1cecb3be0afac1e514577537716"
+  },
+  {
+   "path": "story/art/art_find_f11.webp",
+   "size": 46168,
+   "sha256": "1262623438faae2ab5435440ded13a3bd3b8b29ebfe18304b882614e91e9c2bd"
+  },
+  {
+   "path": "story/art/art_find_f12.webp",
+   "size": 19036,
+   "sha256": "a35df8d5d4e27548b1161277a7276851f87b643f610eac59ff205f1537e3369e"
+  },
+  {
+   "path": "story/art/art_find_f13.webp",
+   "size": 23458,
+   "sha256": "a9152c417d57b3e478e96b99f72721b7b9775fc1f36f1fb43bd22da6d72460f0"
+  },
+  {
+   "path": "story/art/art_find_f14.webp",
+   "size": 18606,
+   "sha256": "3be90bc78e6ba062b9c0e288eb3fb60eb90ebc7e80b79dfc3d3c979f745d6fc3"
+  },
+  {
+   "path": "story/art/art_find_f15.webp",
+   "size": 28184,
+   "sha256": "727b100707b6c577e719572f93a4a4cd623023bb5311c6bd2320113f3d933f86"
+  },
+  {
+   "path": "story/art/art_find_f16.webp",
+   "size": 24110,
+   "sha256": "cb458012560ae58f18856b87fe55b392707adc378f333f0a6c124c66dff1e0ce"
+  },
+  {
+   "path": "story/art/art_find_f17.webp",
+   "size": 19094,
+   "sha256": "3adc2754abca050b01552c4ed027270a32b7bad3ed2f51ccc726c0f48bfb7724"
+  },
+  {
+   "path": "story/art/art_find_f18.webp",
+   "size": 30620,
+   "sha256": "b6bc88bb9fe39bc911b8dfcc2b27166d1f55412d6e445751bc693e0b5f0268bf"
+  },
+  {
+   "path": "story/art/art_find_f19.webp",
+   "size": 24152,
+   "sha256": "671e29173e00c8bfb84be27a8f812f90523411c12f5925b928286455eb9a10a6"
+  },
+  {
+   "path": "story/art/art_find_f20.webp",
+   "size": 32684,
+   "sha256": "304380e07b1b57a69dedd5f9241b0b3b475f5908a685dea1eefb46547d14a81a"
+  },
+  {
+   "path": "story/art/art_find_f21.webp",
+   "size": 13780,
+   "sha256": "d5fa0a8beedb014774e79f7edb735f286b89f5b4938da9ac642aa7f17a44279b"
+  },
+  {
+   "path": "story/art/art_find_f22.webp",
+   "size": 41228,
+   "sha256": "352ee5c309477305367f6c80bad6951bbe49375a71a5691d6451c9ccd8c4c84c"
+  },
+  {
+   "path": "story/art/art_find_f23.webp",
+   "size": 23406,
+   "sha256": "66c0531b82200c7e933f50bf45ae1b6a69058a8f25c181652fe76f8c5eccd524"
+  },
+  {
+   "path": "story/art/art_find_f24.webp",
+   "size": 41970,
+   "sha256": "49424fb753294674947f68ab9460d813ebdf4363490e85e262f1b9dad9d33cfe"
+  },
+  {
+   "path": "story/art/art_find_f25.webp",
+   "size": 38312,
+   "sha256": "c077c2d6224ce97d4f474824eed1bf71bfa89fb6b16ee825023d5b9dd9b8ec44"
+  },
+  {
+   "path": "story/art/art_find_f26.webp",
+   "size": 29898,
+   "sha256": "9708d9d0da91fcc49657a4353ec155aac6159e9a3b27b7a1305e2553497b146a"
+  },
+  {
+   "path": "story/art/art_find_f27.webp",
+   "size": 26988,
+   "sha256": "1f91e312f771d37d40251f3a7340b0031e3ed136339ef03925d22deabb071546"
+  },
+  {
+   "path": "story/art/art_find_f28.webp",
+   "size": 26562,
+   "sha256": "61da180da38c943d4994e3946988d13fd134396c8718021d7879533856e006b8"
+  },
+  {
+   "path": "story/art/art_find_f29.webp",
+   "size": 30288,
+   "sha256": "2037af3f2c1959b758a4364d32a3e17d322694607a1baaaba48314d2c797c71c"
+  },
+  {
+   "path": "story/art/art_find_f30.webp",
+   "size": 26752,
+   "sha256": "2eee1c80733f0ff664c012ee0b389c13b990dbe9f55b69f9a62d6949996f0907"
+  },
+  {
    "path": "story/art/art_fox_companion.webp",
    "size": 32868,
    "sha256": "ba403439dfdd9e6aac8b3c3c613c4da4cca52c381f1d39cdbc7c35a0fe93c5c3"
+  },
+  {
+   "path": "story/art/art_fox_finds.webp",
+   "size": 35618,
+   "sha256": "95c019468597517b35753c03bd2d19de7d0807dc366cdb6dca7963d2a0e857eb"
+  },
+  {
+   "path": "story/art/art_item_ferry_key.webp",
+   "size": 8264,
+   "sha256": "fa95634b42122bee06b9c09146b9003158fb8c1c109273b21fb38a37e20b68d5"
   },
   {
    "path": "story/art/art_item_first_mile_lantern.webp",
@@ -69,6 +324,156 @@
    "path": "story/art/art_item_first_mile_lantern_large.webp",
    "size": 130792,
    "sha256": "d9d07c30c5e3bf879188e7c6854c2aa05318dfd3217283ddd8950b0757f821a4"
+  },
+  {
+   "path": "story/art/art_item_road_sheet.webp",
+   "size": 21150,
+   "sha256": "11e8688c03cfc2a9c6303aa8f936630446248dee09bf4296550da3e9d84f0231"
+  },
+  {
+   "path": "story/art/art_item_saved_light.webp",
+   "size": 16966,
+   "sha256": "372a7927b38217700238df9532bd68a3106eb54132fdbc12797cceb564f1aaff"
+  },
+  {
+   "path": "story/art/art_map_saga_01.webp",
+   "size": 60166,
+   "sha256": "02c1b8baa1f5c2cacc7f14fd5ac3ac400cd3232e443aca92fd4fbf07f710412c"
+  },
+  {
+   "path": "story/art/art_map_saga_02.webp",
+   "size": 62262,
+   "sha256": "74e01574343fc4737eeb87a058f12fa06103a222eac7a4e684c5ad2257ef6179"
+  },
+  {
+   "path": "story/art/art_map_saga_03.webp",
+   "size": 64842,
+   "sha256": "de022218b41e2dbf5fa0b62a7e74228ec7888160b96773d21915913a2672be08"
+  },
+  {
+   "path": "story/art/art_map_saga_04.webp",
+   "size": 66674,
+   "sha256": "2e6701a6754f2b8ab5a21b445c1293bc0548a3d2daca585eff887195960c713e"
+  },
+  {
+   "path": "story/art/art_map_saga_05.webp",
+   "size": 68908,
+   "sha256": "8c199639816b6ec9cbc18abb6665d9bff69766de23f4e5482080370c650bd432"
+  },
+  {
+   "path": "story/art/art_map_saga_06.webp",
+   "size": 70730,
+   "sha256": "1924f1498e2b9519bc93296cecc7fafb8abf3e14eaa4f19d8268351f885f4df8"
+  },
+  {
+   "path": "story/art/art_map_saga_07.webp",
+   "size": 73066,
+   "sha256": "f8632cd46647ffdfe51a45c4c312d573af94a626eb732a190579f494a757ab3b"
+  },
+  {
+   "path": "story/art/art_map_saga_08.webp",
+   "size": 73920,
+   "sha256": "2b48e845232909ff0238d84cc17452767af15b97e9117a08935cf939dfd4cc93"
+  },
+  {
+   "path": "story/art/art_map_saga_09.webp",
+   "size": 77172,
+   "sha256": "f935add3aa2e06242d36ec091c710a541d12fe06bfa6729bb286ae9877d4763a"
+  },
+  {
+   "path": "story/art/art_map_saga_10.webp",
+   "size": 80342,
+   "sha256": "5b28097bb8874e6dd6bf62cfa0a8a0bae976a199776d10fc13b20a3797cb2361"
+  },
+  {
+   "path": "story/art/art_map_saga_11.webp",
+   "size": 82966,
+   "sha256": "f201e12dfd8152432edfb05f5b7ed744f7cfd03ba8248ee1a5c511475cbfa9fa"
+  },
+  {
+   "path": "story/art/art_map_saga_12.webp",
+   "size": 84398,
+   "sha256": "bc0d224bd40d21539f96755583f18770289ad8eb1726327f729316bfc09efc10"
+  },
+  {
+   "path": "story/art/art_memory_bread.webp",
+   "size": 18648,
+   "sha256": "4da4c10dc7c400fbc62830182117b579410b7781ab7dbab4cf450006428fbbfd"
+  },
+  {
+   "path": "story/art/art_memory_breath.webp",
+   "size": 19684,
+   "sha256": "0b6fa2f6a0f0a6f0db79a390068501d9a66ef859707a5df4b7849d5f694a9572"
+  },
+  {
+   "path": "story/art/art_memory_door.webp",
+   "size": 16544,
+   "sha256": "f468aacc46682b6a261fb9881e75223a2301a03ecc30c0eb83fc38bf44411fc4"
+  },
+  {
+   "path": "story/art/art_memory_fox.webp",
+   "size": 18006,
+   "sha256": "767501af073a629f1148c8d0183a5ca70dc4f04f0655db97de89c10bb77062f0"
+  },
+  {
+   "path": "story/art/art_memory_guest.webp",
+   "size": 19424,
+   "sha256": "de73848d4bd83a0a9771adb5e20c17f5ce181d065c55ce2e7996ea60166e893d"
+  },
+  {
+   "path": "story/art/art_memory_inn.webp",
+   "size": 19342,
+   "sha256": "96ffa6f9b62251747fff832796ca9f4bd6b1c09f20f4e09d52d4bafba9eec538"
+  },
+  {
+   "path": "story/art/art_memory_kept.webp",
+   "size": 24162,
+   "sha256": "6a76f72ce42f480e03873ef88636bf472b434989efe4ddcd5cac54b03dde91a0"
+  },
+  {
+   "path": "story/art/art_memory_lamp.webp",
+   "size": 17164,
+   "sha256": "89d7a7befcb5ed415cbd6b945fc623155b164526c3c1225f0ff8a36b55c62b1d"
+  },
+  {
+   "path": "story/art/art_memory_lastlamp.webp",
+   "size": 19396,
+   "sha256": "47ce9fcb9b59b1ea5d1cf9a293b164fc705de9feb756782788004bcb92f649bb"
+  },
+  {
+   "path": "story/art/art_memory_market.webp",
+   "size": 20078,
+   "sha256": "87340efe15bf6848f62e20b3f94bee4b963e74f428cf6bc2107bc7b7c1ddd837"
+  },
+  {
+   "path": "story/art/art_memory_rival.webp",
+   "size": 18546,
+   "sha256": "6808989798f1e733cce092e08266d9670c7f4cb06135792b06f1d809f7a3a67f"
+  },
+  {
+   "path": "story/art/art_memory_spared.webp",
+   "size": 17702,
+   "sha256": "771234e1aae94f83a446e70e9f08039a48f3b2927ec945c5d8536a268816bc01"
+  },
+  {
+   "path": "story/art/art_memory_stone.webp",
+   "size": 19370,
+   "sha256": "1bd0ed115160a4b19ac6d4cce083204761beaeb80af32d225e6e789547a9f845"
+  },
+  {
+   "path": "story/art/art_memory_treat.webp",
+   "size": 21046,
+   "sha256": "563def5fa3d984f67d7600dc0afc6be7a7755188182d86fbef1b35e0202f5f7e"
+  },
+  {
+   "path": "story/art/art_memory_truth.webp",
+   "size": 32116,
+   "sha256": "da5e08860012df9732dfc4915a459fd4ca3d34067eb3f8e3db79063e69b6f67d"
+  },
+  {
+   "path": "story/art/art_nemesis_great.webp",
+   "size": 32184,
+   "sha256": "5a263e5c4fa7af9267a0b521b982cdedd3b14c459885dfae77b5df14b436e524"
   },
   {
    "path": "story/art/art_nemesis_later.webp",
@@ -99,6 +504,66 @@
    "path": "story/art/art_scene_rope_river.webp",
    "size": 234162,
    "sha256": "f4a3ad8fb6d6f0be58a4e2eedaed9c7d91372b2202ef8708608821df24c0e27d"
+  },
+  {
+   "path": "story/art/art_scene_s10_keep.webp",
+   "size": 196068,
+   "sha256": "764a9251c09995dd30a78d6840203fdee63fef7b9d70630caf510e2c75ba75b0"
+  },
+  {
+   "path": "story/art/art_scene_s10_rival.webp",
+   "size": 169172,
+   "sha256": "b09fe83135aaafec4ca96596b705f4738fcc59e4c1b7afb9e0ff8d91781e640f"
+  },
+  {
+   "path": "story/art/art_scene_s10_river.webp",
+   "size": 173950,
+   "sha256": "ff82522996047932a838cf520822b29eec6b770e35ae707db853e542968579e0"
+  },
+  {
+   "path": "story/art/art_scene_s10_way.webp",
+   "size": 137584,
+   "sha256": "faff341c95e5ec0bc33f1228467b765cc64b157f5470b7807c004cc5fc95a6c5"
+  },
+  {
+   "path": "story/art/art_scene_s11_breath.webp",
+   "size": 119228,
+   "sha256": "2c42dc5af0f2553b18b1421766ff29936ffd87c03d1b766c14be32a2cafbee40"
+  },
+  {
+   "path": "story/art/art_scene_s11_lights.webp",
+   "size": 127860,
+   "sha256": "62f4f51791db54f03c0452d1c9a2d9fa5932f619d3b01e418816fbabfe5a8993"
+  },
+  {
+   "path": "story/art/art_scene_s11_out.webp",
+   "size": 123230,
+   "sha256": "83e81f1b6434bb5265283c5a6aa4e35ae0a539fc7772f57e1bf0715f4c89a980"
+  },
+  {
+   "path": "story/art/art_scene_s11_words.webp",
+   "size": 142158,
+   "sha256": "a991199403b71af494395830a3fec8c489bb52b857f0c050a091f954227ad172"
+  },
+  {
+   "path": "story/art/art_scene_s12_bread.webp",
+   "size": 186758,
+   "sha256": "433d0797f0fb44ffe44b4123b37d1e1350c052de0aec93b3969d3ed482637a83"
+  },
+  {
+   "path": "story/art/art_scene_s12_hill.webp",
+   "size": 151132,
+   "sha256": "dbb76c73b059e98f9ddd5fcd91bc07881a039e10ea71172bc2bcbae357f02fbf"
+  },
+  {
+   "path": "story/art/art_scene_s12_perrin.webp",
+   "size": 193154,
+   "sha256": "354f69b04e870b7fa2bdbf8d27f487d8eef02b64693ede93ec0bea1cd9e9dbaf"
+  },
+  {
+   "path": "story/art/art_scene_s12_return.webp",
+   "size": 157708,
+   "sha256": "b433d8a5d797457fba987eeb02747b36e93aaae765dc84f63118fc8bda6e9d86"
   },
   {
    "path": "story/art/art_scene_s1_baker.webp",
@@ -176,6 +641,86 @@
    "sha256": "b6ec96c59cd5d6a99dce2d6c354c32014f528be0f6e724de954f0306fa279c3b"
   },
   {
+   "path": "story/art/art_scene_s6_companion.webp",
+   "size": 136764,
+   "sha256": "0db374f32cc5880d47e1a45fb68bede5f575afa516bd252a158ac8aab6804f03"
+  },
+  {
+   "path": "story/art/art_scene_s6_inn.webp",
+   "size": 197660,
+   "sha256": "f7917cf5e5251a8a2d73a6ae01dd6d412867529ff71c213501ad7b39ecaa8586"
+  },
+  {
+   "path": "story/art/art_scene_s6_market.webp",
+   "size": 171412,
+   "sha256": "aeb26ec617ee059057fab7f702a2b97f82c848da76741ca58f2cf3193acc2964"
+  },
+  {
+   "path": "story/art/art_scene_s6_rival.webp",
+   "size": 195200,
+   "sha256": "47cbe108d026bbc36bcf30fbdff7ae068b5a39027ee2757befa2f72763d43b60"
+  },
+  {
+   "path": "story/art/art_scene_s7_boathouse.webp",
+   "size": 123756,
+   "sha256": "4568a15e84d3fe89faf66587143f4d2507a8305929221a5be7a20189624697fa"
+  },
+  {
+   "path": "story/art/art_scene_s7_lastlamp.webp",
+   "size": 113934,
+   "sha256": "4a9b37a489484551b57610b2cfe2ce7b1b30a4b85950315422fba1235caef621"
+  },
+  {
+   "path": "story/art/art_scene_s7_map.webp",
+   "size": 135258,
+   "sha256": "ee3ff697cb96c069301ee2f760c3d2aca82306c8932b6e19a3da3923eb874ff4"
+  },
+  {
+   "path": "story/art/art_scene_s7_pack.webp",
+   "size": 183948,
+   "sha256": "ca55d5c3b648d367e3daaaa6547a661c5a0b2cd98a52eac8b79d431f9501a6ec"
+  },
+  {
+   "path": "story/art/art_scene_s8_flame.webp",
+   "size": 139072,
+   "sha256": "9abe04c3ddb0abb09f6be7f4056ca418e9109269f4ca3c7006e1cf2eac5f5d7e"
+  },
+  {
+   "path": "story/art/art_scene_s8_valley.webp",
+   "size": 132236,
+   "sha256": "5589a455db9b0798cb0245389b83224f8422ea4e0bfbb1ef2a90eeb41163b9fd"
+  },
+  {
+   "path": "story/art/art_scene_s8_voice.webp",
+   "size": 137066,
+   "sha256": "9a36a3819bcb3020c1aae1e1f997c66ebe628d7b49428ee0304ebc4c7137d305"
+  },
+  {
+   "path": "story/art/art_scene_s8_ward.webp",
+   "size": 141556,
+   "sha256": "f6b91a2540819e2a0e914fc5e51b54231945bf9755d29ca22a5f7714eeec1d18"
+  },
+  {
+   "path": "story/art/art_scene_s9_fire.webp",
+   "size": 182712,
+   "sha256": "a0fc3ea45d5645f4e7d3454afc5091cf03a426f9c3e93659bf8492c3169afccf"
+  },
+  {
+   "path": "story/art/art_scene_s9_tired.webp",
+   "size": 120718,
+   "sha256": "ed6e2bde6f3daadb959694e0e4b5e98f817d34731adcacc0fecfe511e16c9295"
+  },
+  {
+   "path": "story/art/art_scene_s9_treat.webp",
+   "size": 193054,
+   "sha256": "721315531c73d8033d11e5f7ff36cb8778320c3b8b64b37b62859fe17d0a820d"
+  },
+  {
+   "path": "story/art/art_scene_s9_under.webp",
+   "size": 125082,
+   "sha256": "ec7127178edb4b30a7762874520a7a0c65f165eb7b05c474d73659f7864f5e7a"
+  },
+  {
    "path": "story/art/art_scene_waking_road.webp",
    "size": 265822,
    "sha256": "e216e2c0d71e6323eaf2547c07e4f06f20445b40913bfc791a12d3d1888a1501"
@@ -196,6 +741,11 @@
    "sha256": "15367e9ce8bfdebb881b5472e8ff580a384b05a638656201ff38760661905939"
   },
   {
+   "path": "story/art/art_shade_echo.webp",
+   "size": 41566,
+   "sha256": "15323987a5ac63e8890e397ae9df49d9d1108a4f70930f2d9c82c86626340a45"
+  },
+  {
    "path": "story/art/art_shade_fogling.webp",
    "size": 25434,
    "sha256": "1c317b15498c65107029819cf7ab469489c916bf90167797dbe4c9a62f171cdb"
@@ -204,6 +754,26 @@
    "path": "story/art/art_shade_naysayer.webp",
    "size": 38982,
    "sha256": "cd52f1fb097ecca9ce481ac7a49eae78d406828b279bea249b1102e43f930c8c"
+  },
+  {
+   "path": "story/art/art_shade_not_enough.webp",
+   "size": 30188,
+   "sha256": "dc0a3a47da4cf39e5c969a676421969debfcde1355350d8600c36c31b21367d5"
+  },
+  {
+   "path": "story/art/art_shade_old_rut.webp",
+   "size": 43680,
+   "sha256": "a865a0a16995406627fcb8f7f39468204b9cc8c7405aef5e99fc9ec770ce110c"
+  },
+  {
+   "path": "story/art/art_shade_quiet_after.webp",
+   "size": 21194,
+   "sha256": "ed843b0e95c3987f906c7e8fca965d68819e000b5880874ff2a2826003229a09"
+  },
+  {
+   "path": "story/art/art_shade_scorekeeper.webp",
+   "size": 46964,
+   "sha256": "b7664958bab58d38f830dc2075327e96f3ec84630d8a9b52a9e4d912f8321370"
   },
   {
    "path": "story/art/art_shade_tangle.webp",
@@ -216,9 +786,44 @@
    "sha256": "9b4d73fdc228e8ecc3f7e7797cfa3017f364a725da90e30e78f80d81d54e43c1"
   },
   {
+   "path": "story/art/art_shade_what_if.webp",
+   "size": 50782,
+   "sha256": "5fbf72427786a8ae03da64232924fcb19e09a944cbee3ffe8f325b86b615f343"
+  },
+  {
+   "path": "story/art/art_village_1.webp",
+   "size": 24070,
+   "sha256": "5fd508f24fdfb6b087d53cb210b19f00eae440118b55bcb5e515bec24ecd5dc2"
+  },
+  {
+   "path": "story/art/art_village_2.webp",
+   "size": 25264,
+   "sha256": "5e02fc39a45bdf182f434aa41e9a69f48b9e97b3ef51ccd4a2d4d0d8c5c24cca"
+  },
+  {
+   "path": "story/art/art_village_3.webp",
+   "size": 28424,
+   "sha256": "e7ca95d0e5b3a1a17858485cd35b1969bbf1545ec053dafd640bdd40f03efc30"
+  },
+  {
+   "path": "story/art/art_village_4.webp",
+   "size": 31664,
+   "sha256": "1841a81115fc087c0f6ce801d4e85de13f09e7c0d1780f5111b4161bc70a6490"
+  },
+  {
+   "path": "story/art/art_village_5.webp",
+   "size": 38910,
+   "sha256": "cc8c28e72405db5427498f3c603024a8a11b52536019ba4ce500fd4441117b54"
+  },
+  {
+   "path": "story/art/art_village_6.webp",
+   "size": 49404,
+   "sha256": "7ff107d5744d491a178a9c9381232f95855d1b30a6348ce9603de26c425c86f4"
+  },
+  {
    "path": "story/sk/text.json",
-   "size": 74545,
-   "sha256": "6a3ca6c0726f8e679c576ab31b4b1be49e17fbac72e1edfe10e40a4ceb215452"
+   "size": 176175,
+   "sha256": "8b53e9c186861365855aa5f5dbb04fe0ae24e84ba81e912637f72e4e617c9283"
   }
  ]
 }

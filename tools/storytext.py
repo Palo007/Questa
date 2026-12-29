@@ -142,6 +142,8 @@ def rows_of(story, lang):
         done.add(sid)
         s, at = scenes[sid], 'scenes/%s/' % sid
         fields(at, s, [('title', 80, kind + ', title'), ('text', 1200, kind), ('pictureAlt', 300, 'what the picture shows, read aloud')])
+        for i, more in enumerate(s.get('also', [])):
+            put('%salso/%d/text' % (at, i), more['text'], 600, kind + ', added to the text for some players')
         for i in s.get('inputs', []):
             fields('%sinputs/%s/' % (at, i['key']), i, [
                 ('prompt', 300, 'asks the player for {%s}' % i['key']),
@@ -174,6 +176,7 @@ def rows_of(story, lang):
     for st in book['stages']:
         n = st['number']
         put('stages/%d/title' % n, st['title'], 80, 'title of stage %d' % n)
+        fields('stages/%d/' % n, st, [('openingAlt', 300, 'what the picture shows, read aloud')])
         if n in shades:
             fields('shades/%d/' % n, shades[n], [('name', 80, 'opponent of stage %d' % n), ('pictureAlt', 300, 'what the picture shows, read aloud'),
                                                  ('arrives', 1200, 'the opponent arrives')])
@@ -181,12 +184,19 @@ def rows_of(story, lang):
             scene(sid, 'stage %d' % n)
         if n in shades:
             put('shades/%d/falls' % n, shades[n]['falls'], 1200, 'the opponent falls; {task} is a task title in quotation marks')
+            fields('shades/%d/' % n, shades[n], [('fallPictureAlt', 300, 'what the picture shows, read aloud')])
     for k in ('comeback', 'welcomeBack', 'roadGoesOn'):
         scene(book.get(k), k)
     for name, spec in (('items', [('name', 80, 'item'), ('text', 300, 'item')]), ('memories', [('line', 300, 'line in the chronicle')]),
                        ('finds', [('text', 300, 'a small find')]), ('gear', [('name', 80, 'gear'), ('text', 300, 'gear')])):
         for x in book.get(name, []):
             fields('%s/%s/' % (name, x['id']), x, spec)
+    for i, x in enumerate(book.get('progress', [])):
+        fields('progress/%d/' % i, x, [('pictureAlt', 300, 'the village, read aloud')])
+    fields('finder/', book.get('finder', {}), [('line', 300, 'above a find that somebody brings'),
+                                               ('pictureAlt', 300, 'what the picture shows, read aloud')])
+    for i, x in enumerate(book.get('titles', [])):
+        fields('titles/%d/' % i, x, [('title', 80, 'title of the finished story')])
     need(len(done) == len(scenes), 'a scene has no place in the story: check the package in the app first')
     return rows
 

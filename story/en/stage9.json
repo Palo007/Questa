@@ -1,0 +1,382 @@
+{
+ "scenes": [
+  {
+   "id": "s9_under",
+   "title": "What It Was Sitting On",
+   "text": "Where it sat there is a hollow in the felt, still warm, and in the hollow lie lights. There are hundreds, like eggs in a nest, each with a paper tag. So this is where they went: everything anybody ever put down, just for a moment. It had not taken a single one. It had kept them warm. Now that nobody is lying on them, the first few begin to rise. Right in front of you is one with your own handwriting on the tag. \"{want}\", it says.",
+   "picture": "art_scene_s9_under",
+   "pictureAlt": "Hundreds of small amber lights with paper tags lying in a hollow of grey felt, the first ones floating up into the dawn",
+   "also": [
+    {
+     "requires": {
+      "memory": "GUEST"
+     },
+     "text": "One has no paper on it, but a bent black tag of brass, with a slate blue thread caught in it. You know that coat. It once hung beside your stove. You let this one go first."
+    }
+   ],
+   "choices": [
+    {
+     "id": "a",
+     "text": "Take yours",
+     "result": {
+      "text": "It weighs nothing at all, and your hand knows it at once. You put it in a jam jar, out of the wind, and hang the jar on your pack beside the parcel. After a while it hums a little.",
+      "items": [
+       "saved_light"
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "text": "Read the tags",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "\"Chair, for the little one,\" in Perrin's writing. \"Rye, the way Mother did it.\" And in extremely straight letters: \"One day without counting.\" You tie them all on tighter. Your own goes into a jar.",
+      "items": [
+       "saved_light"
+      ]
+     },
+     "cost": {
+      "text": "The ink has faded, and you get only the beginnings: \"tell her that\", \"learn to\", \"before the\". It is the last lamp over again, seen from the other side. You put your own in a jar, where it cannot fade.",
+      "items": [
+       "saved_light"
+      ]
+     },
+     "setback": {
+      "text": "You cannot stop. Every tag is somebody. When you look up you have a stiff neck and wet eyes, and most of them have flown without waiting for you. One is left. It is yours.",
+      "items": [
+       "saved_light"
+      ]
+     }
+    },
+    {
+     "id": "c",
+     "text": "Help them find the way home",
+     "roll": {
+      "virtue": "heart",
+      "target": 7
+     },
+     "triumph": {
+      "text": "You blow, very gently, and they lift. One goes over the lake, one down to the forest, and a whole string of them south, to a village you know. One goes twice round your head and stays. It is yours.",
+      "items": [
+       "saved_light"
+      ]
+     },
+     "cost": {
+      "text": "They have forgotten the way. You point, one after another, and now and then you guess. Some baker will wake up tonight with a fisherman's idea. It will do him no harm. Yours goes into a jar.",
+      "items": [
+       "saved_light"
+      ]
+     },
+     "setback": {
+      "text": "They do not want to go. They have been lying warm for so long. So you sit down and tell them what it is like out there, until the first gets curious. The one that stays in your lap is yours.",
+      "items": [
+       "saved_light"
+      ]
+     }
+    },
+    {
+     "id": "d",
+     "text": "Carry as many as you can",
+     "roll": {
+      "virtue": "might",
+      "target": 11
+     },
+     "triumph": {
+      "text": "Pockets, hood, both boots, your coat held up like an apron. You climb out of the hollow lit up like a fair. At every fence one hops off and goes its own way. Yours stays, in its jar.",
+      "items": [
+       "saved_light"
+      ]
+     },
+     "cost": {
+      "text": "You carry so many that you cannot see over them, and you trip. They go up all together, like sparks when a log falls in. One stays lying on your sleeve. You need not even read the tag.",
+      "items": [
+       "saved_light"
+      ]
+     },
+     "setback": {
+      "text": "Whenever you pick one up, another rolls out of your arm. It is nearly light when you understand: they would rather go on foot. You hold a gate open for them, and put your own in a jar.",
+      "items": [
+       "saved_light"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "s9_treat",
+   "title": "The Thing You Owe Yourself",
+   "text": "A little further on there is a clearing with the sun in it, and in the clearing a table laid for one: a checked cloth, a cake under glass, a jar of flowers. On the card stands your name. \"You owe somebody something,\" it says, and on the back: \"You.\" You look round to see who else might be meant. There is a hook for your lantern under the table, low down, where the flame can put its feet up.",
+   "picture": "art_scene_s9_treat",
+   "pictureAlt": "A small table laid for one in a sunny clearing, with a cake under glass and a lantern resting underneath",
+   "inputs": [
+    {
+     "key": "treat",
+     "prompt": "What do you owe yourself? It can be one of your own rewards.",
+     "default": "an evening that is all mine",
+     "maxLength": 60,
+     "pick": "rewards"
+    }
+   ],
+   "choices": [
+    {
+     "id": "a",
+     "text": "Promise it out loud",
+     "result": {
+      "text": "\"{treat},\" you say, and it sounds quite different from only thinking it. The wood has heard it, and the lantern, and the cake. That makes three witnesses. You will hardly get out of it now.",
+      "memories": [
+       "TREAT"
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "text": "Eat slowly, and do nothing else",
+     "roll": {
+      "virtue": "grit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "One forkful at a time, with no list and no next thing. It is harder than the valley was. By the last crumb you know there was lemon in it. You could not have said that of any cake for years.",
+      "memories": [
+       "TREAT"
+      ]
+     },
+     "cost": {
+      "text": "At the third forkful you find that you are mending the table leg. You sit on your hands and start again. \"{treat},\" you tell the cake. The cake seems to think that it is about time.",
+      "memories": [
+       "TREAT"
+      ]
+     },
+     "setback": {
+      "text": "It is gone before you have noticed that it was cake. You look at the plate. Then you lift the cloth, and under it lies a second slice, wrapped in paper. Somebody knows you.",
+      "memories": [
+       "TREAT"
+      ]
+     }
+    },
+    {
+     "id": "c",
+     "text": "Later. Not to get out of it, only later",
+     "result": {
+      "text": "You write \"{treat}\" on the card and put it in your breast pocket. The cake will keep, under its glass. It is a curious thing. This time later is just a time of day, and nobody is sitting in it.",
+      "memories": [
+       "TREAT"
+      ]
+     }
+    },
+    {
+     "id": "d",
+     "text": "Turn it into a feast",
+     "requires": {
+      "cls": "Bard"
+     },
+     "lockedHint": "Needs the voice of a Bard",
+     "result": {
+      "text": "You sing the first line, and it turns out that a wood is full of people who were waiting for a first line. They bring their own chairs. The cake is enough for all of them. \"{treat}\" you keep for yourself.",
+      "memories": [
+       "TREAT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "s9_tired",
+   "title": "The Tired One",
+   "text": "At the milestone where the road leaves the valley lies the blanket, folded edge to edge, and on it stands an old lantern, burning. A little way off in the grass sits {nemesis}. Without the blanket it is not half as big, and it is shivering slightly. \"I found it underneath me,\" it says. \"It was mine. I had put it down too. Only for a moment.\" It watches the flame as if it might go out from being looked at.",
+   "picture": "art_scene_s9_tired",
+   "pictureAlt": "A big grey blanket folded on a milestone at dawn, with an old lantern burning on it and huge footprints leading away",
+   "requires": {
+    "memory": "SPARED"
+   },
+   "otherwise": "s9_footprints",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Make it a cup of tea",
+     "roll": {
+      "virtue": "heart",
+      "target": 7
+     },
+     "triumph": {
+      "text": "You drink in turns, because there is only one cup. \"And what do I do now, all day?\" it asks. \"The first inch,\" you say. It holds up two enormous fingers, studies the gap between them, and nods."
+     },
+     "cost": {
+      "text": "It has never had tea while it was hot. It burns its tongue and is delighted. You talk until noon, and by the time you leave you have promised it an evening now and then. On purpose, and with a date."
+     },
+     "setback": {
+      "text": "The tea goes over, mostly on you. {nemesis} is terribly sorry and wants to put its blanket round you. You both look at the blanket. Then, for the first time, you hear it laugh."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Teach it to write a ward",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "It ties a strip of cloth of its own and thinks for half an hour. \"If somebody looks tired,\" it writes, \"then I ask before I sit down.\" You could not have put it better, and you say so."
+     },
+     "cost": {
+      "text": "It does not understand the \"then\". It is very good at \"if\". You draw it in the dew: here the if, and here one foot. It sets its own foot on the spot and looks up, astonished."
+     },
+     "setback": {
+      "text": "It sits down on the charcoal. It has always sat down on things, and nobody changes in one morning. Afterwards the ward can be read off its back, the wrong way round. You agree that this counts."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Take the blanket along for it",
+     "roll": {
+      "virtue": "grit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "It is heavy, but it is only a blanket now, and somewhere down there somebody is really cold. \"And if I need it?\" asks {nemesis}. \"Then you know where I live,\" you say. \"You sat in front of it for long enough.\""
+     },
+     "cost": {
+      "text": "At the third try you have it on your back, and from behind you must look like somebody you both know. {nemesis} puts its head to one side. \"It suits you,\" it says. \"Do not get used to it.\""
+     },
+     "setback": {
+      "text": "You cannot lift it by so much as a corner. So you both pull, and then it is going downhill, and then you are both sitting on it. It is the quickest mile of the whole road."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Say goodbye",
+     "result": {
+      "text": "\"Till some evening,\" you say. \"Till some evening,\" says {nemesis}. Neither of you says which. It lifts its lantern as high as it can and lights your way as far as the second bend, which is further than you would think."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s9_footprints",
+   "title": "Only the Footprints",
+   "text": "At the milestone where the road leaves the valley lies the blanket, folded edge to edge. On it stands an old lantern, and it is burning. You know that lantern. It has been cold for as long as you have known it. There is nobody here. Huge soft footprints lead away through the wet grass towards the hills, close together at first, as if somebody had turned round a few times, and then further and further apart.",
+   "picture": "art_scene_s9_tired",
+   "pictureAlt": "A big grey blanket folded on a milestone at dawn, with an old lantern burning on it and huge footprints leading away",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Leave a cup of tea",
+     "roll": {
+      "virtue": "heart",
+      "target": 7
+     },
+     "triumph": {
+      "text": "You put it on the milestone, with a saucer on top to keep it warm. At the next bend you look round. The cup is empty, and the saucer has been put back on it, very tidily, upside down."
+     },
+     "cost": {
+      "text": "You wait until it is cold, pour it out and make another. You can do that twice, and then there is no more tea. In the evening you see a small light up in the hills, sitting quite still."
+     },
+     "setback": {
+      "text": "A goat drinks it. You explain to the goat who it was for. It hears you out, chewing, and then trots off along the footprints with the air of somebody who has been given a message."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Follow the footprints for a while",
+     "roll": {
+      "virtue": "grit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "Past a stream, past a wood, up to a hill with a view. The grass there has been pressed flat by somebody who sat and looked for a while, and then got up. All by themselves, as far as you can tell."
+     },
+     "cost": {
+      "text": "You lose them on the stones and find them in the mud. In the last one lies a button from your own coat. {nemesis} must have carried it about with it ever since your lane. You leave it there."
+     },
+     "setback": {
+      "text": "You walk in a circle, and come upon footprints that are your own, beside the big ones, step for step. From far away it must look as though the two of you had been out for a walk."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Take the blanket to somebody who is cold",
+     "result": {
+      "text": "It is heavy, but it is only a blanket now. By the path an old shepherd is asleep with his feet sticking out. You lay it over him and tuck in the edges, the way you have seen it done."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Say goodbye all the same",
+     "result": {
+      "text": "\"Till some evening,\" you say to the hills. It is quite silly, and it does you good. The flame in the old lantern dips once, the way shy people nod. You turn it a little, so that it shines on the footprints."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s9_fire",
+   "title": "Carrying Fire Downhill",
+   "text": "Getting up here was one thing. The way down goes in zigzags to a dark plain with a river in it, and the wind is coming up. At every bend the flame in your lantern lies down flat, and it is the one your whole village has gone without for a lifetime. In your pocket you find the candle end from the badger at the table. \"For the top,\" it said. \"It gets dark.\" It said nothing about coming down.",
+   "picture": "art_scene_s9_fire",
+   "pictureAlt": "A lantern in a ring of piled stones on a windy mountain path that drops in zigzags to a dark plain",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Shelter it with your coat",
+     "roll": {
+      "virtue": "might",
+      "target": 9
+     },
+     "triumph": {
+      "text": "You turn your back to the wind and walk down backwards, with the lantern inside your coat. From below it must look as if somebody were carrying a lit window down the mountain. At the seventh bend the wind gives up."
+     },
+     "cost": {
+      "text": "Now your coat has a hole in it with a brown edge, just over the pocket. The flame has not noticed a thing. Later you will show people that hole without being asked."
+     },
+     "setback": {
+      "text": "The wind takes your coat, holds it up against the sky, has a look at it and hangs it on a rock. So you sit down in front of the lantern yourself. Somebody has to be the coat."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Wait for the wind to turn",
+     "roll": {
+      "virtue": "grit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "You pile stones round the lantern and sit down beside it. This is not the old kind of waiting. Towards four the wind turns, and you are on your feet before it has quite finished turning."
+     },
+     "cost": {
+      "text": "It blows all night. Whenever your head drops you feed the flame a twig. In the morning you own the smallest heap of twigs and the reddest eyes on the mountain, and the lantern is burning."
+     },
+     "setback": {
+      "text": "You wait for there to be no wind at all. Up here there is no such thing. Towards noon you understand that, and go when there is only a little. The flame bends, and you walk, and it comes up again."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Light a second one from it",
+     "roll": {
+      "virtue": "wit",
+      "target": 7
+     },
+     "triumph": {
+      "text": "The candle end, of course. You light it at the lantern, and now there are two, and if one goes out there is the other to ask. The first has not grown any smaller by it. You check twice."
+     },
+     "cost": {
+      "text": "It drips over your fingers at every bend, but it burns. When you get to the plain your hand is wax up to the wrist, and the lantern has had to be lit from the candle twice."
+     },
+     "setback": {
+      "text": "The candle goes out, and you light it at the lantern. The lantern goes out, and you light it at the candle. That is how you get down the mountain, turn and turn about. It took both of them."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Give it to the small light for a while",
+     "result": {
+      "text": "\"{companion},\" you say, \"will you take it?\" It rolls in under the wick and makes itself as wide as it can. It has never noticed any wind, and it does not start now. You walk downhill with your hands in your pockets."
+     }
+    }
+   ]
+  }
+ ]
+}

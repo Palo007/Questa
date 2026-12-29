@@ -1,0 +1,741 @@
+{
+ "about": "CONTRACT-SAGA.md: pure rules of the full saga. book = a small story; every case names a function, its input and the hand-made answer. progress answers with the index in book.progress.",
+ "book": {
+  "title": "B",
+  "prologue": [
+   "p1"
+  ],
+  "comeback": "x1",
+  "welcomeBack": "x2",
+  "roadGoesOn": "x3",
+  "stages": [
+   {
+    "number": 1,
+    "title": "One",
+    "scenes": [
+     "a1",
+     "a2"
+    ]
+   },
+   {
+    "number": 2,
+    "title": "Two",
+    "scenes": [
+     "b1",
+     "b2"
+    ],
+    "ward": "wardThen"
+   },
+   {
+    "number": 3,
+    "title": "Three",
+    "scenes": [
+     "c1"
+    ]
+   }
+  ],
+  "scenes": [
+   {
+    "id": "p1",
+    "title": "p1",
+    "text": "T",
+    "choices": [
+     {
+      "id": "a",
+      "text": "A",
+      "result": {
+       "text": "R"
+      }
+     }
+    ],
+    "inputs": [
+     {
+      "key": "wardThen",
+      "prompt": "P",
+      "default": "D"
+     }
+    ]
+   },
+   {
+    "id": "a1",
+    "title": "a1",
+    "text": "T",
+    "choices": [
+     {
+      "id": "a",
+      "text": "A",
+      "result": {
+       "text": "R"
+      }
+     }
+    ],
+    "also": [
+     {
+      "requires": {
+       "memory": "M1"
+      },
+      "text": "first"
+     },
+     {
+      "requires": {
+       "item": "i1"
+      },
+      "text": "second"
+     },
+     {
+      "requires": {
+       "notMemory": "M2"
+      },
+      "text": "third"
+     }
+    ]
+   },
+   {
+    "id": "a2",
+    "title": "a2",
+    "text": "T",
+    "choices": [
+     {
+      "id": "a",
+      "text": "A",
+      "result": {
+       "text": "R"
+      }
+     }
+    ]
+   },
+   {
+    "id": "b1",
+    "title": "b1",
+    "text": "T",
+    "choices": [
+     {
+      "id": "a",
+      "text": "A",
+      "result": {
+       "text": "R"
+      }
+     }
+    ],
+    "requires": {
+     "memory": "M1"
+    },
+    "otherwise": "b1x"
+   },
+   {
+    "id": "b1x",
+    "title": "b1x",
+    "text": "T",
+    "choices": [
+     {
+      "id": "a",
+      "text": "A",
+      "result": {
+       "text": "R"
+      }
+     }
+    ]
+   },
+   {
+    "id": "b2",
+    "title": "b2",
+    "text": "T",
+    "choices": [
+     {
+      "id": "a",
+      "text": "A",
+      "result": {
+       "text": "R"
+      }
+     }
+    ]
+   },
+   {
+    "id": "c1",
+    "title": "c1",
+    "text": "T",
+    "choices": [
+     {
+      "id": "a",
+      "text": "A",
+      "result": {
+       "text": "R"
+      }
+     }
+    ]
+   },
+   {
+    "id": "x1",
+    "title": "x1",
+    "text": "T",
+    "choices": [
+     {
+      "id": "a",
+      "text": "A",
+      "result": {
+       "text": "R"
+      }
+     }
+    ]
+   },
+   {
+    "id": "x2",
+    "title": "x2",
+    "text": "T",
+    "choices": [
+     {
+      "id": "a",
+      "text": "A",
+      "result": {
+       "text": "R"
+      }
+     }
+    ]
+   },
+   {
+    "id": "x3",
+    "title": "x3",
+    "text": "T",
+    "choices": [
+     {
+      "id": "a",
+      "text": "A",
+      "result": {
+       "text": "R"
+      }
+     }
+    ]
+   }
+  ],
+  "progress": [
+   {
+    "at": 0,
+    "picture": "v1",
+    "pictureAlt": "one"
+   },
+   {
+    "at": 15,
+    "picture": "v2",
+    "pictureAlt": "two"
+   },
+   {
+    "at": 40,
+    "picture": "v3",
+    "pictureAlt": "three"
+   }
+  ],
+  "finder": {
+   "memory": "FOX",
+   "stage": 2,
+   "picture": "f",
+   "pictureAlt": "fox",
+   "line": "brought"
+  },
+  "titles": [
+   {
+    "scene": "c1",
+    "choice": "a",
+    "title": "Title A"
+   },
+   {
+    "scene": "c1",
+    "choice": "b",
+    "title": "Title B"
+   }
+  ],
+  "items": [
+   {
+    "id": "i1",
+    "name": "I",
+    "text": "I"
+   }
+  ],
+  "memories": [
+   {
+    "id": "M1",
+    "line": "M1"
+   },
+   {
+    "id": "M2",
+    "line": "M2"
+   },
+   {
+    "id": "FOX",
+    "line": "FOX"
+   }
+  ]
+ },
+ "cases": [
+  {
+   "fn": "ward",
+   "name": "word saved, scene of the stage",
+   "in": {
+    "scene": "b2",
+    "words": {
+     "wardThen": "I start"
+    }
+   },
+   "out": 1
+  },
+  {
+   "fn": "ward",
+   "name": "word saved, the scene that stands in for another",
+   "in": {
+    "scene": "b1x",
+    "words": {
+     "wardThen": "I start"
+    }
+   },
+   "out": 1
+  },
+  {
+   "fn": "ward",
+   "name": "word not saved: the default does not count",
+   "in": {
+    "scene": "b2",
+    "words": {}
+   },
+   "out": 0
+  },
+  {
+   "fn": "ward",
+   "name": "another word only",
+   "in": {
+    "scene": "b2",
+    "words": {
+     "want": "x"
+    }
+   },
+   "out": 0
+  },
+  {
+   "fn": "ward",
+   "name": "stage without a ward",
+   "in": {
+    "scene": "a1",
+    "words": {
+     "wardThen": "I start"
+    }
+   },
+   "out": 0
+  },
+  {
+   "fn": "ward",
+   "name": "prologue",
+   "in": {
+    "scene": "p1",
+    "words": {
+     "wardThen": "I start"
+    }
+   },
+   "out": 0
+  },
+  {
+   "fn": "ward",
+   "name": "extra scene",
+   "in": {
+    "scene": "x1",
+    "words": {
+     "wardThen": "I start"
+    }
+   },
+   "out": 0
+  },
+  {
+   "fn": "also",
+   "name": "none holds",
+   "in": {
+    "scene": "a1",
+    "memories": [
+     "M2"
+    ],
+    "items": []
+   },
+   "out": []
+  },
+  {
+   "fn": "also",
+   "name": "one holds",
+   "in": {
+    "scene": "a1",
+    "memories": [],
+    "items": []
+   },
+   "out": [
+    "third"
+   ]
+  },
+  {
+   "fn": "also",
+   "name": "all hold, in the order of the book",
+   "in": {
+    "scene": "a1",
+    "memories": [
+     "FOX",
+     "M1"
+    ],
+    "items": [
+     "i1"
+    ]
+   },
+   "out": [
+    "first",
+    "second",
+    "third"
+   ]
+  },
+  {
+   "fn": "also",
+   "name": "a scene without the field",
+   "in": {
+    "scene": "a2",
+    "memories": [
+     "M1"
+    ],
+    "items": [
+     "i1"
+    ]
+   },
+   "out": []
+  },
+  {
+   "fn": "helpers",
+   "name": "most strikes first, days added up",
+   "in": {
+    "rows": [
+     [
+      "t1",
+      2
+     ],
+     [
+      "t2",
+      1
+     ],
+     [
+      "t2",
+      4
+     ]
+    ],
+    "titles": {
+     "t1": "Run",
+     "t2": "Read",
+     "t3": "Cook",
+     "t4": "Write"
+    }
+   },
+   "out": [
+    "Read",
+    "Run"
+   ]
+  },
+  {
+   "fn": "helpers",
+   "name": "same number: smaller id first",
+   "in": {
+    "rows": [
+     [
+      "t3",
+      2
+     ],
+     [
+      "t2",
+      2
+     ],
+     [
+      "t1",
+      2
+     ]
+    ],
+    "titles": {
+     "t1": "Run",
+     "t2": "Read",
+     "t3": "Cook",
+     "t4": "Write"
+    }
+   },
+   "out": [
+    "Run",
+    "Read",
+    "Cook"
+   ]
+  },
+  {
+   "fn": "helpers",
+   "name": "at most three",
+   "in": {
+    "rows": [
+     [
+      "t1",
+      1
+     ],
+     [
+      "t2",
+      2
+     ],
+     [
+      "t3",
+      3
+     ],
+     [
+      "t4",
+      4
+     ]
+    ],
+    "titles": {
+     "t1": "Run",
+     "t2": "Read",
+     "t3": "Cook",
+     "t4": "Write"
+    }
+   },
+   "out": [
+    "Write",
+    "Cook",
+    "Read"
+   ]
+  },
+  {
+   "fn": "helpers",
+   "name": "full lantern and deleted tasks are left out, the next ones move up",
+   "in": {
+    "rows": [
+     [
+      "",
+      9
+     ],
+     [
+      "gone",
+      8
+     ],
+     [
+      "t1",
+      1
+     ]
+    ],
+    "titles": {
+     "t1": "Run",
+     "t2": "Read",
+     "t3": "Cook",
+     "t4": "Write"
+    }
+   },
+   "out": [
+    "Run"
+   ]
+  },
+  {
+   "fn": "helpers",
+   "name": "nothing done yet",
+   "in": {
+    "rows": [],
+    "titles": {
+     "t1": "Run",
+     "t2": "Read",
+     "t3": "Cook",
+     "t4": "Write"
+    }
+   },
+   "out": []
+  },
+  {
+   "fn": "progress",
+   "name": "0 finished tasks",
+   "in": {
+    "done": 0
+   },
+   "out": 0
+  },
+  {
+   "fn": "progress",
+   "name": "14 finished tasks",
+   "in": {
+    "done": 14
+   },
+   "out": 0
+  },
+  {
+   "fn": "progress",
+   "name": "15 finished tasks",
+   "in": {
+    "done": 15
+   },
+   "out": 1
+  },
+  {
+   "fn": "progress",
+   "name": "39 finished tasks",
+   "in": {
+    "done": 39
+   },
+   "out": 1
+  },
+  {
+   "fn": "progress",
+   "name": "40 finished tasks",
+   "in": {
+    "done": 40
+   },
+   "out": 2
+  },
+  {
+   "fn": "progress",
+   "name": "5000 finished tasks",
+   "in": {
+    "done": 5000
+   },
+   "out": 2
+  },
+  {
+   "fn": "done",
+   "name": "rows of all days, the same task on two days counts twice",
+   "in": {
+    "days": [
+     [
+      20261201,
+      [
+       [
+        "t1",
+        "might"
+       ],
+       [
+        "t2",
+        ""
+       ]
+      ]
+     ],
+     [
+      20261202,
+      []
+     ],
+     [
+      20261203,
+      [
+       [
+        "t1",
+        "might"
+       ],
+       [
+        "t3",
+        "wit"
+       ]
+      ]
+     ]
+    ]
+   },
+   "out": 4
+  },
+  {
+   "fn": "done",
+   "name": "no day",
+   "in": {
+    "days": []
+   },
+   "out": 0
+  },
+  {
+   "fn": "finder",
+   "name": "memory and first stage of it",
+   "in": {
+    "memories": [
+     "FOX"
+    ],
+    "stage": 2
+   },
+   "out": true
+  },
+  {
+   "fn": "finder",
+   "name": "later stage",
+   "in": {
+    "memories": [
+     "M1",
+     "FOX"
+    ],
+    "stage": 3
+   },
+   "out": true
+  },
+  {
+   "fn": "finder",
+   "name": "too early",
+   "in": {
+    "memories": [
+     "FOX"
+    ],
+    "stage": 1
+   },
+   "out": false
+  },
+  {
+   "fn": "finder",
+   "name": "without the memory",
+   "in": {
+    "memories": [
+     "M1"
+    ],
+    "stage": 3
+   },
+   "out": false
+  },
+  {
+   "fn": "title",
+   "name": "no choice yet",
+   "in": {
+    "choices": [
+     [
+      "a1",
+      "a"
+     ]
+    ]
+   },
+   "out": null
+  },
+  {
+   "fn": "title",
+   "name": "the choice made",
+   "in": {
+    "choices": [
+     [
+      "a1",
+      "a"
+     ],
+     [
+      "c1",
+      "b"
+     ]
+    ]
+   },
+   "out": "Title B"
+  },
+  {
+   "fn": "title",
+   "name": "the last one counts",
+   "in": {
+    "choices": [
+     [
+      "c1",
+      "b"
+     ],
+     [
+      "c1",
+      "a"
+     ]
+    ]
+   },
+   "out": "Title A"
+  },
+  {
+   "fn": "title",
+   "name": "a choice without a title",
+   "in": {
+    "choices": [
+     [
+      "c1",
+      "z"
+     ]
+    ]
+   },
+   "out": null
+  }
+ ]
+}

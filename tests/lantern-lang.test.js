@@ -38,7 +38,7 @@ function english(){
   const out = {};
   const put = (at, row, fields) => { for (const f of fields) if (row && row[f]) out[at + f] = row[f]; };
   put('book/', { title: (parts.find(p => p.title) || {}).title }, ['title']);
-  for (const s of all('stages')) put('stages/' + s.number + '/', s, ['title']);
+  for (const s of all('stages')) put('stages/' + s.number + '/', s, ['title', 'openingAlt']);
   for (const s of all('scenes')){
     const at = 'scenes/' + s.id + '/';
     put(at, s, ['title', 'text', 'pictureAlt']);
@@ -50,7 +50,11 @@ function english(){
   }
   for (const [name, fields] of [['classes', ['line', 'fit', 'skill']], ['items', ['name', 'text']], ['memories', ['line']],
     ['finds', ['text']], ['gear', ['name', 'text']]]) for (const x of all(name)) put(name + '/' + x.id + '/', x, fields);
-  for (const s of all('shades')) put('shades/' + s.stage + '/', s, ['name', 'pictureAlt', 'arrives', 'falls']);
+  for (const s of all('shades')) put('shades/' + s.stage + '/', s, ['name', 'pictureAlt', 'arrives', 'falls', 'fallPictureAlt']);
+  for (const s of all('scenes')) (s.also || []).forEach((a, i) => put('scenes/' + s.id + '/also/' + i + '/', a, ['text']));
+  parts.flatMap(p => p.progress || []).forEach((p, i) => put('progress/' + i + '/', p, ['pictureAlt']));
+  put('finder/', (parts.find(p => p.finder) || {}).finder, ['pictureAlt', 'line']);
+  all('titles').forEach((t, i) => put('titles/' + i + '/', t, ['title']));
   return out;
 }
 
@@ -154,7 +158,7 @@ async function play(){
     w.shade.name !== e.shade.name && w.shade.text.includes('„Úloha“') === e.shade.text.includes('“A task”') &&
     w.fallen[0].name !== e.fallen[0].name && w.gear.owned[0].name !== e.gear.owned[0].name &&
     w.gear.shop.length > 0 && w.gear.shop[0].text !== e.gear.shop[0].text, [w.shade, w.fallen, w.gear.owned]);
-  check('view: finds in Slovak', !english.finds.length || w.finds[0] !== e.finds[0] && w.today.find !== e.today.find, w.finds);
+  check('view: finds in Slovak', !english.finds.length || w.finds[0].text !== e.finds[0].text && w.today.find !== e.today.find, w.finds);
   check('view: the game and the numbers are the same', same([w.embers, w.virtues, w.next.sceneId, w.shade.health],
     [e.embers, e.virtues, e.next.sceneId, e.shade.health]));
 

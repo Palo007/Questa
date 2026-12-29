@@ -125,7 +125,7 @@ check('backup-with-game: its game parses', () => {
 });
 check('every vector file has its test', () => {
   const tested = ['backup-with-game', 'canon', 'count', 'count-shades', 'dice', 'embers', 'gear', 'legacy', 'merge',
-    'packs-count', 'packs-gear', 'packs-lang', 'packs-laws', 'packs-small', 'packs-steps', 'packs-up', 'progress', 'replace', 'story'];
+    'packs-count', 'packs-gear', 'packs-lang', 'packs-laws', 'packs-small', 'packs-steps', 'packs-up', 'progress', 'replace', 'story', 'story-saga'];
   return differ(fs.readdirSync(dir).filter(f => f.endsWith('.json')).sort().join(), tested.map(n => n + '.json').sort().join());
 });
 if (fs.existsSync(android)){

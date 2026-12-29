@@ -34,6 +34,15 @@ Status: names, glossary and tone approved by the user on 2026-12-28 (sample: pro
 | fox, fox cub / heron | líška, malá líška / volavka | |
 | ward | ochranná páska, páska | "Keď {wardIf}, tak {wardThen}." The player writes in the first person |
 | inch (the Keeper's trick) | centimeter | |
+| the Scorekeeper | Merač | stage 6, a bird wrapped in a tape measure |
+| the What-If | Čo-ak | stage 7 |
+| {nemesis} at its full size | {nemesis} vo veľkom | stage 8 |
+| Not-Enough | Primálo | stage 9 |
+| the Old Rut | Vyjazdená koľaj | stage 10 |
+| the Echo | Ozvena | stage 11 |
+| the Quiet After | Ticho potom | stage 12 |
+| later (the word itself) | o chvíľku | the key phrase of s3_later, comes back in stages 8 and 9 |
+| the end of a loaf | skrojok | |
 | {nemesis}, afterwards "it" | "to" | never a past-tense verb or an adjective that agrees with the name |
 | the Keeper's spare key | náhradný kľúč | |
 

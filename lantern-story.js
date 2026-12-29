@@ -1,5 +1,5 @@
 // lantern-story.js - the story steps of The Lantern Road and of story packages (no DOM, no storage)
-// build: v2026.12.29-2330   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-0029   (the version stamp; sw.js refuses another one)
 var LanternStory = (function(){   // var: after a failed load typeof LanternStory is still safe
   const L = typeof Lantern !== 'undefined' ? Lantern : require('./lantern.js');
 
@@ -28,20 +28,26 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     Choice: { id: str, text: str, requires: ['Condition?', null], lockedHint: optStr, roll: ['Roll?', null],
       result: ['Outcome?', null], triumph: ['Outcome?', null], cost: ['Outcome?', null], setback: ['Outcome?', null],
       leans: optStr },
-    NameInput: { key: str, prompt: str, default: str, maxLength: ['int', 40] },
+    NameInput: { key: str, prompt: str, default: str, maxLength: ['int', 40], pick: optStr },
+    Also: { requires: ['Condition'], text: str },
     Scene: { id: str, title: str, text: str, picture: optStr, pictureAlt: optStr, inputs: listOf('NameInput', []),
-      requires: ['Condition?', null], otherwise: optStr, choices: listOf('Choice') },
-    Stage: { number: int, title: str, scenes: listOf('string') },
+      requires: ['Condition?', null], otherwise: optStr, choices: listOf('Choice'), also: listOf('Also', []), show: optStr },
+    Stage: { number: int, title: str, scenes: listOf('string'), opening: optStr, openingAlt: optStr, ward: optStr },
     ClassInfo: { id: str, virtue: str, line: str, fit: str, skill: str },
     Item: { id: str, name: str, text: str, picture: optStr },
-    MemoryInfo: { id: str, line: str },
-    ShadeInfo: { stage: int, name: str, picture: optStr, pictureAlt: optStr, arrives: str, falls: str },
-    FindInfo: { id: str, text: str },
+    MemoryInfo: { id: str, line: str, picture: optStr },
+    ShadeInfo: { stage: int, name: str, picture: optStr, pictureAlt: optStr, arrives: str, falls: str, fallPicture: optStr,
+      fallPictureAlt: optStr },
+    FindInfo: { id: str, text: str, picture: optStr },
+    Village: { at: int, picture: str, pictureAlt: optStr },
+    Finder: { memory: str, stage: int, picture: optStr, pictureAlt: optStr, line: str },
+    SagaTitle: { scene: str, choice: str, title: str },
     GearInfo: { id: str, slot: str, virtue: str, rare: ['bool', false], name: str, text: str },
     Book: { title: ['string', ''], prologue: listOf('string', []), stages: listOf('Stage', []), comeback: ['string', ''],
       welcomeBack: ['string', ''], roadGoesOn: ['string', ''], classes: listOf('ClassInfo', []), items: listOf('Item', []),
       memories: listOf('MemoryInfo', []), scenes: listOf('Scene', []), shades: listOf('ShadeInfo', []),
-      finds: listOf('FindInfo', []), gear: listOf('GearInfo', []) },
+      finds: listOf('FindInfo', []), gear: listOf('GearInfo', []), progress: listOf('Village', []),
+      finder: ['Finder?', null], titles: listOf('SagaTitle', []) },
   };
 
   // For a book without classes: the texts of The Lantern Road.
@@ -85,8 +91,8 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
   function makeBook(parts, content = L.CONTENT){
     const all = parts.map(p => read(p, 'Book', 'book'));
     const book = { content: content };
-    for (const [k, [type]] of Object.entries(SHAPES.Book)){
-      book[k] = Array.isArray(type) ? [].concat(...all.map(p => p[k])) : (all.find(p => p[k] !== '') || { [k]: '' })[k];
+    for (const [k, [type, none]] of Object.entries(SHAPES.Book)){
+      book[k] = Array.isArray(type) ? [].concat(...all.map(p => p[k])) : (all.find(p => p[k] !== none) || { [k]: none })[k];
     }
     if (!book.classes.length) book.classes = clone(CLASSES);
     book.stages.sort((a, b) => a.number - b.number);
@@ -270,6 +276,41 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     return id === undefined ? null : stageOf(book, id);
   };
   const shadeRow = (story, stage) => story.shades.find(s => s.stage === stage) || null;
+
+  // ---------------------------------------------------------------- the saga (CONTRACT-SAGA.md)
+
+  // 1 on every roll of a stage whose ward is saved, else 0. words = the saved ones {key: word}, never defaults.
+  function ward(book, sceneId, words){
+    const stage = stageOf(book, sceneId);
+    return stage && stage.ward !== null && has(words, stage.ward) ? 1 : 0;
+  }
+
+  // The texts added to a scene for this hero; said = the same scene in the shown book.
+  const also = (scene, who, said = scene) => scene.also.map((a, i) => meets(a.requires, who) ? said.also[i].text : null)
+    .filter(text => text !== null);
+
+  // The three tasks with most strikes. rows = [taskId, strikes], titles = {taskId: title} of the tasks known here.
+  function helpers(rows, titles){
+    const totals = new Map();
+    for (const [task, strikes] of rows) if (task !== '' && has(titles, task)) totals.set(task, (totals.get(task) || 0) + strikes);
+    return [...totals].filter(x => x[1] > 0).sort((a, b) => b[1] - a[1] || compare(a[0], b[0])).slice(0, 3).map(x => titles[x[0]]);
+  }
+
+  // Which picture of book.progress stands for so many finished tasks; -1 without one.
+  const progress = (book, done) => book.progress.reduce((found, p, i) => p.at <= done ? i : found, -1);
+
+  // Finished tasks over all days [day, order, [[task, virtue]]].
+  const done = days => sum(days.map(d => d[2].length));
+
+  const finder = (book, memories, stageNumber) => book.finder !== null && memories.includes(book.finder.memory) &&
+    stageNumber >= book.finder.stage;
+
+  // The title of the saga, from the last choice recorded in its scene; null without one. said = the shown book.
+  function title(book, choices, said = book){
+    const last = choices.filter(c => book.titles.some(t => t.scene === c.scene)).pop();
+    const at = last ? book.titles.findIndex(t => t.scene === last.scene && t.choice === last.choice) : -1;
+    return at < 0 ? null : said.titles[at].title;
+  }
 
   // ---------------------------------------------------------------- the active story
 
@@ -631,10 +672,12 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
 
   // The dice bonus without the skill and the chances of a choice; null odds without a roll.
   function odds(game, books, choice){
-    if (!choice.roll) return { bonus: 0, gear: 0, odds: null, oddsWithSkill: null };
+    if (!choice.roll) return { bonus: 0, gear: 0, ward: 0, odds: null, oddsWithSkill: null };
     const gear = gearBonus(game, books, choice.roll.virtue);
-    const bonus = (virtueValues(game, active(game, books).book)[choice.roll.virtue] || 0) + gear;
-    return { bonus: bonus, gear: gear, odds: L.odds(choice.roll.target, bonus),
+    const { story, book } = active(game, books);
+    const warded = book && story.open !== null ? ward(book, story.open.scene, Object.fromEntries(story.words)) : 0;
+    const bonus = (virtueValues(game, book)[choice.roll.virtue] || 0) + gear + warded;
+    return { bonus: bonus, gear: gear, ward: warded, odds: L.odds(choice.roll.target, bonus),
       oddsWithSkill: L.odds(choice.roll.target, bonus + SKILL_BONUS) };
   }
 
@@ -660,13 +703,16 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     return result;
   }
 
+  // Cut to so many UTF-16 units, never inside a character of two.
+  function cut(text, max){
+    const word = text.slice(0, Math.max(0, max)), last = word.charCodeAt(word.length - 1);
+    return last >= 0xD800 && last <= 0xDBFF ? word.slice(0, -1) : word;
+  }
+
   // What the user typed, cut to the length of its field; empty = the default. So is the default as it was shown,
   // so that a prefilled field never puts a translation into the game.
   function wordOf(field, typed, said){
-    let word = String(typed).trim().slice(0, Math.max(0, field.maxLength));
-    const last = word.charCodeAt(word.length - 1);
-    if (last >= 0xD800 && last <= 0xDBFF) word = word.slice(0, -1);
-    word = word.trim();
+    const word = cut(String(typed).trim(), field.maxLength).trim();
     const isDefault = !word || said && said.default !== field.default && word === said.default.trim();
     return isDefault ? field.default : word;
   }
@@ -840,7 +886,7 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     const answered = story.open.answered;
     const who = hero(game, story, book);
     const stage = openStage(story, book);
-    return { scene: scene,
+    return { scene: scene, also: also(english, who, raw).map(f), helpers: scene.show === 'helpers' ? helpersOf(game, tasks) : [],
       choices: scene.choices.map(c => Object.assign({ choice: c, locked: !meets(c.requires, who) }, odds(game, books, c))),
       result: answered ? lastResult(story, scene) : null,
       skillReady: !answered && skillReady(game, books),
@@ -860,6 +906,26 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     }).filter(Boolean);
   }
 
+  // The hits of a run that is over do not count (run -1).
+  const helpersOf = (game, tasks) => helpers(game.strikes.map(r => [r[1], sum(r[2].filter(h => h[2] !== -1).map(h => h[0]))]),
+    Object.fromEntries(tasks.map(t => [t.id, t.title])));
+
+  const KEPT = ['companion', 'kept', 'kept2', 'kept3', 'treat'];
+
+  // The road so far in a few lines. words: only those the user saved, as they are shown.
+  function summary(game, story, book, said, map){
+    const saved = new Map(story.words);
+    return { days: game.days.filter(d => d[2].length > 0).length, tasks: done(game.days),
+      fallen: story.shades.filter(s => s.fellBy !== null && shadeInfo(book, s.stage)).length, title: title(book, story.choices, said),
+      words: Object.fromEntries(KEPT.filter(k => saved.has(k)).map(k => [k, map[k]])) };
+  }
+
+  // The stage of the road scene the hero stands before; after the last one, the last stage.
+  function stageNumber(story, book){
+    const stage = roadStage(story, book) || book.stages[book.stages.length - 1];
+    return stage ? stage.number : 0;
+  }
+
   // How it arrives, or how it fell. The task's title goes in last, so braces in it are left alone.
   const shadeText = (info, shade, f, lang) => shade.fellBy === null ? f(info.arrives)
     : f(info.falls).split('{task}').join(quoted(taskTitle(shade.fellBy, lang), lang));
@@ -871,7 +937,9 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     if (!shade || !info) return null;
     const fallen = shade.fellBy !== null;
     const landed = L.damage(game, id, shade.stage);
-    return { name: f(info.name), picture: info.picture, pictureAlt: info.pictureAlt, text: shadeText(info, shade, f, lang),
+    const after = fallen && info.fallPicture !== null;
+    return { name: f(info.name), picture: after ? info.fallPicture : info.picture,
+      pictureAlt: after ? info.fallPictureAlt : info.pictureAlt, text: shadeText(info, shade, f, lang),
       health: shade.health, damage: fallen ? shade.health : Math.min(landed, shade.health), fallen: fallen,
       vow: vowStands(shade, tasks) ? shade.vow[1] : null, moreToCome: moreShades(book, shade.stage) };
   }
@@ -904,13 +972,16 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     // One find a day over all packs. Its text is null when its book is not here.
     const from = game.packs.find(([, p]) => p.finds.some(x => x[0] === today));
     const found = from && from[1].finds.find(x => x[0] === today), itsBook = from && showOf(screen, books, from[0]);
+    const findInfo = found && itsBook ? itsBook.finds.find(x => x.id === found[1]) : null;
+    const mine = active(game, books);
+    const brought = !!findInfo && !!book && from[0] === mine.id && finder(book, mine.story.memories, stageNumber(mine.story, book));
     const weekday = weekdayOf(today);
     const due = tasks.filter(t => t.type === 'daily' && (!t.repeat || !!t.repeat[weekday]));
     const next = EMBER_AT.find(n => n > count);
     return { strikes: todayStrikes(game, tasks, notes, today, screen && (screen.wording || screen.lang)),
       toNextEmber: L.embersOf(row) >= DAILY_CAP || next === undefined ? null : next - count,
       toFind: found || !book || !book.finds.length ? null : Math.max(1, FIND_AT - count),
-      find: found && itsBook ? (itsBook.finds.find(x => x.id === found[1]) || { text: null }).text : null,
+      find: findInfo ? findInfo.text : null, findPicture: findInfo ? findInfo.picture : null, finder: brought ? itsBook.finder : null,
       dailiesLeft: due.length ? due.filter(t => !t.done).length : null,
       fullLantern: game.strikes.some(r => r[0] === today && r[1] === '') };
   }
@@ -936,11 +1007,12 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
   const linkMap = rows => Object.fromEntries(rows.filter(r => r[1] !== '').map(r => [r[0], r[1]]));
 
   const fallenViews = (story, book, f, lang) => story.shades.filter(s => s.fellBy !== null && shadeInfo(book, s.stage))
-    .map(s => ({ name: f(shadeInfo(book, s.stage).name), text: shadeText(shadeInfo(book, s.stage), s, f, lang) }));
+    .map(s => ({ name: f(shadeInfo(book, s.stage).name), text: shadeText(shadeInfo(book, s.stage), s, f, lang),
+      picture: shadeInfo(book, s.stage).fallPicture, pictureAlt: shadeInfo(book, s.stage).fallPictureAlt }));
 
-  // Texts of the road finds, newest first.
-  const findTexts = (pack, book) => [...new Set(pack.finds.map(x => x[1]).reverse())]
-    .map(id => book.finds.find(x => x.id === id)).filter(Boolean).map(x => x.text);
+  // {text, picture} of the road finds, newest first.
+  const findViews = (pack, book) => [...new Set(pack.finds.map(x => x[1]).reverse())]
+    .map(id => book.finds.find(x => x.id === id)).filter(Boolean).map(x => ({ text: x.text, picture: x.picture }));
 
   // Everything the screens show. Without a story that can be played here (next.type 'none') its parts are empty.
   // screen: see showOf.
@@ -963,12 +1035,15 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
       tasks: tasks.filter(t => t.type === 'habit' || t.type === 'daily')
         .map(t => ({ id: t.id, title: t.title, type: t.type, canStrike: canStrike(t) })),
       taskLinks: linkMap(game.taskLinks), fallen: book ? fallenViews(story, said, f, lang) : [],
-      finds: book ? findTexts(L.packOf(game, id), said) : [] },
+      finds: book ? findViews(L.packOf(game, id), said) : [],
+      village: (book && said.progress[progress(book, done(game.days))]) || null,
+      summary: book ? summary(game, story, book, said, map) : null },
       fedViews(game, book, tasks));
   }
 
   return { load, loadTexts, makeBook, taskTitle, shownWords, CLASSES, art, view, canPlay, countParts, nextStep, openNext, choose, finish, chooseClass, setVow, canVow, setWord,
-    linkTag, linkTask, noteDeath, startShade, ally, skillReady, odds, meets, fill,
+    linkTag, linkTask, noteDeath, startShade, ally, skillReady, odds, meets, fill, cut,
+    ward, also, helpers, progress, done, finder, title,
     SLOTS, GEAR_MAX, PRICE, ATTUNE, TEMPER, LOOKS, price, owned, worn, gearBonus, look, offer, waitingPick, pick, buy, attune, temper,
     wear, setLook, gearView, loadHeroArt, checkHeroArt, heroSvg, heroOf, FACE_BOX, itemSvg };
 })();

@@ -1,0 +1,261 @@
+{
+ "scenes": [
+  {
+   "id": "s12_hill",
+   "title": "The Lane from the Top of the Hill",
+   "text": "And there is the lane. From the last hill it is no longer than your hand. The others have gone on ahead. Most of the windows are grey. On one gatepost a lamp is burning, and from your feet a row of stones runs down to it, and every one of them is lit, even where there used to be gaps. You have the flame, and all at once you are in no hurry. The parcel weighs hardly anything. You have been working on it the whole way.",
+   "picture": "art_scene_s12_hill",
+   "pictureAlt": "A small grey village at dusk seen from a hill, with one lamp burning and a row of glowing stones leading down to it",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Wait until it is properly dark",
+     "roll": {
+      "virtue": "grit",
+      "target": 7
+     },
+     "triumph": {
+      "text": "In the dark it can be seen from further off. When you lift the lantern, a single curtain moves down in the lane. Then the one next to it does. Then you hear a door, and somebody saying, \"No, up there.\""
+     },
+     "cost": {
+      "text": "You wait for the evening, and the evening takes its time, and meanwhile you get cold. In the end you go down with chattering teeth and a light that can be seen for miles."
+     },
+     "setback": {
+      "text": "So close to home, you fall asleep in the grass. The child with the soup ladle wakes you. \"We have been able to see you for hours,\" says the child. \"One hundred and twelve minutes. You snore.\""
+     }
+    },
+    {
+     "id": "b",
+     "text": "Run",
+     "roll": {
+      "virtue": "might",
+      "target": 9
+     },
+     "triumph": {
+      "text": "The pack bangs, the lantern swings, and the stones hum under your boots, each a little higher than the last. At the bottom you find you have played a tune. Behind the first hedge somebody whistles the end of it."
+     },
+     "cost": {
+      "text": "You trip over the very last stone, and arrive flat on your front, holding the lantern up high. It is burning. \"Well,\" says the miller across the fence post, \"that is one way.\""
+     },
+     "setback": {
+      "text": "Halfway down your knee has a word with you about hills. You walk the rest. That way you see more: the woodpile, the new rope on the well, your own gate, and that somebody has oiled it."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Count the windows",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "Thirty-one, and three of them are gold. On the first night there was one. So somebody has kept them going in the meantime. You were not the only one, then, and you are gladder of that than you would have thought."
+     },
+     "cost": {
+      "text": "You keep getting stuck. That one is the miller's, that is where the child lives, and that is Ysolde's, with the flour on the inside. You do not end up with a number. You end up with the lane."
+     },
+     "setback": {
+      "text": "One of them keeps coming and going, and you blame your eyes. It is Perrin, who draws the curtain back every few minutes to see whether you are coming at last."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Show it to the small light",
+     "result": {
+      "text": "\"{companion},\" you say, \"that is where you come from.\" It has never seen it from above. It bounces once, and once more, and then it is off, down the whole bright row, stopping at every stone to see where you are."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s12_perrin",
+   "title": "Perrin's Wick",
+   "text": "Old Perrin is standing at the gate in cap and mustard scarf, holding a lamp in both hands. The glass has been polished and the wick is new, and it will not stay lit. \"I have tried everything,\" says Perrin. \"I even did the woodpile first. Matches, the stove, Ysolde's oven, the lanterns. It burns for a bit, and then it forgets what it was doing.\" All along the lane doors open by the width of a hand. Everybody looks at your lantern, and then very hard at something else.",
+   "picture": "art_scene_s12_perrin",
+   "pictureAlt": "Old Perrin in a flat cap at the garden gate, laughing at a wick that has just caught fire, while neighbours open their doors",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Hold out the flame and say nothing",
+     "result": {
+      "text": "The wick takes its time. Then it has it, and Perrin gives a shout of laughter, quite startled. The light falls on that old face from below and takes forty years off it."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Tell them the whole road",
+     "roll": {
+      "virtue": "heart",
+      "target": 7
+     },
+     "triumph": {
+      "text": "You begin with the rain and the woodpile. At the chair the whole lane is standing round you. At the rope, somebody holds on to the fence. When you get to the moor Perrin's lamp is burning, and nobody saw it happen."
+     },
+     "cost": {
+      "text": "It comes out back to front, because they all interrupt. \"And the chair?\" \"I am coming to the chair.\" Somewhere in between Perrin holds the lamp against yours, without asking. That is how Perrin borrows things."
+     },
+     "setback": {
+      "text": "It is too much, and you do not know where to begin. \"It was a long way,\" you say in the end. \"I thought so,\" says Perrin, and looks at your boots. And at that the wick catches."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Look for the flame you gave",
+     "requires": {
+      "memory": "LAMP"
+     },
+     "lockedHint": "Needs a memory you do not have",
+     "result": {
+      "text": "Under the new wick is the stump of the old one, and on it sits a blue bead, left from the first evening. You hold your lantern close. It jumps across on its own, and both flare up. \"So it was only asleep,\" says Perrin."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Start the song about it",
+     "requires": {
+      "cls": "Bard"
+     },
+     "lockedHint": "Needs the voice of a Bard",
+     "result": {
+      "text": "It has a roof in it that rhymes with hoof, and a chorus for a knee. Nobody in the lane knows it, and they all join in. By the third verse there is light behind every window that is singing."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s12_bread",
+   "title": "The First Loaf",
+   "text": "Before sunrise there is light in the bakery, and the oven roars as if it had never done anything else. \"There you are,\" says Ysolde, with flour up to her elbows. \"I need two hands. I do not mind which.\" There are to be thirty-one loaves, for thirty-one houses, and tonight a table in the middle of the lane. The first loaf is in. She stands before the oven door, just where the floor has two dents in it, and listens.",
+   "picture": "art_scene_s12_bread",
+   "pictureAlt": "Ysolde in her red headcloth lifting a round loaf out of a glowing oven before sunrise",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Carry sacks",
+     "roll": {
+      "virtue": "might",
+      "target": 7
+     },
+     "triumph": {
+      "text": "Two at a time, from the cart, across the yard and up the step. The miller counts along until it begins to embarrass him. When the last one lands there is a cloud of flour, and you are in it, laughing."
+     },
+     "cost": {
+      "text": "One of them bursts, and for a moment it is snowing in the bakery. Ysolde looks you over, white from top to bottom. \"Now you look as if you worked here,\" she says, and throws you an apron."
+     },
+     "setback": {
+      "text": "You carry one, and sit down on it. It was a long road, say your legs, both at once. She puts a bowl in your lap. \"Then crack nuts,\" she says. \"That is baking too.\""
+     }
+    },
+    {
+     "id": "b",
+     "text": "Take the bread round",
+     "roll": {
+      "virtue": "heart",
+      "target": 9
+     },
+     "triumph": {
+      "text": "You go from door to door with the basket, and nobody opens with empty hands: a jar of beans, an egg, a chair for tonight. When you have finished it is fuller than when you started."
+     },
+     "cost": {
+      "text": "You get as far as the fourth house, and by then you have been asked in four times. The bread goes on without you, from hand to hand. It reaches the last house still warm, with one bite missing."
+     },
+     "setback": {
+      "text": "You mix up the first two houses, and after that it cannot be put right. So everybody comes out to swap. You have not seen this many people in the lane since the rain."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Hold the lamp for her",
+     "result": {
+      "text": "You stand next to her and put the light where she needs it. That is all you do the whole morning. There is no thank-you, only \"Left. Lower. There.\" It is a long time since you have been so useful."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Say it with her, step by step",
+     "requires": {
+      "memory": "BREAD"
+     },
+     "lockedHint": "Needs a memory you do not have",
+     "result": {
+      "text": "\"Warm water,\" you say. \"Not too warm,\" says she. You go through all of it, and at the third step you both shout, \"Salt!\" Her brother sits on a flour sack and waits for the end crust. He gets it."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s12_return",
+   "title": "Return with the Flame",
+   "text": "Then it is evening, and down the middle of the lane stands a table as long as the lane itself. Everybody has brought a chair, and no two of them match. The windows are gold. Marrin has given up on the plates. On your gatepost is a hook that was not there before, and under it somebody has painted your name, right to the end this time. Behind the last house the old road goes on, into country where nothing is lit yet.",
+   "picture": "art_scene_s12_return",
+   "pictureAlt": "The village lane at night with every window gold, neighbours at one long table, and a lantern on a gatepost",
+   "also": [
+    {
+     "requires": {
+      "memory": "KEPT"
+     },
+     "text": "Three lanterns hang in a row along your fence: \"{kept}\", \"{kept2}\", \"{kept3}\". Nobody had to show them the way."
+    },
+    {
+     "requires": {
+      "memory": "MARKET"
+     },
+     "text": "Obb has brought his boat over the hill. It has all its planks now. For tonight it is full of soup."
+    },
+    {
+     "requires": {
+      "memory": "GUEST"
+     },
+     "text": "The stranger has hung up the slate blue coat, on a nail, like somebody who is staying a while."
+    },
+    {
+     "requires": {
+      "memory": "SPARED"
+     },
+     "text": "At the shady end a very wide chair has been left free, with a blanket over its back. Some evening might well be this one."
+    }
+   ],
+   "show": "chronicle",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Hang the lantern on your gate",
+     "result": {
+      "text": "It fits the hook as if somebody had measured. The leaves on the handle touch the wood, think it over, and begin to take root. For the next road you will have to find another handle. This one stays here and lights the lane."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Hand the flame on",
+     "roll": {
+      "virtue": "heart",
+      "target": 7
+     },
+     "triumph": {
+      "text": "You give it to the child with the ladle. The child carries it in both hands down the whole length of the table, very slowly, and everybody pulls in their feet. \"And where does it go then?\" asks the child. \"On,\" you say."
+     },
+     "cost": {
+      "text": "You give it to Perrin, who gives it to Ysolde, who gives it to the miller. It goes all the way round, and at the end you have it again, a little warmer and smelling of bread."
+     },
+     "setback": {
+      "text": "Nobody dares to take it, for fear of dropping it. So you light a splinter of wood at it, and then another. Those they take. Five minutes later there is not a dark corner left in the whole lane."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Sit down at the table",
+     "result": {
+      "text": "There is a place free, between Perrin and the end crust. \"And how was it?\" somebody asks. Under your chair lies the parcel, its string undone, not quite finished and no longer waiting. \"Long,\" you say. \"Could you pass the salt?\""
+     }
+    },
+    {
+     "id": "d",
+     "text": "Look at where the road goes on",
+     "result": {
+      "text": "It is dark out there. A long way off, so small that a crumb would cover it, there is one grey window. Somebody is sitting behind it with a parcel on the table. The flame in your lantern leans that way. Not tonight. But soon."
+     }
+    }
+   ]
+  }
+ ]
+}

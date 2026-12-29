@@ -6,7 +6,9 @@
    "picture": "art_shade_fogling",
    "pictureAlt": "A small round creature of grey mist with a puzzled face, holding a knotted handkerchief.",
    "arrives": "Something small has come loose from the haze and settled at the end of the lane, across the old stones. It is round, grey and rather puzzled. Whoever comes near it forgets why they came. It does not mind what you say to it. It minds things being finished.",
-   "falls": "{task} is what does it. The Fogling looks at the thing you have finished, frowns, and suddenly remembers that it is only weather. It thins, brightens and drifts off over the hedge. Behind it the old stones are waiting."
+   "falls": "{task} is what does it. The Fogling looks at the thing you have finished, frowns, and suddenly remembers that it is only weather. It thins, brightens and drifts off over the hedge. Behind it the old stones are waiting.",
+   "fallPicture": "art_fall_fogling",
+   "fallPictureAlt": "The Fogling laughing, thinning out into small bright clouds, with its handkerchief untied and flying like a flag."
   },
   {
    "stage": 2,
@@ -14,7 +16,9 @@
    "picture": "art_shade_naysayer",
    "pictureAlt": "A dark bird standing very upright on a broken stone, its red breast like a waistcoat, frowning, with a very long list in its beak.",
    "arrives": "A tall bird in a waistcoat stands on the first broken stone with its wings folded. It has a list. It has read about people like you, it says, and it gives this until Thursday. Arguing only makes the list longer. Doing things makes it shorter.",
-   "falls": "The Naysayer turns to the last line of its list and finds that {task} has just been crossed out. It checks the back of the page. It clears its throat, says that it always thought you might, and walks off to be wrong about somebody else."
+   "falls": "The Naysayer turns to the last line of its list and finds that {task} has just been crossed out. It checks the back of the page. It clears its throat, says that it always thought you might, and walks off to be wrong about somebody else.",
+   "fallPicture": "art_fall_naysayer",
+   "fallPictureAlt": "The dark bird walking off with its eyes shut and a very short list under its wing."
   },
   {
    "stage": 3,
@@ -22,7 +26,9 @@
    "picture": "art_nemesis_later",
    "pictureAlt": "A large soft grey creature with moth feelers and heavy eyelids, hugging a lantern that has gone out.",
    "arrives": "It has settled in the last gateway of the village, large, soft and terribly kind, with room beside it for one more. It never says no to you. It says not yet. It has been saying it for years. The only thing it cannot sit on is something already done.",
-   "falls": "You did not push {nemesis}. You only did {task}, and then there was nothing left there to sit on. It gets up with a sigh, tucks its blanket under one arm and shuffles aside, already looking for the next warm spot."
+   "falls": "You did not push {nemesis}. You only did {task}, and then there was nothing left there to sit on. It gets up with a sigh, tucks its blanket under one arm and shuffles aside, already looking for the next warm spot.",
+   "fallPicture": "art_fall_later",
+   "fallPictureAlt": "The large soft grey creature standing up, its blanket rolled under one arm, beside a warm patch of light."
   },
   {
    "stage": 4,
@@ -30,7 +36,9 @@
    "picture": "art_shade_tangle",
    "pictureAlt": "A ball of knotted rope and fishing line on two thin legs, with two worried eyes peering out.",
    "arrives": "Overnight the ropes on the jetty have got together. What comes shuffling out of them is all knots, with two worried eyes in the middle: everything at once, and no end to pull. You will not undo it by looking. You undo it one loop at a time.",
-   "falls": "{task} turns out to be the loop that all the others hung on. The Tangle gives a little gasp and runs out along the planks, yard after yard, until it is only rope. The Keeper coils it over her arm. \"Good rope, that,\" she says."
+   "falls": "{task} turns out to be the loop that all the others hung on. The Tangle gives a little gasp and runs out along the planks, yard after yard, until it is only rope. The Keeper coils it over her arm. \"Good rope, that,\" she says.",
+   "fallPicture": "art_fall_tangle",
+   "fallPictureAlt": "A long rope lying in neat coils, with a small, relieved face at the top."
   },
   {
    "stage": 5,
@@ -38,129 +46,231 @@
    "picture": "art_shade_toll_taker",
    "pictureAlt": "A stout badger-like creature in a long coat, sitting behind a small table with an empty bowl and a lit candle.",
    "arrives": "Below the ridge somebody has put a table across the path. Behind it sits a stout figure in a long coat, with a bowl and a candle. It will not take coins. \"Anyone can mean to go up there,\" it says. \"What have you done today?\"",
-   "falls": "You put {task} in the bowl. The Toll-Taker holds it up to the candle, turns it over and bites it gently. \"That is a real one,\" it says, and folds up the table. Then it hands you the candle end. \"For the top. It gets dark.\""
+   "falls": "You put {task} in the bowl. The Toll-Taker holds it up to the candle, turns it over and bites it gently. \"That is a real one,\" it says, and folds up the table. Then it hands you the candle end. \"For the top. It gets dark.\"",
+   "fallPicture": "art_fall_toll_taker",
+   "fallPictureAlt": "The badger with its table folded under one arm, holding out a lit candle end."
+  },
+  {
+   "stage": 6,
+   "name": "The Scorekeeper",
+   "picture": "art_shade_scorekeeper",
+   "pictureAlt": "A thin-legged bird in a striped jersey, wound round with a measuring tape, holding up a slate full of tally marks.",
+   "arrives": "Where the path goes into the forest stands something long-legged in a striped jersey, with a slate, wound round and round in measuring tape. It keeps the score of everybody who passes. It only ever measures two people at a time, and you are always the second.",
+   "falls": "It lays its tape against {task}, and stops. There is nobody to hold the other end to. This was only ever yours. It looks along the tape for a while. Then it rolls it up, sits down on it, wipes the slate and draws a flower.",
+   "fallPicture": "art_fall_scorekeeper",
+   "fallPictureAlt": "The heron-like bird sitting on its rolled-up measuring tape, drawing a flower on its slate."
+  },
+  {
+   "stage": 7,
+   "name": "The What-If",
+   "picture": "art_shade_what_if",
+   "pictureAlt": "A worried hare, one ear bent like a question mark, beside a signpost with far too many arms.",
+   "arrives": "Between you and the last lamp stands a hare beside a signpost with far too many arms. It has a question for each of them. What if it rains? What if it does not? It does not mean any harm. It has thought of everything, except of going.",
+   "falls": "\"But what if,\" begins the hare, and sees {task}. That has already happened, and it was all right. One arm after another drops off the signpost, until there is only one left. It points to the last lamp. \"Oh,\" says the hare. \"That way.\"",
+   "fallPicture": "art_fall_what_if",
+   "fallPictureAlt": "The hare standing by a signpost with a single arm left, looking surprised and rather relieved."
+  },
+  {
+   "stage": 8,
+   "name": "{nemesis}, Grown Great",
+   "picture": "art_nemesis_great",
+   "pictureAlt": "A soft grey creature as large as a hill, with trees on its shoulders and a tiny lit cottage in its lap.",
+   "arrives": "You had taken it for a hill in the grey. It is {nemesis}. It has trees on its shoulders now, and its arm lies round the only open place. It is not angry with you. It has kept every evening you ever gave it, and each thing you do takes one of them back.",
+   "falls": "{task} was the last one it was holding. You hear a seam give. Then the whole grey hillside opens down the middle like a curtain in the morning, and there is light behind it, and grass. \"Oh,\" says {nemesis}. \"Is it as late as that?\"",
+   "fallPicture": "art_fall_nemesis_great",
+   "fallPictureAlt": "The huge grey creature smiling with closed eyes, drawn open like a curtain on a sunny valley with a cottage."
+  },
+  {
+   "stage": 9,
+   "name": "The Not-Enough",
+   "picture": "art_shade_not_enough",
+   "pictureAlt": "A mole in a leather apron, one eye enormous behind a magnifying glass, examining a small cracked light.",
+   "arrives": "By the path back sits a mole in a leather apron, with a magnifying glass as big as a plate. It looks at everything you bring out of the valley, and it finds the scratch. It always finds one. \"Pretty,\" it says. \"But is that all?\"",
+   "falls": "\"There,\" says the mole, \"there is a...\" and lowers the glass to wipe it. So it sees {task} without the glass, at its real size, for the first time. \"Oh,\" it says. \"It is whole.\" It holds it against its apron for a moment before it gives it back.",
+   "fallPicture": "art_fall_not_enough",
+   "fallPictureAlt": "The mole holding a small warm light to its chest, its magnifying glass lowered to a daisy."
+  },
+  {
+   "stage": 10,
+   "name": "The Old Rut",
+   "picture": "art_shade_old_rut",
+   "pictureAlt": "A friendly ox made of dried mud and cart tracks, with a broken wheel hanging round its neck.",
+   "arrives": "On the bank stands an ox of dried mud with a broken wheel round its neck. It is truly pleased to see you. It knows the way home, the wide one, the one it has always gone, and it will gladly take you along. It would only like everything to be as it was.",
+   "falls": "{task}. Then again, and then simply again, and beside the wide track there is a narrow one that you have trodden yourself. The Old Rut looks at it for a long time. Then it steps aside, lies down in the grass, and lets a daisy grow on its back.",
+   "fallPicture": "art_fall_old_rut",
+   "fallPictureAlt": "The ox of dried mud asleep in the grass, with flowers and a butterfly on its back."
+  },
+  {
+   "stage": 11,
+   "name": "The Echo",
+   "picture": "art_shade_echo",
+   "pictureAlt": "A sad violet figure in your old patched coat, holding a lantern without a flame.",
+   "arrives": "Somebody is walking beside you in your old coat, the one that has grown too small, with a lantern that has no flame in it. The Echo knows everything you ever gave up, with the date. \"You have never been one who finishes things,\" it says, in your own voice.",
+   "falls": "You do not argue. You show it {task}. The Echo looks from that to you, and unbuttons the old coat, and underneath it is quite bright. \"Since when?\" it asks. \"For a while now,\" you say. It hangs up the coat. Nobody needs it any more.",
+   "fallPicture": "art_fall_echo",
+   "fallPictureAlt": "A bright, smiling figure beside a coat stand where an old patched coat is hanging."
+  },
+  {
+   "stage": 12,
+   "name": "The Quiet After",
+   "picture": "art_shade_quiet_after",
+   "pictureAlt": "A white cat made of dust sheets, dozing in a small paper party hat.",
+   "arrives": "On your doorstep lies a cat made of dust sheets, in a paper hat. It comes when everybody has said well done, and then it is Wednesday. It does nothing to you. It only lies on whatever you were going to do next, and is very soft, and very heavy.",
+   "falls": "{task} was nothing special. Nobody clapped. It was a day like any other after the great day, and you did it all the same. The Quiet After stretches, gets up and moves to the windowsill, into the sun. There, it turns out, it is simply a cat.",
+   "fallPicture": "art_fall_quiet_after",
+   "fallPictureAlt": "The white cat asleep on a sunny windowsill above a table full of food."
   }
  ],
  "finds": [
   {
    "id": "f01",
-   "text": "A milestone with its number worn off. Someone has scratched underneath: still counts."
+   "text": "A milestone with its number worn off. Someone has scratched underneath: still counts.",
+   "picture": "art_find_f01"
   },
   {
    "id": "f02",
-   "text": "A single red mitten on a fence post, waiting very upright for its hand."
+   "text": "A single red mitten on a fence post, waiting very upright for its hand.",
+   "picture": "art_find_f02"
   },
   {
    "id": "f03",
-   "text": "A bridge so small that you step over it by mistake, then go back and cross it properly."
+   "text": "A bridge so small that you step over it by mistake, then go back and cross it properly.",
+   "picture": "art_find_f03"
   },
   {
    "id": "f04",
-   "text": "A snail halfway over the road. You check again on your way home. It has made it."
+   "text": "A snail halfway over the road. You check again on your way home. It has made it.",
+   "picture": "art_find_f04"
   },
   {
    "id": "f05",
-   "text": "A bench with a brass plate: For anyone who was going to stand a bit longer."
+   "text": "A bench with a brass plate: For anyone who was going to stand a bit longer.",
+   "picture": "art_find_f05"
   },
   {
    "id": "f06",
-   "text": "An apple tree that nobody planted, growing where somebody once threw away a core."
+   "text": "An apple tree that nobody planted, growing where somebody once threw away a core.",
+   "picture": "art_find_f06"
   },
   {
    "id": "f07",
-   "text": "A kettle in a hedge, with a wren living in it. The wren regards you as the odd one."
+   "text": "A kettle in a hedge, with a wren living in it. The wren regards you as the odd one.",
+   "picture": "art_find_f07"
   },
   {
    "id": "f08",
-   "text": "Three stones stacked by an earlier walker. You add a fourth. It holds."
+   "text": "Three stones stacked by an earlier walker. You add a fourth. It holds.",
+   "picture": "art_find_f08"
   },
   {
    "id": "f09",
-   "text": "A signpost whose arms have all blown round to point at the same bakery."
+   "text": "A signpost whose arms have all blown round to point at the same bakery.",
+   "picture": "art_find_f09"
   },
   {
    "id": "f10",
-   "text": "A puddle holding the whole evening sky, and one duck who seems to own it."
+   "text": "A puddle holding the whole evening sky, and one duck who seems to own it.",
+   "picture": "art_find_f10"
   },
   {
    "id": "f11",
-   "text": "A bootlace, exactly the length you needed. You decide not to question the road about it."
+   "text": "A bootlace, exactly the length you needed. You decide not to question the road about it.",
+   "picture": "art_find_f11"
   },
   {
    "id": "f12",
-   "text": "A gate with no fence on either side. You open it, go through and close it behind you."
+   "text": "A gate with no fence on either side. You open it, go through and close it behind you.",
+   "picture": "art_find_f12"
   },
   {
    "id": "f13",
-   "text": "A robin that follows you for a mile and then hands you over to another robin."
+   "text": "A robin that follows you for a mile and then hands you over to another robin.",
+   "picture": "art_find_f13"
   },
   {
    "id": "f14",
-   "text": "A page from somebody's list, rained almost blank. Only one line is left: and then tea."
+   "text": "A page from somebody's list, rained almost blank. Only one line is left: and then tea.",
+   "picture": "art_find_f14"
   },
   {
    "id": "f15",
-   "text": "An old lamplighter's ladder in the grass. Every rung is worn in the middle, from being used."
+   "text": "An old lamplighter's ladder in the grass. Every rung is worn in the middle, from being used.",
+   "picture": "art_find_f15"
   },
   {
    "id": "f16",
-   "text": "A field mouse asleep in a glove. You walk the next ten steps on tiptoe."
+   "text": "A field mouse asleep in a glove. You walk the next ten steps on tiptoe.",
+   "picture": "art_find_f16"
   },
   {
    "id": "f17",
-   "text": "A well with a tin cup on a chain. The chain is new. Someone minds this place."
+   "text": "A well with a tin cup on a chain. The chain is new. Someone minds this place.",
+   "picture": "art_find_f17"
   },
   {
    "id": "f18",
-   "text": "A scarecrow wearing a much better hat than yours. You exchange a nod."
+   "text": "A scarecrow wearing a much better hat than yours. You exchange a nod.",
+   "picture": "art_find_f18"
   },
   {
    "id": "f19",
-   "text": "A wall that has fallen down and been put back so often that the mending is most of it."
+   "text": "A wall that has fallen down and been put back so often that the mending is most of it.",
+   "picture": "art_find_f19"
   },
   {
    "id": "f20",
-   "text": "Fresh bread on the air, and no house in sight. You carry the smell along for a while."
+   "text": "Fresh bread on the air, and no house in sight. You carry the smell along for a while.",
+   "picture": "art_find_f20"
   },
   {
    "id": "f21",
-   "text": "A chalk drawing of a lantern on a barn door, at about the height of a six-year-old."
+   "text": "A chalk drawing of a lantern on a barn door, at about the height of a six-year-old.",
+   "picture": "art_find_f21"
   },
   {
    "id": "f22",
-   "text": "A row of beans tied to their sticks with ribbon. Somebody had only ribbon, and did it anyway."
+   "text": "A row of beans tied to their sticks with ribbon. Somebody had only ribbon, and did it anyway.",
+   "picture": "art_find_f22"
   },
   {
    "id": "f23",
-   "text": "A cat on a stile that will not move. You climb round it. It considers this correct."
+   "text": "A cat on a stile that will not move. You climb round it. It considers this correct.",
+   "picture": "art_find_f23"
   },
   {
    "id": "f24",
-   "text": "A bell in a hawthorn, no bigger than a thimble. It rings only when you have stopped waiting for it."
+   "text": "A bell in a hawthorn, no bigger than a thimble. It rings only when you have stopped waiting for it.",
+   "picture": "art_find_f24"
   },
   {
    "id": "f25",
-   "text": "An empty bird's nest lined with somebody's lost blue wool."
+   "text": "An empty bird's nest lined with somebody's lost blue wool.",
+   "picture": "art_find_f25"
   },
   {
    "id": "f26",
-   "text": "A stream that goes under the road, says something in the dark, and comes out laughing."
+   "text": "A stream that goes under the road, says something in the dark, and comes out laughing.",
+   "picture": "art_find_f26"
   },
   {
    "id": "f27",
-   "text": "Two walkers' initials on a gatepost, forty years apart, in the same handwriting."
+   "text": "Two walkers' initials on a gatepost, forty years apart, in the same handwriting.",
+   "picture": "art_find_f27"
   },
   {
    "id": "f28",
-   "text": "A lantern hook at the roadside with nothing on it. You hang yours there while you rest."
+   "text": "A lantern hook at the roadside with nothing on it. You hang yours there while you rest.",
+   "picture": "art_find_f28"
   },
   {
    "id": "f29",
-   "text": "A dandelion through the middle of a paving stone. The stone looks quite proud of it."
+   "text": "A dandelion through the middle of a paving stone. The stone looks quite proud of it.",
+   "picture": "art_find_f29"
   },
   {
    "id": "f30",
-   "text": "Your own footprints from an earlier day, filled with rain, each with a small bright star in it."
+   "text": "Your own footprints from an earlier day, filled with rain, each with a small bright star in it.",
+   "picture": "art_find_f30"
   }
  ]
 }

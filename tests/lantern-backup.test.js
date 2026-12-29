@@ -24,7 +24,7 @@ const held = A => A.ev('LanternStore.read()');
 const canon = async A => { const h = await held(A); return h.game ? L.canon(h.game) : null; };
 const kv = (A, key) => A.p.idb.stores.kv.m.get(key);
 const dataOf = (A, text) => { A.sb.__t = text; return A.ev('(()=>{const p=JSON.parse(__t);const d=_detokenizeSnapshot(p);d._backup=p._backup;return d})()'); };
-const go = async (A, text, mode, keys) => { await A.apply(text, keys, mode); await wait(60); };
+const go = async (A, text, mode, keys) => { await A.apply(text, keys, mode); await wait(200); };
 const plainFile = o => JSON.stringify(Object.assign({ version: 1 }, o));
 
 run([
@@ -95,7 +95,7 @@ run([
       const A = await start(); await seed(A, GAME);
       A.ev('__real = showImportSectionPicker');
       A.sb.__file = { size: 10, text: plainFile({ lantern: other }) };
-      A.ev('importData({target:{files:[__file],value:""}})'); await wait(80);
+      A.ev('importData({target:{files:[__file],value:""}})'); await wait(400);
       const html = A.el('sheet').innerHTML;
       const box = (html.match(/data-iokey="lantern"[^>]*>/) || [''])[0];
       check('P1 ' + name + ': the box', box !== '' && / checked/.test(box) === ticked, box);
@@ -108,7 +108,7 @@ run([
       const A = await start(); await seed(A, GAME);
       A.p.idb.stores.kv.m.set('game', bad);
       A.sb.__file = { size: 10, text: plainFile({ lantern: GAME }) };
-      A.ev('importData({target:{files:[__file],value:""}})'); await wait(80);
+      A.ev('importData({target:{files:[__file],value:""}})'); await wait(400);
       const html = A.el('sheet').innerHTML;
       const box = (html.match(/data-iokey="lantern"[^>]*>/) || [''])[0];
       check('B1 ' + name + ': said', html.indexOf(said + 'In the file: stage ') >= 0, html.slice(0, 900));

@@ -1,6 +1,6 @@
 // Questa app logic — extracted from index.html on 2026-06-24 18:48
 // APP_VERSION is stamped on every edit; it is shown at the bottom of Settings. It must equal sw.js VERSION.
-const APP_VERSION = "v2026.12.29-2330";
+const APP_VERSION = "v2026.12.30-0029";
 // Global diagnostic error ring buffer (2026-07-12): mobile has no console, so
 // capture uncaught errors + promise rejections into a bounded buffer that the
 // full diagnostic export (questaFullDiagnostic) includes. Last 50 only.
@@ -9062,6 +9062,7 @@ function lanternHost(){
     events: function(q){ return getEvents({from: q.from, strict: true}); },
     tasks: function(){ return S.tasks || []; },
     tags: function(){ return S.tags || []; },
+    rewards: function(){ return S.rewards || []; },
     pause: function(){ return { paused: !!S.prefs.paused, pausedDays: S.prefs.pausedDays || [], pausedAt: S.prefs.pausedAt }; },
     book: function(){
       if(!lanternOn()) return null;

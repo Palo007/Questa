@@ -1,11 +1,12 @@
 // ============================================================================
 // lantern.js - the rules of the shared story game (no DOM, no storage, no clock)
-// build: v2026.12.29-2330   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-0029   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // The Android app has the same rules in Kotlin; tests/fixtures/lantern keeps both equal.
 var Lantern = (function(){   // var: after a failed load typeof Lantern is still safe
   const VERSION = 2;          // of the object
-  const CONTENT = 1;          // of The Lantern Road's text this app knows
+  const CONTENT = 2;          // of The Lantern Road's text this app knows
+  const V1_CONTENT = 1;       // the last content a game of version 1 can have
   const LANTERN_ROAD = 'lantern-road';   // the pack that is built in
   const STEP = 1000000;       // the runs of a story start at gen * STEP
   const FILE_LIMIT = 900000;  // of the counters in a game from a file
@@ -349,7 +350,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     } catch (e) { return damaged; }
     if (!isObject(game)) return damaged;
     const above = (v, known) => typeof v === 'number' && v > known;
-    if (above(game.v, VERSION) || game.v === 1 && above(game.content, CONTENT)) return { result: 'newer', game: null };
+    if (above(game.v, VERSION) || game.v === 1 && above(game.content, V1_CONTENT)) return { result: 'newer', game: null };
     try {
       if (game.v === 1){
         checkOldGame(game);
@@ -413,7 +414,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
 
   function newOldGame(now, zone, dev, gameId){
     const startDay = dayOf(now, zone, zone);
-    return { v: 1, content: CONTENT, gameId: gameId, epoch: 0, saved: 0, zone: zone, startDay: startDay,
+    return { v: 1, content: V1_CONTENT, gameId: gameId, epoch: 0, saved: 0, zone: zone, startDay: startDay,
       comeback: [0, 0],
       story: { at: 0, dev: dev, classId: null, prologueWalked: 0, walked: 0, spent: 0, skillUsedStage: 0,
         allyUsedStage: 0, welcome: false, open: null, choices: [], shades: [], memories: [], items: [], words: [] },

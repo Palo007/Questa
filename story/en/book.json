@@ -12,6 +12,8 @@
   {
    "number": 1,
    "title": "Ordinary World",
+   "opening": "art_map_saga_01",
+   "openingAlt": "A map of the road with its first stop lit: a lamp.",
    "scenes": [
     "s1_lamp",
     "s1_forgetting",
@@ -22,6 +24,8 @@
   {
    "number": 2,
    "title": "Call to Adventure",
+   "opening": "art_map_saga_02",
+   "openingAlt": "A map of the road with 2 of its twelve stops lit, the newest of them a brass tag.",
    "scenes": [
     "s2_stranger",
     "s2_want",
@@ -32,6 +36,8 @@
   {
    "number": 3,
    "title": "Refusal of the Call",
+   "opening": "art_map_saga_03",
+   "openingAlt": "A map of the road with 3 of its twelve stops lit, the newest of them an armchair.",
    "scenes": [
     "s3_reasons",
     "s3_later",
@@ -42,6 +48,8 @@
   {
    "number": 4,
    "title": "Meeting the Mentor",
+   "opening": "art_map_saga_04",
+   "openingAlt": "A map of the road with 4 of its twelve stops lit, the newest of them a cloak of keys.",
    "scenes": [
     "s4_keys",
     "s4_trick",
@@ -52,11 +60,98 @@
   {
    "number": 5,
    "title": "Crossing the Threshold",
+   "opening": "art_map_saga_05",
+   "openingAlt": "A map of the road with 5 of its twelve stops lit, the newest of them a coil of rope.",
    "scenes": [
     "s5_rope",
     "s5_bank",
     "s5_fox",
     "s5_map"
+   ]
+  },
+  {
+   "number": 6,
+   "title": "Tests, Allies, Enemies",
+   "opening": "art_map_saga_06",
+   "openingAlt": "A map of the road with 6 of its twelve stops lit, the newest of them an inn.",
+   "scenes": [
+    "s6_inn",
+    "s6_companion",
+    "s6_rival",
+    "s6_market"
+   ]
+  },
+  {
+   "number": 7,
+   "title": "The Approach",
+   "opening": "art_map_saga_07",
+   "openingAlt": "A map of the road with 7 of its twelve stops lit, the newest of them a boathouse.",
+   "scenes": [
+    "s7_pack",
+    "s7_map",
+    "s7_boathouse",
+    "s7_lastlamp"
+   ]
+  },
+  {
+   "number": 8,
+   "title": "The Ordeal",
+   "opening": "art_map_saga_08",
+   "openingAlt": "A map of the road with 8 of its twelve stops lit, the newest of them a valley under grey felt.",
+   "scenes": [
+    "s8_valley",
+    "s8_voice",
+    "s8_ward",
+    "s8_flame"
+   ],
+   "ward": "wardThen"
+  },
+  {
+   "number": 9,
+   "title": "The Reward",
+   "opening": "art_map_saga_09",
+   "openingAlt": "A map of the road with 9 of its twelve stops lit, the newest of them a hollow full of small lights.",
+   "scenes": [
+    "s9_under",
+    "s9_treat",
+    "s9_tired",
+    "s9_fire"
+   ]
+  },
+  {
+   "number": 10,
+   "title": "The Road Back",
+   "opening": "art_map_saga_10",
+   "openingAlt": "A map of the road with 10 of its twelve stops lit, the newest of them a ford.",
+   "scenes": [
+    "s10_way",
+    "s10_keep",
+    "s10_rival",
+    "s10_river"
+   ]
+  },
+  {
+   "number": 11,
+   "title": "Resurrection",
+   "opening": "art_map_saga_11",
+   "openingAlt": "A map of the road with 11 of its twelve stops lit, the newest of them a bare thorn branch.",
+   "scenes": [
+    "s11_out",
+    "s11_words",
+    "s11_lights",
+    "s11_breath"
+   ]
+  },
+  {
+   "number": 12,
+   "title": "Return with the Flame",
+   "opening": "art_map_saga_12",
+   "openingAlt": "A map of the road with 12 of its twelve stops lit, the newest of them a village with lit windows.",
+   "scenes": [
+    "s12_hill",
+    "s12_perrin",
+    "s12_bread",
+    "s12_return"
    ]
   }
  ],
@@ -100,37 +195,158 @@
   {
    "id": "ferry_key",
    "name": "The Spare Key",
-   "text": "From the empty hook. It has not yet said what it opens."
+   "text": "From the empty hook. It has not yet said what it opens.",
+   "picture": "art_item_ferry_key"
+  },
+  {
+   "id": "road_sheet",
+   "name": "The Drawn Sheet",
+   "text": "The road so far, as you walked it. The right half is still white.",
+   "picture": "art_item_road_sheet"
+  },
+  {
+   "id": "saved_light",
+   "name": "The Light in the Jar",
+   "text": "It was kept warm for you all this time. The tag is in your own handwriting.",
+   "picture": "art_item_saved_light"
   }
  ],
  "memories": [
   {
    "id": "LAMP",
-   "line": "You shared your flame and left a second lamp burning."
+   "line": "You shared your flame and left a second lamp burning.",
+   "picture": "art_memory_lamp"
   },
   {
    "id": "BREAD",
-   "line": "You helped the baker remember the morning loaf."
+   "line": "You helped the baker remember the morning loaf.",
+   "picture": "art_memory_bread"
   },
   {
    "id": "GUEST",
-   "line": "You let the stranger with the cold lantern sit by your fire."
+   "line": "You let the stranger with the cold lantern sit by your fire.",
+   "picture": "art_memory_guest"
   },
   {
    "id": "STONE",
-   "line": "You carry one of the first stones of the road."
+   "line": "You carry one of the first stones of the road.",
+   "picture": "art_memory_stone"
   },
   {
    "id": "DOOR",
-   "line": "You left your door open behind you."
+   "line": "You left your door open behind you.",
+   "picture": "art_memory_door"
   },
   {
    "id": "TRUTH",
-   "line": "You told the Woman with the Keys something true."
+   "line": "You told the Woman with the Keys something true.",
+   "picture": "art_memory_truth"
   },
   {
    "id": "FOX",
-   "line": "You freed a fox cub under the jetty."
+   "line": "You freed a fox cub from the net by the rope.",
+   "picture": "art_memory_fox"
+  },
+  {
+   "id": "INN",
+   "line": "At an inn without an innkeeper, you were the one who got up.",
+   "picture": "art_memory_inn"
+  },
+  {
+   "id": "RIVAL",
+   "line": "You met Marrin, who counts everything and is always ahead.",
+   "picture": "art_memory_rival"
+  },
+  {
+   "id": "MARKET",
+   "line": "At the market of unfinished things, your parcel was not for sale.",
+   "picture": "art_memory_market"
+  },
+  {
+   "id": "LASTLAMP",
+   "line": "Your note hangs on the last lamp before the dark: \"{note}\"",
+   "picture": "art_memory_lastlamp"
+  },
+  {
+   "id": "SPARED",
+   "line": "{nemesis} was tired too. You let it rest.",
+   "picture": "art_memory_spared"
+  },
+  {
+   "id": "TREAT",
+   "line": "You owe yourself something: \"{treat}\"",
+   "picture": "art_memory_treat"
+  },
+  {
+   "id": "KEPT",
+   "line": "Three came along on the raft: \"{kept}\", \"{kept2}\", \"{kept3}\".",
+   "picture": "art_memory_kept"
+  },
+  {
+   "id": "BREATH",
+   "line": "Your lantern went out on the moor. It burns again.",
+   "picture": "art_memory_breath"
+  }
+ ],
+ "progress": [
+  {
+   "at": 0,
+   "picture": "art_village_1",
+   "pictureAlt": "The village at night, one window lit and all the others dark."
+  },
+  {
+   "at": 15,
+   "picture": "art_village_2",
+   "pictureAlt": "The village at night with its first lit windows."
+  },
+  {
+   "at": 40,
+   "picture": "art_village_3",
+   "pictureAlt": "The village at night, about half of its windows gold."
+  },
+  {
+   "at": 80,
+   "picture": "art_village_4",
+   "pictureAlt": "The village at night with most of its windows gold."
+  },
+  {
+   "at": 140,
+   "picture": "art_village_5",
+   "pictureAlt": "The village at night, every window gold and lanterns along the lane."
+  },
+  {
+   "at": 220,
+   "picture": "art_village_6",
+   "pictureAlt": "The village at night, all lit up, with neighbours at a long table in the lane."
+  }
+ ],
+ "finder": {
+  "memory": "FOX",
+  "stage": 5,
+  "picture": "art_fox_finds",
+  "pictureAlt": "The fox sitting very upright, with a small parcel in its mouth and its eyes shut.",
+  "line": "The fox has brought you something, and looks the other way."
+ },
+ "titles": [
+  {
+   "scene": "s11_breath",
+   "choice": "a",
+   "title": "The Lantern for the Lane"
+  },
+  {
+   "scene": "s11_breath",
+   "choice": "b",
+   "title": "The Lantern in the Thorns"
+  },
+  {
+   "scene": "s11_breath",
+   "choice": "c",
+   "title": "Two Lights on the Moor"
+  },
+  {
+   "scene": "s11_breath",
+   "choice": "d",
+   "title": "One Breath"
   }
  ]
 }

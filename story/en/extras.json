@@ -63,13 +63,13 @@
   {
    "id": "x_road",
    "title": "The Road Goes On",
-   "text": "This is as far as the story has been walked. Ahead the hills are still being made: you can hear stones being carried up and someone arguing about where to put a bridge. Your lantern is full. The sparks you gather will keep until there is somewhere new to spend them.",
+   "text": "Your lane is lit. Behind the last house the old road runs on, into country that nobody has drawn yet. You can hear stones being carried up there, and somebody arguing about where to put a bridge. Your lantern is full. The sparks you gather will keep until there is somewhere new to spend them.",
    "picture": "art_scene_x_road",
    "pictureAlt": "A campfire where the road ends, with a half-built bridge beyond it",
    "choices": [
     {
      "id": "a",
-     "text": "Sit on the ridge and look back",
+     "text": "Sit by the fire and look back",
      "result": {
       "text": "All those lit windows. Some of them went gold after you passed, and some were lit by people who saw yours. You stay until the last colour has gone."
      }
@@ -78,7 +78,7 @@
      "id": "b",
      "text": "Wait for the next stretch",
      "result": {
-      "text": "You make camp where the drawn road stops. The fire is good, the sky is large, and {nemesis} is somewhere below, still trying to get its blanket dry."
+      "text": "You put another log on where the drawn road stops. The fire is good and the sky is large. Somewhere in the hills {nemesis} has gone to sleep, for once at the proper time of day."
      }
     }
    ]

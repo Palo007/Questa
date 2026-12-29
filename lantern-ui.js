@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.29-2330   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-0029   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');
@@ -208,7 +208,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   // The size by kind of picture, so its place is free before it has loaded.
   const KIND_SIZE = { scene: [1200, 900], shade: [768, 1024] };
   const sizeOf = (name, kind, from) => from !== ROAD ? KIND_SIZE[kind] || [512, 512]
-    : /^art_scene_/.test(name) ? [1200, 900] : /^art_(shade|nemesis|fox)_/.test(name) ? [768, 1024] : [512, 512];
+    : /^art_(scene|map|village)_/.test(name) ? [1200, 900] : /^art_(shade|fall|nemesis|fox)_/.test(name) ? [768, 1024] : [512, 512];
   function picture(name, alt, kind, from = pack){
     if (!name) return '';
     const [width, height] = sizeOf(name, kind, from);
@@ -234,7 +234,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       const stage = book.stages.find(st => st.scenes.some(same));
       return card((stage ? where(v, stage, stage.scenes.findIndex(same) + 1) : '') + heading(v.scene.scene.title, pack));
     }
-    if (next.type === 'road') return card(where(v, next.stage, next.numberInStage) + heading(title(next.sceneId), pack));
+    if (next.type === 'road') return card((next.numberInStage === 1 ? picture(next.stage.opening, next.stage.openingAlt, 'scene') : '') +
+      where(v, next.stage, next.numberInStage) + heading(title(next.sceneId), pack));
     if (next.type === 'prologue' || next.type === 'extra') return card(heading(title(next.sceneId), pack));
     if (next.type === 'chooseClass') return card(heading(tr('Who sets out?')));
     const after = title(book.roadGoesOn);
@@ -344,7 +345,13 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       'Something to find on the {road}: {n} more tasks.', { n: today.toFind }));
     if (shade && shade.fallen && shade.moreToCome) out += note(tr('Strikes you land now help against the next {opponent}.'));
     return heading(tr('Today')) + card(out) +
-      (today.find !== null ? card(note(tr('Found on the {road} today')) + body(today.find, pack), true) : '');
+      (today.find !== null ? findCard(today) : '');
+  }
+
+  function findCard(today){
+    const by = today.finder;
+    return card((by ? picture(by.picture, by.pictureAlt, 'shade') + body(by.line, pack) : '') +
+      note(tr('Found on the {road} today')) + picture(today.findPicture, '', 'small') + body(today.find, pack), true);
   }
 
   // The road page when no story can be played here.
@@ -504,7 +511,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       const bonus = c.bonus + (useSkill ? 2 : 0) + (useAlly ? 1 : 0);
       const virtue = virtueShown(roll.virtue);
       facts = '<span class="lt-facts">' + esc(c.gear ? tr('{virtue} +{bonus} (gear +{gear})', { virtue: virtue, bonus: bonus, gear: c.gear })
-        : virtue + ' +' + bonus) + '</span><span class="lt-facts">' +
+        : virtue + ' +' + bonus) + (c.ward ? ', ' + esc(tr('Your ward')) + ' +' + c.ward : '') + '</span><span class="lt-facts">' +
         esc(TARGET[roll.target] ? tr('Target {target} ({level})', { target: roll.target, level: tr(TARGET[roll.target]) })
           : tr('Target {target}', { target: roll.target })) +
         '</span><span class="lt-facts">' + esc(oddsText(L.odds(roll.target, bonus))) + '</span>';
@@ -535,7 +542,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   function gained(v, outcome){
     let out = '';
     for (const m of outcome.memories.map(id => book.memories.find(x => x.id === id)).filter(Boolean)){
-      out += card(note(tr('New memory')) + body(fill(m.line, v), pack), true);
+      out += card(note(tr('New memory')) + picture(m.picture, '', 'small') + body(fill(m.line, v), pack), true);
     }
     for (const i of outcome.items.map(id => book.items.find(x => x.id === id)).filter(Boolean)){
       out += card(note(tr('New item')) + picture(i.picture, fill(i.name, v)) + body(fill(i.name, v), pack) + note(fill(i.text, v), pack), true);
@@ -567,16 +574,49 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     const key = L.ref(pack, scene + '/' + input.key);
     return '<label class="lt-field"><span' + langAttr(pack) + '>' + esc(input.prompt) + '</span><input type="text"' + langAttr(pack) + ' maxlength="' +
       Math.max(0, input.maxLength) + '" placeholder="' + esc(input.default) + '" value="' + esc(ui.drafts[key]) +
-      '" data-draft="' + esc(key) + '" data-key="' + esc(key) + '"></label>';
+      '" data-draft="' + esc(key) + '" data-key="' + esc(key) + '"></label>' + chips(input, key);
+  }
+
+  // Up to 8 names of the user's own to tap; a tap fills the field above.
+  const CHIPS = 8;
+  function chips(input, key){
+    const from = input.pick === 'habits' ? host.tasks().filter(t => t.type === 'habit' || t.type === 'daily').map(t => t.title)
+      : input.pick === 'rewards' ? host.rewards().map(r => r.title) : [];
+    const names = [...new Set(from.map(name => String(name || '').trim()).filter(Boolean))].slice(0, CHIPS);
+    if (!names.length) return '';
+    const label = tr('From your own list');
+    return note(label) + '<div class="lt-row" role="group" aria-label="' + esc(label) + '">' +
+      names.map(name => button(name, 'chip', { field: key, max: input.maxLength, text: name })).join('') + '</div>';
+  }
+
+  // The block a scene shows below its text.
+  function showPart(v, open){
+    const list = (label, inner) => inner ? card(strong(tr(label)) + inner) : '';
+    if (open.scene.show === 'items') return list('What you carry', itemsOf(v)
+      .map(i => picture(i.picture, '', 'small') + body(fill(i.name, v), pack)).join(''));
+    if (open.scene.show === 'helpers') return list('Your helpers', open.helpers.map(name => body(name)).join(''));
+    return open.scene.show === 'chronicle' ? summaryCard(v.summary) : '';
+  }
+  const itemsOf = v => v.items.map(id => book.items.find(x => x.id === id)).filter(Boolean);
+
+  function summaryCard(s){
+    const row = (label, value) => note([tr(label) + ': ', value]);
+    const kept = [s.words.kept, s.words.kept2, s.words.kept3].filter(w => w !== undefined);
+    const word = (label, list) => list.length ? note(tr(label)) + list.map(w => body(w, pack)).join('') : '';
+    return card(strong(tr('Your road so far')) + (s.title === null ? '' : strong(s.title, pack)) +
+      row('Days on the road', s.days) + row('Finished tasks', s.tasks) + row('{Opponents} that fell', s.fallen) +
+      word('Your small light', s.words.companion === undefined ? [] : [s.words.companion]) + word('What stays with you', kept) +
+      word('Your promise to yourself', s.words.treat === undefined ? [] : [s.words.treat]), true);
   }
 
   function scenePage(v){
     const open = v.scene, scene = open.scene;
     let out = picture(scene.picture, scene.pictureAlt, 'scene') + (open.stageTitle !== null ? note(open.stageTitle, pack) : '') +
       heading(scene.title, pack);
-    if (open.result) out += resultPart(v, open.result);
+    const added = open.also.map(t => body(t, pack)).join('') + showPart(v, open);
+    if (open.result) out += added + resultPart(v, open.result);
     else {
-      out += body(scene.text, pack) + scene.inputs.map(i => inputField(scene.id, i)).join('') +
+      out += body(scene.text, pack) + added + scene.inputs.map(i => inputField(scene.id, i)).join('') +
         open.choices.map(c => choiceCard(v, open, c)).join('');
     }
     return out + button(tr('To the {road}'), 'road');
@@ -655,19 +695,22 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     out += tags.map(t => linkCard('tag', t.id, t.name, v.tagLinks[t.id], tr('Not linked'), ui.openTag === t.id)).join('');
     out += heading(tr('Memories')) + (v.memories.length ? '' : note(tr('None yet. The {road} gives them.')));
     out += v.memories.map(id => book.memories.find(x => x.id === id)).filter(Boolean)
-      .map(m => card(body(fill(m.line, v), pack))).join('');
+      .map(m => card(picture(m.picture, '', 'small') + body(fill(m.line, v), pack))).join('');
     out += heading(tr('Items')) + (v.items.length ? '' : note(tr('Your pockets are light for now.')));
-    out += v.items.map(id => book.items.find(x => x.id === id)).filter(Boolean)
-      .map(i => card(picture(i.picture, fill(i.name, v)) + strong(fill(i.name, v), pack) + note(fill(i.text, v), pack))).join('');
+    out += itemsOf(v).map(i => card(picture(i.picture, fill(i.name, v)) + strong(fill(i.name, v), pack) + note(fill(i.text, v), pack))).join('');
     return out;
   }
 
   function chroniclePage(v){
-    let out = heading(tr('Chronicle')) + (v.chronicle.length ? '' : note(tr('Your story starts with the first choice.')));
+    // The summary belongs to a story that shows it itself, once its road is walked.
+    const whole = book && v.walked >= v.roadLength && book.scenes.some(s => s.show === 'chronicle');
+    let out = (v.village ? card(picture(v.village.picture, v.village.pictureAlt, 'scene') +
+      note(tr('Finished tasks') + ': ' + v.summary.tasks)) : '') + (whole ? summaryCard(v.summary) : '') +
+      heading(tr('Chronicle')) + (v.chronicle.length ? '' : note(tr('Your story starts with the first choice.')));
     out += v.chronicle.map(e => card(strong(e.title, pack) + note(tr('You chose: {choice}', { choice: told(e.choiceText) })) +
       (e.tier !== null ? note(tr(TIER[e.tier] || e.tier)) : '') + body(e.resultText, pack))).join('');
-    if (v.fallen.length) out += heading(tr('{Opponents} that fell')) + v.fallen.map(s => card(strong(s.name, pack) + body(s.text, pack))).join('');
-    if (v.finds.length) out += heading(tr('Found on the {road}')) + v.finds.map(t => card(body(t, pack))).join('');
+    if (v.fallen.length) out += heading(tr('{Opponents} that fell')) + v.fallen.map(s => card(picture(s.picture, s.pictureAlt, 'shade') + strong(s.name, pack) + body(s.text, pack))).join('');
+    if (v.finds.length) out += heading(tr('Found on the {road}')) + v.finds.map(t => card(picture(t.picture, '', 'small') + body(t.text, pack))).join('');
     return out;
   }
 
@@ -1436,6 +1479,10 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     pick: el => { ui.picked = el.getAttribute('data-id'); },
     vowOpen: () => { ui.vowOpen = !ui.vowOpen; },
     howOpen: () => { ui.howOpen = !ui.howOpen; },
+    chip: el => {
+      ui.drafts[el.getAttribute('data-field')] = Story.cut(el.getAttribute('data-text'), Number(el.getAttribute('data-max'))).trim();
+      ui.html = '';   // drawn again also when only the typed text differs
+    },
     vowPick: el => { ui.vowPick = el.getAttribute('data-id'); },
     expand: el => {
       const which = el.getAttribute('data-kind') === 'task' ? 'openTask' : 'openTag';
@@ -1546,6 +1593,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     '.lt-pair,.lt-nav{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.lt-nav .lt-btn{padding:8px 2px;font-size:14px}',
     '.lt-btn[aria-expanded]::after{content:" ▾"}.lt-btn[aria-expanded=true]::after{content:" ▴"}.lt-step-forget .lt-strong{color:var(--orange)}',
     'body.lt-open #confirmText{white-space:pre-line}',
+    '.lt-pic.lt-small{max-width:96px}',
     '.lt-pic.lt-shade{max-width:180px}',   // two classes: .lt-pic alone would win
     '.lt-bar{width:100%;height:12px;accent-color:var(--hp)}',
     '.lt-road{width:100%;height:24px;flex:none}.lt-road path{fill:none;stroke-width:4;stroke-linecap:round}',

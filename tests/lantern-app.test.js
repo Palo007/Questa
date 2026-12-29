@@ -31,7 +31,7 @@ async function start(opt){
   A.packs = [];
   if (opt && opt.packStore) A.sb.LanternPackStore = { start(){}, onChange: f => { A.packs.push(f); } };
   A.ev('lanternStart()');
-  await wait(30);
+  await wait(150);   // the story of twelve stages is read here, also on a loaded phone
   return A;
 }
 async function seed(A, game){

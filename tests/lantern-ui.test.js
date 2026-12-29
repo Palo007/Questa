@@ -67,6 +67,7 @@ URL.createObjectURL = () => { const url = 'blob:' + ++blobNo; blobs.add(url); re
 URL.revokeObjectURL = url => { blobs.delete(url); };
 
 // ---------------------------------------------------------------- a small DOM
+let scrolled = null;   // a list: elements can scroll, and it notes which did
 const unescape = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 function element(tag, attributes){
   const a = Object.assign({}, attributes);
@@ -82,6 +83,7 @@ function element(tag, attributes){
     querySelectorAll: selector => parse(el).filter(c => selector === '[data-key]' ? c.getAttribute('data-key') !== null
       : selector === 'img[data-art]' ? c.tag === 'img' : c.tag !== 'img' && !c.disabled) };
   Object.defineProperty(el, 'innerHTML', { get: () => el.html, set: v => { el.html = v; el.parsed = null; } });
+  if (scrolled) Object.assign(el, { style: {}, scrollIntoView: () => scrolled.push(a['data-act']) });
   return el;
 }
 function parse(root){
@@ -132,7 +134,7 @@ function check(name, ok, detail){
 const NOW = Date.UTC(2026, 11, 25, 12);
 const h = { events: [], tasks: [], tags: [], toasts: [], synced: 0, gold: 100, yes: true, asked: [], questions: [], answers: null, meanwhile: null, paid: [] };
 const host = { events: ({ from }) => Promise.resolve(h.events.filter(e => e.ts >= from)), tasks: () => h.tasks,
-  tags: () => h.tags, pause: () => ({ paused: false, pausedDays: [] }), now: () => NOW, dev: () => 'me', zone: () => 'UTC',
+  tags: () => h.tags, rewards: () => h.rewards || [], pause: () => ({ paused: false, pausedDays: [] }), now: () => NOW, dev: () => 'me', zone: () => 'UTC',
   toast: t => h.toasts.push(t), gold: () => h.gold, confirm: async (title, ask, yes) => {
     h.asked.push(ask); h.questions.push([title, ask, yes]);
     if (h.meanwhile){ const f = h.meanwhile; h.meanwhile = null; await f(); }
@@ -395,7 +397,7 @@ async function roadLanguage(broken){
   const texts = {};
   const put = (at, row, fields) => { for (const f of fields) if (row && row[f]) texts[at + f] = 'SK ' + row[f]; };
   put('book/', book, ['title']);
-  for (const s of book.stages) put('stages/' + s.number + '/', s, ['title']);
+  for (const s of book.stages) put('stages/' + s.number + '/', s, ['title', 'openingAlt']);
   for (const s of book.scenes){
     const at = 'scenes/' + s.id + '/';
     put(at, s, ['title', 'text', 'pictureAlt']);
@@ -407,7 +409,11 @@ async function roadLanguage(broken){
   }
   for (const [name, fields] of [['classes', ['line', 'fit', 'skill']], ['items', ['name', 'text']], ['memories', ['line']],
     ['finds', ['text']], ['gear', ['name', 'text']]]) for (const x of book[name]) put(name + '/' + x.id + '/', x, fields);
-  for (const s of book.shades) put('shades/' + s.stage + '/', s, ['name', 'pictureAlt', 'arrives', 'falls']);
+  for (const s of book.shades) put('shades/' + s.stage + '/', s, ['name', 'pictureAlt', 'arrives', 'falls', 'fallPictureAlt']);
+  for (const s of book.scenes) s.also.forEach((a, i) => put('scenes/' + s.id + '/also/' + i + '/', a, ['text']));
+  book.progress.forEach((p, i) => put('progress/' + i + '/', p, ['pictureAlt']));
+  put('finder/', book.finder, ['pictureAlt', 'line']);
+  book.titles.forEach((t, i) => put('titles/' + i + '/', t, ['title']));
   global.fetch = async url => {
     if (url === 'story/files.json') return { ok: true, json: async () => ({ files: list.files.filter(f => f.path !== 'story/sk/text.json').concat({ path: 'story/sk/text.json' }) }) };
     if (url === 'story/sk/text.json') return broken ? { ok: false } : { ok: true, json: async () => ({ v: 1, texts: texts }) };
@@ -440,6 +446,121 @@ async function roadLanguage(broken){
   fresh.close(); await settle();
   global.fetch = real;
   delete navigator.languages;
+}
+
+// Content 2 of The Lantern Road, on the screen.
+async function sagaScreens(){
+  const ownWords = '<b>Tea & "books"</b>', long = 'x'.repeat(50);
+  // The game stands at scene `id`; open: it is opened already.
+  const stand = async (id, open, patch) => {
+    disk.data.delete('game'); disk.data.delete('local');
+    UI.close(); UI.open(); await idle();
+    await press('begin');
+    const book = UI.book();
+    await change(g => {
+      g.class = ['Mage', 0, 0];
+      const s = L.storyOf(g, ROAD), stage = book.stages.find(x => x.scenes.includes(id));
+      const walked = book.stages.flatMap(x => x.scenes).indexOf(id);
+      Object.assign(s, { prologueWalked: 3, walked: walked, content: 2,
+        open: open ? { scene: id, kind: 'road', seed: '1', answered: false } : null,
+        shades: book.shades.filter(x => x.stage < stage.number).map(x => ({ stage: x.stage, health: 5, carried: 5, vow: null, fellBy: 'Read' })) });
+      // a full day of work gives a spark
+      g.days = [[20261224, 0, [['a', 'might'], ['b', 'wit'], ['c', 'might']]]];
+      if (patch) patch(s, g);
+    });
+    await reopen();
+    if (open) await press('story');
+    return book;
+  };
+  const alts = () => parse(dialog()).filter(e => e.tag === 'img');
+  const image = name => alts().find(e => e.getAttribute('data-art') === name);
+  const alt = name => image(name) ? image(name).getAttribute('alt') : null;
+  h.tasks = []; h.rewards = []; h.events = []; h.yes = true;
+
+  let book = await stand('s6_inn', false);
+  check('a new stage opens with its map', alt('art_map_saga_06') === book.stages[5].openingAlt, html());
+  await stand('s6_companion', false);
+  check('... only its first scene', !image('art_map_saga_06') && shows(book.scenes.find(s => s.id === 's6_companion').title), text());
+
+  // ---- additions and the own words
+  h.tasks = [{ id: '1', type: 'habit', title: ownWords }, { id: '2', type: 'daily', title: long }, { id: '3', type: 'todo', title: 'Once' },
+    { id: '4', type: 'habit', title: ownWords }].concat(Array.from({ length: 9 }, (x, i) => ({ id: 'n' + i, type: 'habit', title: 'Habit ' + i })));
+  const scene = id => book.scenes.find(s => s.id === id);
+  await stand('s6_companion', true);
+  check('no addition without its memory', !shows(scene('s6_companion').also[0].text), text());
+  const chipList = () => parse(dialog()).filter(e => e.getAttribute('data-act') === 'chip').map(e => e.getAttribute('data-text'));
+  check('eight chips at most, each name once, no to-do', chipList().join('|') === [ownWords, long, 0, 1, 2, 3, 4, 5].map(x => typeof x === 'number' ? 'Habit ' + x : x).join('|'), chipList());
+  check('... real buttons in a named group', parse(dialog()).filter(e => e.getAttribute('data-act') === 'chip').every(e => e.tag === 'button') &&
+    html().includes('role="group" aria-label="From your own list"') && shows('From your own list'), html());
+  check('... a name is never HTML', !html().includes('<b>Tea') && shows(ownWords), html());
+  await press('chip', e => e.getAttribute('data-text') === ownWords);
+  check('a chip fills the field', typed().value === ownWords, typed().value);
+  type('something else');
+  await press('chip', e => e.getAttribute('data-text') === ownWords);
+  check('... also over typed words', typed().value === ownWords, typed().value);
+  await press('chip', e => e.getAttribute('data-text') === long);
+  check('... cut to the length of the field', typed().value === 'x'.repeat(40), typed().value);
+  h.tasks = []; await stand('s6_companion', true, s => { s.memories = ['FOX']; });
+  check('the addition stands below the scene', at(scene('s6_companion').also[0].text) > at(scene('s6_companion').text) &&
+    at(scene('s6_companion').also[0].text) < at(scene('s6_companion').choices[0].text), text());
+  check('without a list there are no chips', !find('chip') && !shows('From your own list'), text());
+  h.tasks = [{ id: '1', type: 'habit', title: 'Read' }]; h.rewards = [{ title: 'Cinema' }, { title: ' ' }];
+  await stand('s9_treat', true);
+  check('a treat is picked from the rewards', chipList().join() === 'Cinema', chipList());
+
+  // ---- the blocks below a scene
+  await stand('s7_pack', true, s => { s.items = [book.items[0].id]; });
+  check('what you carry', shows('What you carry') && shows(book.items[0].name) && alt(book.items[0].picture) === '', html());
+  await stand('s7_map', true, (s, g) => { g.taskLinks = []; g.strikes = [[20261224, 'a', [[1, L.ref(ROAD, 1), 0]]]]; });
+  const helping = shows('Your helpers');
+  h.tasks = [{ id: 'a', type: 'habit', title: ownWords }];
+  await reopen(); await press('story');
+  check('your helpers', shows('Your helpers') && shows(ownWords) && !html().includes('<b>Tea'), text() + helping);
+  await stand('s7_map', true);
+  check('... no empty block', !shows('Your helpers'), text());
+
+  // ---- the ward
+  await stand('s8_ward', true, s => { s.words = [['wardThen', 'I begin']]; });
+  check('Your ward stands beside the bonus', shows('Your ward +1'), text());
+  await stand('s8_ward', true);
+  check('... not without the word', !shows('Your ward'), text());
+
+  // ---- pictures of the fallen, of memories and finds; the fox
+  const fell = book.shades.find(s => s.stage === 1), found = book.finds[0];
+  await stand('s6_inn', false, (s, g) => {
+    s.memories = ['FOX', 'LAMP'];
+    L.packOf(g, ROAD).finds = [[20261225, found.id]];
+    g.days.push([20261225, 0, [['a', 'might'], ['b', 'wit'], ['c', 'might'], ['d', 'wit'], ['e', 'wit']]]);
+  });
+  check('the fox brings the find', alt('art_fox_finds') === book.finder.pictureAlt && shows(book.finder.line) && alt(found.picture) === '' &&
+    shows(found.text), text());
+  await press('hero');
+  check('a memory has its small picture, without words', alt('art_memory_lamp') === '' && shows(book.memories.find(m => m.id === 'LAMP').line), html());
+  await press('chronicle');
+  check('the journal shows the fallen, the find and the village', alt(fell.fallPicture) === fell.fallPictureAlt && alt(found.picture) === '' &&
+    alt('art_village_1') === book.progress[0].pictureAlt && shows('Finished tasks: 8') && !shows('Your road so far'), text());
+
+  await stand('s6_inn', false, s => { s.memories = ['LAMP']; });
+  check('no fox without its memory', !image('art_fox_finds'), html());
+
+  // ---- the end
+  await stand('s12_return', true, s => {
+    s.words = [['companion', ownWords], ['kept', 'Walking'], ['treat', 'Cinema']];
+    s.choices = [{ scene: 's11_breath', choice: 'b', tier: null, dice: null, bonus: 0, target: 0, skill: false, ally: null, at: NOW }];
+  });
+  check('the last scene shows the road so far', ['Your road so far', book.titles[1].title, 'Days on the road: 1', 'Finished tasks: 3', 'Shades that fell: 11',
+    'Your small light', ownWords, 'What stays with you', 'Walking', 'Your promise to yourself', 'Cinema'].every(shows) && !html().includes('<b>Tea'), text());
+
+  // ---- 'How this works' goes up when it unfolds
+  disk.data.delete('game'); disk.data.delete('local');
+  scrolled = [];
+  await reopen();
+  await press('howOpen');
+  check('How this works scrolls up when it unfolds', scrolled.join() === 'howOpen' && shows('Hide how this works'), scrolled);
+  await press('howOpen');
+  check('... not when it folds', scrolled.join() === 'howOpen' && !shows('Hide how this works'), scrolled);
+  scrolled = null;
+  UI.close(); await idle();
 }
 
 async function storyScreens(){
@@ -1200,6 +1321,7 @@ async function storyScreens(){
   await languageScreens();
   await roadLanguage(false);
   await roadLanguage(true);
+  await sagaScreens();
 
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.log('[FAIL] crash -- ' + e.stack); process.exit(1); });

@@ -165,9 +165,9 @@ function rules(){
 (async () => {
   files();
   const book = await S.load(async p => json(p));
-  check('the book has 3 prologue scenes and 5 stages', book.prologue.length === 3 && book.stages.length === 5);
+  check('the book has 3 prologue scenes and 12 stages', book.prologue.length === 3 && book.stages.length === 12);
   makingBooks();
-  vectors({ [LR]: book });
+  vectors({ [LR]: Object.assign({}, book, { content: 1 }) });   // the vectors are from content 1; the rise to 2: lantern-saga
   views({ [LR]: book });
   rules();
   process.exit(failed ? 1 : 0);

@@ -1,0 +1,320 @@
+{
+ "scenes": [
+  {
+   "id": "s8_valley",
+   "title": "The Valley of Blankets",
+   "text": "Behind the grey there is no monster. There is a valley, and everything in it has been covered up. Soft felt lies over the trees, over the fences, over a cart and a whole village, up to the ridges of the roofs, and underneath you can hear people breathing. It has been done with great care. The edges are tucked in. You know this blanket. You just never knew how large it was. \"Shh,\" says the valley, in the voice of {nemesis}.",
+   "picture": "art_scene_s8_valley",
+   "pictureAlt": "A wide valley where soft grey felt covers the trees and a whole village like snow, with one thin seam of light",
+   "also": [
+    {
+     "requires": {
+      "memory": "LAMP"
+     },
+     "text": "Far off, under the felt, one window glows. Somebody here must once have left a second lamp burning too."
+    }
+   ],
+   "choices": [
+    {
+     "id": "a",
+     "text": "Lift one corner",
+     "roll": {
+      "virtue": "grit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "Under the corner is a gate, and behind the gate a path, and in the path are stones of the kind you know. You fold the felt back, one hand's width at a time. A hen wakes up and has a great deal to say."
+     },
+     "cost": {
+      "text": "It is heavier than a blanket has any right to be, and it is warm, and your hands grow slow. You free one fence. One whole fence. You lean on it, and from there you can see where the road goes."
+     },
+     "setback": {
+      "text": "You lift it, and it settles again with you inside. It is really very comfortable. Then a fence post pokes you in the ribs. You have never been so fond of a post. You hold on to it and climb out."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Call the sleepers by name",
+     "roll": {
+      "virtue": "heart",
+      "target": 9
+     },
+     "triumph": {
+      "text": "You do not know their names, so you call the ones you have: Perrin, Ysolde, Marrin, Obb. \"Obb owes me a ladder,\" mutters somebody under the felt, and sits up, and wakes the next one to tell them."
+     },
+     "cost": {
+      "text": "You call until you are hoarse. One shutter opens, with a cross face in it: \"What time is it?\" You do not know either. But now two of you are awake, and the face points out the road."
+     },
+     "setback": {
+      "text": "They answer in their sleep. \"In a minute,\" says every roof, in every sort of voice, and one of the voices is yours. You shut your mouth and walk on, very fast and extremely awake."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Follow the seam of light",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "Where two pieces meet, somebody has sewn, and between the stitches there is light. The seam runs across the whole valley. You walk along it heel to toe, and it holds you all the way."
+     },
+     "cost": {
+      "text": "You follow it faithfully round every house and twice round the well. Whoever sewed this had no sense of direction. But a seam has to end somewhere, and this one ends in the middle."
+     },
+     "setback": {
+      "text": "You pull at a thread to see better, and a quarter of a mile of hem comes down on your head. When you have dug yourself out, the light lies there broad and open. You have rather helped."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Walk where the felt is thin",
+     "requires": {
+      "cls": "Ranger"
+     },
+     "lockedHint": "Needs the eyes of a Ranger",
+     "result": {
+      "text": "It is worn along one line, the way grass is, by something large that gets up at night and paces. So it does not sleep well either. You put your feet where it puts its feet, and make good time."
+     }
+    },
+    {
+     "id": "e",
+     "text": "Go from roof to roof, one at a time",
+     "result": {
+      "text": "Ridge by ridge, like stepping stones. On each one you stand up straight for a moment, and that is all you do. Nine roofs later you look back. One of the chimneys has started to smoke."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s8_voice",
+   "title": "The Voice That Knows You",
+   "text": "The road leads into a hall of hanging blankets. Armchairs stand along both sides, and on every one lies something of yours: your cup, your slippers, the book you have been going to read. \"I kept it all for you,\" says {nemesis}. You cannot see it, only the blankets moving. \"The roof will want another slate by now. Your knee does not care for hills. And of course you shall have your parcel. Only not today.\" Every word of it is true, and all of it is kindly meant.",
+   "picture": "art_scene_s8_voice",
+   "pictureAlt": "A long hall of hanging grey blankets, with a row of empty armchairs down each side",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Sit down for exactly one minute",
+     "roll": {
+      "virtue": "grit",
+      "target": 11
+     },
+     "triumph": {
+      "text": "You count to sixty out loud, and at sixty you stand up. The silence is enormous. It had everything ready for a yes and everything ready for a no. For someone who sits down and gets up again, it has no blanket."
+     },
+     "cost": {
+      "text": "It turns into four. At four you get up, with the pattern of the cushion on your cheek. \"Stay,\" says {nemesis}. \"I did,\" you say, and you both think about that while you walk on."
+     },
+     "setback": {
+      "text": "You wake up tucked in. You decide not to ask how long it was. Nobody has taken your boots off, and that is something. You put one of them in front of the other."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Answer it kindly",
+     "roll": {
+      "virtue": "heart",
+      "target": 9
+     },
+     "triumph": {
+      "text": "\"I know,\" you say. \"You have looked after me for years.\" Nobody has ever said that to it. The blankets hang quite still. \"And I am going,\" you say. After a moment one of them is drawn aside, just far enough."
+     },
+     "cost": {
+      "text": "You thank it for the cushion, for the tea and for the evenings. It begins to cry, very quietly, and it snows felt. You have to pat the nearest blanket for a good while before you can go on."
+     },
+     "setback": {
+      "text": "You mean to be kind, and say, \"Perhaps in a minute.\" That is not a thing to say in here. Ten chairs come closer at once. You climb out over their backs and apologise to each of them."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Agree with it, and walk on",
+     "roll": {
+      "virtue": "wit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "\"True,\" you say about the slate. \"True,\" about the knee. \"Also true.\" And each time you take a step. It runs out of reasons a little before you run out of hall."
+     },
+     "cost": {
+      "text": "You agree so thoroughly that at the last chair you find yourself sitting on the arm. It is a hard arm, and the knee complains. You get up again. So the knee has been right about something."
+     },
+     "setback": {
+      "text": "You agree so nicely that it brings you more: the beans, the weather, your age. You carry the whole pile out in your arms and set it down in the open. It is a lot. It did not hold you."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Tell it what you told the Keeper",
+     "requires": {
+      "memory": "TRUTH"
+     },
+     "lockedHint": "Needs a memory you do not have",
+     "result": {
+      "text": "You say the true thing once more, here, where it is hardest. {nemesis} has known it all along, of course. What it did not know is that you know. It opens its mouth, and for once there is nothing in it."
+     }
+    },
+    {
+     "id": "e",
+     "text": "Walk on without answering",
+     "result": {
+      "text": "Felt swallows footsteps, so you make the sound yourself: left, right. The voice comes along beside you and grows smaller. At the last chair it only wants to know whether you are dressed warmly enough."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s8_ward",
+   "title": "The Ward Holds",
+   "text": "Then it has talked enough. From every side the felt comes down in huge, slow, gentle folds, and wherever it touches you, you grow sleepy. You know this moment. It is the one just before you put a thing down. You get out the Keeper's strip of cloth, wherever you have been carrying it, and stretch it between two old road posts. The charcoal has run a little, but one can still read it: \"If {wardIf}, then {wardThen}.\"",
+   "picture": "art_scene_s8_ward",
+   "pictureAlt": "A strip of cloth glowing between two old road posts, holding back huge soft folds of felt",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Do what it says",
+     "roll": {
+      "virtue": "might",
+      "target": 9
+     },
+     "triumph": {
+      "text": "No speech. You just do it: \"{wardThen}.\" The cloth pulls tight like a sail and begins to glow. The whole soft mountain leans against it and cannot get past. It is only a strip of cloth, and it is enough."
+     },
+     "cost": {
+      "text": "You do it with one eye open and both feet asleep. The cloth holds. The left-hand post does not. So you stand where the post stood and carry on doing it, and that holds as well."
+     },
+     "setback": {
+      "text": "You start too late, and it is already over your head. So you do it in there, in the dark, by feel: \"{wardThen}.\" After a while there is a bright hole in the felt, and it is exactly your size."
+     }
+    },
+    {
+     "id": "b",
+     "text": "Do it together with the small light",
+     "roll": {
+      "virtue": "heart",
+      "target": 9
+     },
+     "triumph": {
+      "text": "\"{companion},\" you say, and it is there, because it was never anywhere else. It bounces along the cloth from post to post, and the letters light up behind it. You do it together. That goes much faster."
+     },
+     "cost": {
+      "text": "It bounces straight into the felt and is gone. You put one arm in up to the shoulder and do the thing with the other hand, until something small and warm rolls into your palm. Then you pull."
+     },
+     "setback": {
+      "text": "You cannot keep in step. It is quick and you are slow, it finishes while you are beginning. But that way one of you is always doing it, and the felt never finds a gap to come through."
+     }
+    },
+    {
+     "id": "c",
+     "text": "Say it quietly, fifty times",
+     "roll": {
+      "virtue": "grit",
+      "target": 9
+     },
+     "triumph": {
+      "text": "At thirty your lips manage without you. At forty your hands join in. By fifty the nearest fold has learned it too. It repeats the words in its sleep, and stays where it is."
+     },
+     "cost": {
+      "text": "You lose your place at twenty and start again, and then again. The felt waits politely for you to finish, as it does everything politely. By the time it wonders about that, you are through."
+     },
+     "setback": {
+      "text": "You murmur yourself to sleep. But your hands have heard it forty times, and they simply begin. You wake in the middle of doing it, with the felt in a heap round your ankles."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Do it badly",
+     "result": {
+      "text": "Crooked, grumbling, and only about half of it. The felt hesitates. It was made for people who do nothing because they cannot do it well. For this it has no fold. It slides off you like snow off a roof."
+     }
+    }
+   ]
+  },
+  {
+   "id": "s8_flame",
+   "title": "The Flame or the Chair",
+   "text": "Where the felt has torn there is a round, open place. On one side stands an old stone lantern, and in it a flame, tiny and very bright: the one your village has not fetched in a lifetime. On the other side stands a chair. You know the cushion. There is a label under the seat: \"One evening. Renewable.\" Between them sits {nemesis}, much smaller than a moment ago, with a corner of blanket round its shoulders. It is not in your way. It only looks at you.",
+   "picture": "art_scene_s8_flame",
+   "pictureAlt": "A stone lantern with a tiny bright flame on the left and a deep, soft armchair in blue shadow on the right",
+   "choices": [
+    {
+     "id": "a",
+     "text": "Offer {nemesis} the chair",
+     "roll": {
+      "virtue": "heart",
+      "target": 9
+     },
+     "triumph": {
+      "text": "\"You have it,\" you say. \"I do not need it today.\" It looks at the chair, and then at you. Nobody has ever offered it a seat. It sits down with great care, and is asleep before you have the flame out of its lantern.",
+      "memories": [
+       "SPARED"
+      ]
+     },
+     "cost": {
+      "text": "It does not quite fit. You push, it says \"ow\", something creaks. At last it is in, with its knees up to its ears, blissfully happy. You take the flame. \"Quietly,\" it whispers, so you go quietly.",
+      "memories": [
+       "SPARED"
+      ]
+     },
+     "setback": {
+      "text": "It wants you to sit as well. So there you are, two on one chair, until its heavy head sinks onto your shoulder. You get out from under it by inches, with the flame in one hand. That takes until morning.",
+      "memories": [
+       "SPARED"
+      ]
+     }
+    },
+    {
+     "id": "b",
+     "text": "Ask what it is so tired of",
+     "roll": {
+      "virtue": "wit",
+      "target": 11
+     },
+     "triumph": {
+      "text": "\"Of holding everything,\" says {nemesis}. \"You all put it down with me, only for a moment. I never dared to get up.\" You look at that broad back. \"You can now,\" you say, and take the flame, and it gets up.",
+      "memories": [
+       "SPARED"
+      ]
+     },
+     "cost": {
+      "text": "It thinks for so long that the flame burns lower. \"I do not know,\" it says at last. \"Nobody has asked.\" You take the flame in one hand and lay the other on the felt for a while. It is trembling a little.",
+      "memories": [
+       "SPARED"
+      ]
+     },
+     "setback": {
+      "text": "\"Of questions,\" it says, and there is not much one can say to that. So you sit beside it and ask nothing else. After a long time it pushes the lantern over to you with one foot.",
+      "memories": [
+       "SPARED"
+      ]
+     }
+    },
+    {
+     "id": "c",
+     "text": "Fight for the flame",
+     "roll": {
+      "virtue": "might",
+      "target": 11
+     },
+     "triumph": {
+      "text": "You push, and there is nothing to push against, only felt, and behind it more felt, and then the flame. You have both hands round it. When you turn round there is a heap of blankets, and nobody in it."
+     },
+     "cost": {
+      "text": "You wrestle with something that keeps saying sorry. At the end you are both on your backs, out of breath, and your hand is the one nearer the lantern. You take it. It turns its face away."
+     },
+     "setback": {
+      "text": "You lose, three times, softly. The fourth time you do not even stand up. You crawl past it on all fours, straight to the flame. It was only ready for somebody standing up."
+     }
+    },
+    {
+     "id": "d",
+     "text": "Pick up the flame and simply go",
+     "result": {
+      "text": "No fight and no speech. You have practised this on every ordinary day since your own front gate: pick the thing up, and walk. Behind you it is quiet for a long time. Then somebody blows a very large nose."
+     }
+    }
+   ]
+  }
+ ]
+}

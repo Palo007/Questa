@@ -1,5 +1,5 @@
 // lantern-pack.js - reads and checks a story package NAME.questapack (no DOM, no storage)
-// build: v2026.12.29-2330   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-0029   (the version stamp; sw.js refuses another one)
 // Every byte comes from a stranger. CONTRACT-PACKAGES.md 1; the Android twin is in saga/packs.
 // Nothing here shows text to the player: an error is a code and a path.
 var LanternPack = (function(){   // var: after a failed load typeof LanternPack is still safe
@@ -576,6 +576,11 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
 
   const list = v => Array.isArray(v) ? v : [];
 
+  // Texts that only The Lantern Road has (content 2): BOOK does not know them, so that a package is refused.
+  const ROAD_TEXTS = new Map([['openingAlt', 300], ['fallPictureAlt', 300], ['pictureAlt', 300], ['line', 300],
+    ['title', 80], ['text', 600]]);
+  const roadText = { fields: new Map([...ROAD_TEXTS].map(([k, max]) => [k, { kind: text(max) }])) };
+
   // Every text a translation has, key -> {en, max, row, field}; row[field] is its place in the book (no row: the
   // manifest). Takes the joined story files and also a book of makeBook, where a text that is not set is null or ''.
   function textSlots(book, manifest){
@@ -591,10 +596,14 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
       for (const [k, max] of Object.entries(MANIFEST_MAX)) out.set('manifest/' + k, { en: manifest[k], max: max, row: null });
     }
     put('book/', book, BOOK, ['title']);
-    for (const s of list(book.stages)) put('stages/' + s.number + '/', s, stage, ['title']);
+    for (const s of list(book.stages)) {
+      put('stages/' + s.number + '/', s, stage, ['title']);
+      put('stages/' + s.number + '/', s, roadText, ['openingAlt']);
+    }
     for (const s of list(book.scenes)){
       const at = 'scenes/' + s.id + '/';
       put(at, s, scene, ['title', 'text', 'pictureAlt']);
+      list(s.also).forEach((a, i) => put(at + 'also/' + i + '/', a, roadText, ['text']));
       for (const i of list(s.inputs)){
         const to = at + 'inputs/' + i.key + '/';
         put(to, i, input, ['prompt', 'default']);
@@ -610,7 +619,13 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
       ['memories', memory, ['line']], ['finds', find, ['text']], ['gear', gearShape, ['name', 'text']]]){
       for (const row of list(book[name])) put(name + '/' + row.id + '/', row, kind, fields);
     }
-    for (const s of list(book.shades)) put('shades/' + s.stage + '/', s, shadeShape, ['name', 'pictureAlt', 'arrives', 'falls']);
+    for (const s of list(book.shades)){
+      put('shades/' + s.stage + '/', s, shadeShape, ['name', 'pictureAlt', 'arrives', 'falls']);
+      put('shades/' + s.stage + '/', s, roadText, ['fallPictureAlt']);
+    }
+    list(book.progress).forEach((p, i) => put('progress/' + i + '/', p, roadText, ['pictureAlt']));
+    put('finder/', book.finder, roadText, ['pictureAlt', 'line']);
+    list(book.titles).forEach((t, i) => put('titles/' + i + '/', t, roadText, ['title']));
     return out;
   }
 

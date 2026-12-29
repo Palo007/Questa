@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.29-2314   (the version stamp; sw.js refuses another one)
+// build: v2026.12.29-2330   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');
@@ -981,6 +981,16 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     if (found && typeof at === 'number') found.setSelectionRange(at, at);
   }
 
+  // The button goes under the title bar, so what it unfolded below it is seen.
+  function toTop(act){
+    const found = [...root.querySelectorAll('[data-act]')].find(e => e.getAttribute('data-act') === act);
+    if (!found || !found.scrollIntoView) return;
+    const bar = root.querySelectorAll('.lt-top')[0];
+    found.style.scrollMarginTop = (bar ? bar.offsetHeight : 0) + 8 + 'px';
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    found.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
+  }
+
   function showArt(){
     for (const img of root.querySelectorAll('img[data-art]')){
       const name = img.getAttribute('data-art'), from = img.getAttribute('data-pack');
@@ -1463,7 +1473,12 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     if (!el || el.disabled) return;
     const name = el.getAttribute('data-act');
     if (name === 'close') return close();
-    if (SCREEN.hasOwnProperty(name)){ SCREEN[name](el); render(); return; }
+    if (SCREEN.hasOwnProperty(name)){
+      SCREEN[name](el);
+      render();
+      if (name === 'howOpen' && ui.howOpen) toTop(name);
+      return;
+    }
     if (name === 'file'){ if (!busy) picker.click(); return; }   // at once: a browser opens it only inside the tap
     if (STORY_ACTIONS.hasOwnProperty(name)) run(name, el.getAttribute('data-key'), () => STORY_ACTIONS[name](el), NOTHING);
     else if (ACTIONS.hasOwnProperty(name)) run(name, '', () => ACTIONS[name](el));

@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.29-2124   (the version stamp; sw.js refuses another one)
+// build: v2026.12.29-2250   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');
@@ -32,7 +32,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   let busy = false, slow = false, turn = 0, work = Promise.resolve();
 
   function freshUi(){
-    return { page: 'road', drafts: drafts, boosts: {}, picked: null, vowOpen: false, vowPick: null, openTask: null,
+    return { page: 'road', drafts: drafts, boosts: {}, picked: null, vowOpen: false, vowPick: null, howOpen: false, openTask: null,
       openTag: null, lookOpen: false, shopOpen: false, forge: null, continued: false, shownAlly: null, key: '', html: '',
       story: null, fold: null, running: false, checking: false, asked: null, cover: null, said: null };
   }
@@ -259,6 +259,25 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
         'and a spark opens the next scene.')) + RULES.map(t => note(tr(t))).join(''));
   }
 
+  // What the game is for, before its rules: the first thing a new player of The Lantern Road reads.
+  function welcome(){
+    return heading(tr('Your tasks can light a road')) + picture('art_scene_waking_road', '', '', ROAD) +
+      body(tr('Ticking off a task is a small thing, and by supper it is mostly forgotten. On The Lantern Road it leaves a light behind. This is a story inside Questa, and only what you really do moves it on.')) +
+      card(picture('art_item_first_mile_lantern', '', 'shade', ROAD) + strong(tr('A task lights the lantern')) +
+        body(tr('Water the plants, send that email, take the walk. The first task you finish each day brings a spark, and a spark opens the next scene: a minute of reading and a choice that is yours.'))) +
+      card(picture('art_shade_naysayer', '', 'shade', ROAD) + strong(tr('What stops you gets a face')) +
+        body(tr('The fog in your head, the long list of reasons, the word "later". On this road they are Shades, and every strike from a finished task wears one down. At the end of each stage your hero picks a new piece of gear.'))) +
+      card(picture('art_scene_x_welcome', '', '', ROAD) + strong(tr('The road waits for you')) +
+        body(tr('Miss a day, or a week, and you lose nothing on this road. The first task after a missed day even brings two sparks.')));
+  }
+  const firstScenes = () => body(tr('It begins with three short scenes. They cost nothing and no answer is wrong. What you do in them suggests who you are on this road.'));
+
+  // Folded: the rules with their numbers and, once the story has begun, the welcome again.
+  function howItWorks(again){
+    return button(ui.howOpen ? tr('Hide how this works') : tr('How this works'), 'howOpen', {}, ' aria-expanded="' + ui.howOpen + '"') +
+      (ui.howOpen ? (again ? welcome() : '') + rules() : '');
+  }
+
   function emberNote(v){
     const n = v.today.toNextEmber;
     if (n === null) return tr('You have all of today\'s sparks. Your first task tomorrow brings the next.');
@@ -342,16 +361,18 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
 
   function roadPage(v){
     if (v.next.type === 'none') return noStory(v.next.why) + pickCard(v.gear.pick) + todayPart(v.today, null, v.next.why === 'off');
-    let out = whereCard(v);
-    if (v.roadLength > 0) out += roadDrawing(v.walked, v.roadLength);
-    // The rules stand before the first Begin, not again under every scene of the prologue.
-    if (v.classId === null && !v.scene && !storyNow(held.game).prologueWalked) out += rules();
+    // Before the first Begin: what this is for. Another story has only the rules.
+    const fresh = v.classId === null && !v.scene && !storyNow(held.game).prologueWalked;
+    const welcomed = fresh && pack === ROAD;   // it stays free of numbers
+    let out = welcomed ? welcome() + firstScenes()
+      : whereCard(v) + (v.roadLength > 0 ? roadDrawing(v.walked, v.roadLength) : '') + (fresh ? rules() : '');
     out += nextPart(v);
-    if (v.shade){
+    if (v.shade && !welcomed){
       out += shadePart(v.shade);
       if (v.classId !== null && !v.shade.fallen && v.shade.vow === null && v.tasks.some(t => t.canStrike)) out += vowPart(v.tasks.filter(t => t.canStrike));
     }
-    return out + pickCard(v.gear.pick) + todayPart(v.today, v.shade);
+    return out + pickCard(v.gear.pick) + (welcomed ? '' : todayPart(v.today, v.shade)) +
+      (!fresh || pack === ROAD ? howItWorks(!fresh && pack === ROAD) : '');
   }
 
   // ---------------------------------------------------------------- gear
@@ -875,7 +896,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     damaged: () => body(tr('The game on this device could not be read. To get it back, import a backup in Settings, or Force pull from Dropbox.')),
     failed: () => body(tr('Something went wrong. Your tasks are not affected.')) + button(tr('Try again'), 'retry'),
     newer: () => body(tr(UPDATE_APP)),
-    none: () => rules() + button(tr('Begin'), 'begin') + button(tr('Stories'), 'stories'),
+    none: () => welcome() + firstScenes() + button(tr('Begin'), 'begin') + button(tr('Stories'), 'stories') + howItWorks(false),
   };
 
   function viewNow(){
@@ -904,6 +925,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     }
     const v = viewNow();
     const page = pageOf(v);
+    if (page !== 'road') ui.howOpen = false;
     ui.shownAlly = v.scene ? v.scene.ally : null;
     const pages = {
       road: () => roadPage(v),
@@ -1403,6 +1425,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     forge: el => { ui.forge = ui.forge === el.getAttribute('data-id') ? null : el.getAttribute('data-id'); },
     pick: el => { ui.picked = el.getAttribute('data-id'); },
     vowOpen: () => { ui.vowOpen = !ui.vowOpen; },
+    howOpen: () => { ui.howOpen = !ui.howOpen; },
     vowPick: el => { ui.vowPick = el.getAttribute('data-id'); },
     expand: el => {
       const which = el.getAttribute('data-kind') === 'task' ? 'openTask' : 'openTag';

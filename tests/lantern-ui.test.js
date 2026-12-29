@@ -852,7 +852,14 @@ async function storyScreens(){
   UI.open();
   check('loading says the lantern is being lit', shows('The lantern is being lit...'));
   await idle();
-  check('no game yet: rules and Begin', shows('Your tasks light this road') && !!find('begin'), text());
+  check('no game yet: first what it is for, then Begin; the rules are folded', shows('Your tasks can light a road') &&
+    shows('It begins with three short scenes.') && !!find('begin') && !shows('Your tasks light this road'), text());
+  await press('howOpen');
+  check('the rules unfold, without a second welcome', shows('Your tasks light this road') &&
+    text().split('Your tasks can light a road').length === 2, text());
+  await press('howOpen');
+  check('and fold again', !shows('Your tasks light this road'), text());
+  await press('howOpen');   // left open: Begin folds it
   check('one style element', head.children.length === 1);
 
   h.tasks = [{ id: 't1', type: 'daily', title: 'Read <b> & "rest"', streak: 9, done: true },
@@ -870,7 +877,7 @@ async function storyScreens(){
   const between = [];   // the road page between two scenes of the prologue
   let guard = 0;
   while (guard++ < 30){
-    if (find('open') && !shows('Who sets out?')) between.push({ rules: shows('Your tasks light this road'), begin: !!find('open', e => dialog().html.includes('>Begin</button>')), walked: tale().prologueWalked });
+    if (find('open') && !shows('Who sets out?')) between.push({ rules: shows('Your tasks light this road') || shows('Your tasks can light a road'), begin: !!find('open', e => dialog().html.includes('>Begin</button>')), walked: tale().prologueWalked });
     if (find('choose')) await press('choose', e => !e.disabled);
     else if (find('finish')) await press('finish');
     else if (find('open')) await press('open');
@@ -878,8 +885,12 @@ async function storyScreens(){
     if (!stored().class[0] && find('story')) break;
   }
   const later = between.filter(b => b.walked > 0);
-  check('the rules card and Begin do not come back under each scene', later.length > 0 && later.every(b => !b.rules && !b.begin), JSON.stringify(between));
+  check('the welcome, the rules and Begin do not come back under each scene', later.length > 0 && later.every(b => !b.rules && !b.begin), JSON.stringify(between));
   check('the prologue ends at the class choice', !!find('story') && shows('Who sets out?'), text());
+  await press('howOpen');
+  check('how this works has the welcome and the rules again', ['Your tasks can light a road', 'Your tasks light this road']
+    .every(t => text().split(t).length === 2), text());
+  await press('howOpen');
   await press('story');
   check('class page lists classes', !!find('pick') && !!find('class'), text());
   await press('pick');

@@ -1,5 +1,5 @@
 // lantern-pack.js - reads and checks a story package NAME.questapack (no DOM, no storage)
-// build: v2026.12.29-2124   (the version stamp; sw.js refuses another one)
+// build: v2026.12.29-2250   (the version stamp; sw.js refuses another one)
 // Every byte comes from a stranger. CONTRACT-PACKAGES.md 1; the Android twin is in saga/packs.
 // Nothing here shows text to the player: an error is a code and a path.
 var LanternPack = (function(){   // var: after a failed load typeof LanternPack is still safe

@@ -252,7 +252,10 @@ async function pages(){
   h.tasks = [{ id: 't1', type: 'daily', title: 'Beh', streak: 9, done: false }];
   h.gold = 1000;
   UI.open(); await idle();
-  slovak('before the first game', 'Tvoje úlohy osvetľujú túto cestu', 'Jednorazová úloha: 3 údery', 'Začať', 'Príbehy');
+  slovak('before the first game', 'Tvoje úlohy môžu rozsvietiť cestu', 'Cesta na teba počká', 'Začať', 'Príbehy');
+  await press('howOpen');
+  slovak('how it works', 'Tvoje úlohy osvetľujú túto cestu', 'Jednorazová úloha: 3 údery', 'Skryť, ako to funguje');
+  await press('howOpen');
   await press('begin');
   for (let i = 0; i < 40 && !find('class'); i++){
     if (find('choose')) await press('choose');

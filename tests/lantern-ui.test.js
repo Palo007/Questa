@@ -484,12 +484,12 @@ async function sagaScreens(){
 
   // ---- additions and the own words
   h.tasks = [{ id: '1', type: 'habit', title: ownWords }, { id: '2', type: 'daily', title: long }, { id: '3', type: 'todo', title: 'Once' },
-    { id: '4', type: 'habit', title: ownWords }].concat(Array.from({ length: 9 }, (x, i) => ({ id: 'n' + i, type: 'habit', title: 'Habit ' + i })));
+    { id: '4', type: 'habit', title: ownWords }, { id: '5', type: 'habit', title: long + ' other end' }].concat(Array.from({ length: 9 }, (x, i) => ({ id: 'n' + i, type: 'habit', title: 'Habit ' + i })));
   const scene = id => book.scenes.find(s => s.id === id);
   await stand('s6_companion', true);
   check('no addition without its memory', !shows(scene('s6_companion').also[0].text), text());
   const chipList = () => parse(dialog()).filter(e => e.getAttribute('data-act') === 'chip').map(e => e.getAttribute('data-text'));
-  check('eight chips at most, each name once, no to-do', chipList().join('|') === [ownWords, long, 0, 1, 2, 3, 4, 5].map(x => typeof x === 'number' ? 'Habit ' + x : x).join('|'), chipList());
+  check('eight chips at most, each name once as it fits the field, no to-do', chipList().join('|') === [ownWords, 'x'.repeat(40), 0, 1, 2, 3, 4, 5].map(x => typeof x === 'number' ? 'Habit ' + x : x).join('|'), chipList());
   check('... real buttons in a named group', parse(dialog()).filter(e => e.getAttribute('data-act') === 'chip').every(e => e.tag === 'button') &&
     html().includes('role="group" aria-label="From your own list"') && shows('From your own list'), html());
   check('... a name is never HTML', !html().includes('<b>Tea') && shows(ownWords), html());
@@ -498,7 +498,7 @@ async function sagaScreens(){
   type('something else');
   await press('chip', e => e.getAttribute('data-text') === ownWords);
   check('... also over typed words', typed().value === ownWords, typed().value);
-  await press('chip', e => e.getAttribute('data-text') === long);
+  await press('chip', e => e.getAttribute('data-text') === 'x'.repeat(40));
   check('... cut to the length of the field', typed().value === 'x'.repeat(40), typed().value);
   h.tasks = []; await stand('s6_companion', true, s => { s.memories = ['FOX']; });
   check('the addition stands below the scene', at(scene('s6_companion').also[0].text) > at(scene('s6_companion').text) &&
@@ -521,7 +521,7 @@ async function sagaScreens(){
 
   // ---- the ward
   await stand('s8_ward', true, s => { s.words = [['wardThen', 'I begin']]; });
-  check('Your ward stands beside the bonus', shows('Your ward +1'), text());
+  check('Your ward stands beside the bonus', text().includes('+1 (Your ward +1)'), text());
   await stand('s8_ward', true);
   check('... not without the word', !shows('Your ward'), text());
 
@@ -534,6 +534,19 @@ async function sagaScreens(){
   });
   check('the fox brings the find', alt('art_fox_finds') === book.finder.pictureAlt && shows(book.finder.line) && alt(found.picture) === '' &&
     shows(found.text), text());
+  const line = book.finder.line;
+  book.finder.line = 'It sits with {companion}.';
+  await stand('s6_inn', false, (s, g) => {
+    s.memories = ['FOX']; s.words = [['companion', 'Biscuit']];
+    L.packOf(g, ROAD).finds = [[20261225, found.id]];
+  });
+  check('own words are filled into the line of the fox', shows('It sits with Biscuit.'), text());
+  book.finder.line = line;
+  await stand('s6_inn', false, (s, g) => {
+    s.memories = ['FOX', 'LAMP'];
+    L.packOf(g, ROAD).finds = [[20261225, found.id]];
+    g.days.push([20261225, 0, [['a', 'might'], ['b', 'wit'], ['c', 'might'], ['d', 'wit'], ['e', 'wit']]]);
+  });
   await press('hero');
   check('a memory has its small picture, without words', alt('art_memory_lamp') === '' && shows(book.memories.find(m => m.id === 'LAMP').line), html());
   await press('chronicle');

@@ -1,5 +1,5 @@
 // lantern-story.js - the story steps of The Lantern Road and of story packages (no DOM, no storage)
-// build: v2026.12.30-0029   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-0052   (the version stamp; sw.js refuses another one)
 var LanternStory = (function(){   // var: after a failed load typeof LanternStory is still safe
   const L = typeof Lantern !== 'undefined' ? Lantern : require('./lantern.js');
 
@@ -8,7 +8,8 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
   const SKILL_BONUS = 2, ALLY_BONUS = 1, STREAK_DAYS = 7, VIRTUE_MAX = 3, PER_POINT = 12, CLASS_START = 2;
   const EMBER_AT = [1, 4, 7], DAILY_CAP = 3, FIND_AT = 3, FED_BY_SHOWN = 3;
   const LANTERN_TITLE = 'Every daily of the day';
-  const ART_CACHE = 'lantern-art-v1';
+  // Pictures are kept by name. When one changes under its name: raise the number here and add the old name to OLD_ART.
+  const ART_CACHE = 'lantern-art-v2', OLD_ART = ['lantern-art-v1'];
   // The titles the game itself writes into a saved game, as another language shows them (1.6).
   const FIXED_TITLES = new Map([['sk', new Map([[LANTERN_TITLE, 'Všetky denné úlohy dňa'], ['A task', 'Úloha']])]]);
 
@@ -139,10 +140,11 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
 
   async function fetchArt(url, name){
     try {
+      await Promise.all(OLD_ART.map(name => caches.delete(name)));
       const cache = await caches.open(ART_CACHE);
       let answer = await cache.match(url);
       if (!answer){
-        answer = await fetch(url);
+        answer = await fetch(url, { cache: 'no-cache' });   // the browser's own copy could be the old one
         if (!answer.ok) throw new Error('no picture');
         await cache.put(url, answer.clone());
       }
@@ -981,7 +983,8 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     return { strikes: todayStrikes(game, tasks, notes, today, screen && (screen.wording || screen.lang)),
       toNextEmber: L.embersOf(row) >= DAILY_CAP || next === undefined ? null : next - count,
       toFind: found || !book || !book.finds.length ? null : Math.max(1, FIND_AT - count),
-      find: findInfo ? findInfo.text : null, findPicture: findInfo ? findInfo.picture : null, finder: brought ? itsBook.finder : null,
+      find: findInfo ? findInfo.text : null, findPicture: findInfo ? findInfo.picture : null,
+      finder: brought ? Object.assign({}, itsBook.finder, { line: fill(itsBook.finder.line, words(mine.story, book, itsBook)) }) : null,
       dailiesLeft: due.length ? due.filter(t => !t.done).length : null,
       fullLantern: game.strikes.some(r => r[0] === today && r[1] === '') };
   }

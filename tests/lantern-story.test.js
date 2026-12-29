@@ -162,6 +162,24 @@ function rules(){
   check('a pack that is on without a story waits for its files', S.canPlay(bare, book, LR) === 'noFiles');
 }
 
+// A picture that changed under its old name: the copy kept by an earlier version must not be shown.
+async function changedPicture(){
+  const kept = new Map([['lantern-art-v1', new Map([['story/art/art_shade_naysayer.webp', 'old']])]]);
+  const answer = bytes => ({ ok: true, clone(){ return this; }, blob: async () => bytes });
+  const before = [global.caches, global.fetch, URL.createObjectURL];
+  let asked = 0;
+  global.caches = {
+    open: async n => { if (!kept.has(n)) kept.set(n, new Map()); const c = kept.get(n);
+      return { match: async u => c.has(u) ? answer(c.get(u)) : undefined, put: async (u, a) => { c.set(u, await a.blob()); } }; },
+    delete: async n => kept.delete(n)
+  };
+  global.fetch = async () => { asked++; return answer('new'); };
+  URL.createObjectURL = bytes => bytes;
+  check('a changed picture replaces the kept one', await S.art('art_shade_naysayer') === 'new' && asked === 1);
+  check('... and the old copies are gone', !kept.has('lantern-art-v1') && kept.size === 1);
+  [global.caches, global.fetch, URL.createObjectURL] = before;
+}
+
 (async () => {
   files();
   const book = await S.load(async p => json(p));
@@ -170,5 +188,6 @@ function rules(){
   vectors({ [LR]: Object.assign({}, book, { content: 1 }) });   // the vectors are from content 1; the rise to 2: lantern-saga
   views({ [LR]: book });
   rules();
+  await changedPicture();
   process.exit(failed ? 1 : 0);
 })();

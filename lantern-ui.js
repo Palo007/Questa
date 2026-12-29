@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.30-0029   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-0052   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');
@@ -511,7 +511,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       const bonus = c.bonus + (useSkill ? 2 : 0) + (useAlly ? 1 : 0);
       const virtue = virtueShown(roll.virtue);
       facts = '<span class="lt-facts">' + esc(c.gear ? tr('{virtue} +{bonus} (gear +{gear})', { virtue: virtue, bonus: bonus, gear: c.gear })
-        : virtue + ' +' + bonus) + (c.ward ? ', ' + esc(tr('Your ward')) + ' +' + c.ward : '') + '</span><span class="lt-facts">' +
+        : virtue + ' +' + bonus) + (c.ward ? ' (' + esc(tr('Your ward')) + ' +' + c.ward + ')' : '') + '</span><span class="lt-facts">' +
         esc(TARGET[roll.target] ? tr('Target {target} ({level})', { target: roll.target, level: tr(TARGET[roll.target]) })
           : tr('Target {target}', { target: roll.target })) +
         '</span><span class="lt-facts">' + esc(oddsText(L.odds(roll.target, bonus))) + '</span>';
@@ -582,7 +582,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   function chips(input, key){
     const from = input.pick === 'habits' ? host.tasks().filter(t => t.type === 'habit' || t.type === 'daily').map(t => t.title)
       : input.pick === 'rewards' ? host.rewards().map(r => r.title) : [];
-    const names = [...new Set(from.map(name => String(name || '').trim()).filter(Boolean))].slice(0, CHIPS);
+    const names = [...new Set(from.map(name => Story.cut(String(name || '').trim(), input.maxLength).trim()).filter(Boolean))].slice(0, CHIPS);
     if (!names.length) return '';
     const label = tr('From your own list');
     return note(label) + '<div class="lt-row" role="group" aria-label="' + esc(label) + '">' +

@@ -4,6 +4,8 @@
    "id": "x_comeback",
    "title": "Someone Kept It Lit",
    "text": "You wake by a small stove you do not remember walking to. Your boots are drying. On the table stands your lantern, trimmed, filled and burning, and beside it a bowl with a plate on top to keep it warm. Whoever sat up with it has slipped out, leaving the chair still turned your way.",
+   "picture": "art_scene_x_comeback",
+   "pictureAlt": "Boots drying by a stove, and a lit lantern and a covered bowl on the table",
    "choices": [
     {
      "id": "a",
@@ -32,6 +34,8 @@
    "id": "x_welcome",
    "title": "Welcome Back",
    "text": "The gate creaks the same creak. A pigeon looks up, recognises you and goes back to the crumbs. Somebody has swept your patch of road while you were gone, and a few leaves have fallen on it since. Your lantern is on its hook. Nobody asks where you have been.",
+   "picture": "art_scene_x_welcome",
+   "pictureAlt": "A swept path, a pigeon and a lantern waiting on its hook",
    "choices": [
     {
      "id": "a",
@@ -60,6 +64,8 @@
    "id": "x_road",
    "title": "The Road Goes On",
    "text": "This is as far as the story has been walked. Ahead the hills are still being made: you can hear stones being carried up and someone arguing about where to put a bridge. Your lantern is full. The sparks you gather will keep until there is somewhere new to spend them.",
+   "picture": "art_scene_x_road",
+   "pictureAlt": "A campfire where the road ends, with a half-built bridge beyond it",
    "choices": [
     {
      "id": "a",

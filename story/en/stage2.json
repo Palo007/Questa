@@ -3,7 +3,9 @@
   {
    "id": "s2_stranger",
    "title": "The Stranger with a Cold Lantern",
-   "text": "The footstep arrives at midnight. A thin stranger in a travelling coat stands at your door, holding a lantern with no flame and soot on the inside of its glass. \"Yours is the last lit one for nine miles,\" they say. \"May I sit near it? I will not take it.\"",
+   "text": "At midnight there are footsteps on the road that nobody walks. A thin stranger in a travelling coat stands at your door, holding a lantern with no flame and soot on the inside of its glass. \"Yours is the first lit window in nine miles,\" they say. \"I was bringing a flame down, and lost it on the way. May I sit near yours? I will not take it.\"",
+   "picture": "art_scene_s2_stranger",
+   "pictureAlt": "The stranger on the doorstep at midnight with a lantern that has gone out",
    "choices": [
     {
      "id": "a",
@@ -73,7 +75,9 @@
   {
    "id": "s2_want",
    "title": "A Name for What You Want",
-   "text": "At breakfast the stranger sets a blank brass tag on the table. \"Lanterns on the road burn on names,\" they say. \"Not grand ones. The thing you would be quietly glad to have done. Write it small if you like. Nobody reads it but the flame.\"",
+   "text": "At breakfast the stranger looks for a while at the parcel at the far end of the table, then sets a blank brass tag beside the bread. \"Lanterns on the road burn on names,\" they say. \"Not grand ones. The thing you would be quietly glad to have done. Write it small if you like. Nobody reads it but the flame.\"",
+   "picture": "art_scene_s2_want",
+   "pictureAlt": "A small blank brass tag on a breakfast table",
    "inputs": [
     {
      "key": "want",
@@ -212,6 +216,8 @@
    "id": "s2_stones",
    "title": "First Stones",
    "text": "The road's first mile is broken. Stones lie tipped in the grass like a dropped hand of cards, and where there is a gap the glow skips and stumbles. The stranger shades their eyes. \"It will carry you as it is,\" they say. \"It carries the next one better mended.\"",
+   "picture": "art_scene_s2_stones",
+   "pictureAlt": "Glowing road stones with gaps, and loose stones tipped in the grass",
    "choices": [
     {
      "id": "a",

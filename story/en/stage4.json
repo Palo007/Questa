@@ -71,6 +71,8 @@
    "id": "s4_trick",
    "title": "One Trick",
    "text": "\"Here it is,\" says the Keeper, and holds up one finger. \"When the haze comes, you do not fight the whole haze. You do the first inch of the thing. Only the inch.\" A bank of grey rolls up off the water on cue, and she folds her arms to watch you.",
+   "picture": "art_scene_s4_trick",
+   "pictureAlt": "The Keeper holding up one finger, and a small gap in the haze at its tip",
    "choices": [
     {
      "id": "a",
@@ -136,6 +138,8 @@
    "id": "s4_hook",
    "title": "The Empty Hook",
    "text": "That night you count the keys on the Keeper's cloak by the fire. Among them all, one hook hangs empty. She sees you find it. \"Somebody has the spare,\" she says. \"Or will.\" Under the upturned boat, half sunk in sand, something small and dull catches the light.",
+   "picture": "art_scene_s4_hook",
+   "pictureAlt": "A cloak of keys with one empty hook, beside a fire and an upturned boat",
    "choices": [
     {
      "id": "a",
@@ -226,6 +230,8 @@
    "id": "s4_ward",
    "title": "If This, Then That",
    "text": "At the water's edge the Keeper gives you a strip of cloth and a stick of charcoal. \"A ward,\" she says. \"Not a vow. A vow is a thing you can break. This only says what you do when it comes.\" Somewhere behind you, something soft yawns and calls your name.",
+   "picture": "art_scene_s4_ward",
+   "pictureAlt": "The Keeper's hands offering a strip of cloth and a stick of charcoal",
    "inputs": [
     {
      "key": "wardIf",

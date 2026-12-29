@@ -3,7 +3,9 @@
   {
    "id": "s1_lamp",
    "title": "The Last Lit Lamp",
-   "text": "Dusk, and only your lamp is lit. Across the lane the windows are grey squares, and the people behind them sit very still, as if they had been about to get up. Old Perrin stands at the gate holding a dry wick. \"I came for something,\" they say. \"I think it was fire.\"",
+   "text": "The next dusk no other lamp is lit at all. Across the lane the windows are grey squares, and the people behind them sit very still, as if they had been about to get up. Old Perrin stands at your gate holding a dry wick. \"I came for something,\" they say. \"I think it was fire. You seem to be the one who still knows.\"",
+   "picture": "art_scene_s1_lamp",
+   "pictureAlt": "Old Perrin at the gate at dusk, with every window grey except one lamp",
    "choices": [
     {
      "id": "a",
@@ -60,7 +62,9 @@
   {
    "id": "s1_forgetting",
    "title": "The Forgetting",
-   "text": "By morning it has a shape. A thin grey haze lies along the low places, and whoever walks into it forgets what they set out to do. You watch the miller stroll into it with a sack, stop, set the sack down, and admire a fence post for a very long time.",
+   "text": "By morning it has grown. The grey haze from the meadow has come up as far as the village, thin and low, and whoever walks into it forgets what they set out to do. You watch the miller stroll into it with a sack, stop, set the sack down, and admire a fence post for a very long time.",
+   "picture": "art_scene_s1_forgetting",
+   "pictureAlt": "A miller standing in low grey haze, gazing at a fence post",
    "choices": [
     {
      "id": "a",
@@ -119,7 +123,9 @@
   {
    "id": "s1_baker",
    "title": "What the Baker Lost",
-   "text": "The bakery is open and there is no bread. Ysolde the baker stands floured to the elbows before a cold oven. \"I have done this every morning for thirty years,\" she says. \"I cannot think what comes first.\" The bowl, the sack and the jug are lined up like strangers.",
+   "text": "The bakery is open and there is no bread. Ysolde the baker stands floured to the elbows before a cold oven. First the rope, and now this. \"I have done this every morning for thirty years,\" she says. \"I cannot think what comes first.\" The bowl, the sack and the jug are lined up like strangers.",
+   "picture": "art_scene_s1_baker",
+   "pictureAlt": "Ysolde the baker before a cold oven, with bowl, sack and jug in a row",
    "choices": [
     {
      "id": "a",
@@ -202,7 +208,7 @@
   {
    "id": "s1_road",
    "title": "The Road Wakes",
-   "text": "That evening the old stones at the end of the lane begin to glow, one and then the next, running off over the hill. Nobody has walked that road in a lifetime. Your lamp leans toward it like a dog at a door. Behind you, supper is waiting.",
+   "text": "That evening the old stones at the end of the lane begin to glow, one and then the next, running off over the hill. \"The first lamp in the village came down that road,\" says Perrin, quite clearly. \"Nobody has gone up to fetch another in a lifetime.\" Your lamp leans toward it like a dog at a door. Behind you, supper is waiting.",
    "picture": "art_scene_waking_road",
    "pictureAlt": "An old stone road waking with amber light at dusk, leading away from a sleeping village",
    "choices": [

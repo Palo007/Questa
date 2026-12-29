@@ -3,13 +3,15 @@
   {
    "id": "p_rain",
    "title": "Before the Road: Rain",
-   "text": "It has rained for three days. Your neighbour's woodpile is slumping into the mud, their windows are dark, and your own tea has only this minute become ready. From the windowsill you can watch the logs go one by one, rolling gently toward the ditch.",
+   "text": "It has rained for three days, and something odd has come with it. Old Perrin across the lane has stacked wood the same way for forty years. On Tuesday, halfway through a pile, they went indoors and have not come out since. Now the logs are sliding, one by one, toward the ditch. Perrin's windows are dark, and your own tea has only this minute become ready.",
+   "picture": "art_scene_p_rain",
+   "pictureAlt": "A cup of tea on a windowsill, and outside a woodpile sliding into the mud",
    "choices": [
     {
      "id": "a",
      "text": "Go out and haul the logs in",
      "result": {
-      "text": "You carry wet wood until your arms hum. By the last armful the neighbour is awake, astonished, and holding your tea, which they have kept warm under a saucepan lid."
+      "text": "You carry wet wood until your arms hum. By the last armful Perrin is at the door, holding your tea, kept warm under a saucepan lid. \"I knew I was in the middle of something,\" they say. \"And you just went and did it.\""
      },
      "leans": "Warrior"
     },
@@ -17,7 +19,7 @@
      "id": "b",
      "text": "Work out why the pile is sliding",
      "result": {
-      "text": "One stone at the bottom has sunk. You wedge a slate under it and the whole pile sighs and settles. It takes five minutes. You feel unreasonably pleased for the rest of the day."
+      "text": "One stone at the bottom has sunk. You wedge a slate under it and the whole pile sighs and settles. \"I used to know about that stone,\" says Perrin from the window, looking at it as if it were an old friend's face."
      },
      "leans": "Mage"
     },
@@ -25,7 +27,7 @@
      "id": "c",
      "text": "Move a few logs now, a few more after",
      "result": {
-      "text": "Ten logs, then tea. Ten logs, then dry socks. By evening the pile stands under the eave, and you cannot say when exactly it stopped being a job."
+      "text": "Ten logs, then tea. Ten logs, then dry socks. By evening the pile stands under the eave. Perrin, who has been counting from the window, says you never once hurried and never once stopped, and has forgotten the number."
      },
      "leans": "Ranger"
     },
@@ -33,7 +35,7 @@
      "id": "d",
      "text": "Knock, and do it together",
      "result": {
-      "text": "The neighbour has a cold and a great many opinions about woodpiles. You stack while they direct from a blanket. It is the best afternoon either of you has had this month."
+      "text": "Perrin cannot recall why the pile was left, but has a great many opinions about how it should go on. You stack while they direct from a blanket. It is the best afternoon either of you has had this month."
      },
      "leans": "Bard"
     }
@@ -42,13 +44,15 @@
   {
    "id": "p_well",
    "title": "Before the Road: The Well",
-   "text": "The bucket at the village well has lost its rope again. A patient little queue has already formed around it, each person holding empty jugs, and everyone is discussing whose turn it was to fix it last spring. A child is patiently trying to reach the water with a soup ladle.",
+   "text": "In the morning the rain is gone, and so is the bucket. Its knot has come undone, and only a stump of rope still hangs over the well. Mending it is somebody's job. The whole queue agrees on that, jugs in hand, and nobody can think whose. Ysolde the baker has a feeling it may even be hers. Down in the meadow lies a little grey haze the rain left behind. A child is trying to reach the water with a soup ladle.",
+   "picture": "art_scene_p_well",
+   "pictureAlt": "A queue with empty jugs at a well with only a stump of rope, and a child reaching down with a ladle",
    "choices": [
     {
      "id": "a",
      "text": "Climb down and fetch the bucket",
      "result": {
-      "text": "Cold stones, a long way, and a frog who has plainly claimed the bucket. You negotiate firmly. You come up soaked to the knees to a round of applause from people holding jugs."
+      "text": "Cold stones, a long way, and a frog who has plainly claimed the bucket. You negotiate firmly. When you come up, soaked to the knees, people put down their jugs to clap. \"And nobody even had to ask,\" says the miller, impressed."
      },
      "leans": "Warrior"
     },
@@ -56,7 +60,7 @@
      "id": "b",
      "text": "Tie a better knot than last time",
      "result": {
-      "text": "You remember a knot from an old book, the kind sailors trust. The queue watches, doubtful, then borrows it. By noon somebody is teaching it to the child with the ladle."
+      "text": "You remember a knot from an old book, the kind sailors trust. The queue watches, doubtful, then borrows it. By noon somebody is teaching it to the child with the ladle, and the miller has drawn it on a flour sack, in case."
      },
      "leans": "Mage"
     },
@@ -64,7 +68,7 @@
      "id": "c",
      "text": "Walk to the spring and fill jugs",
      "result": {
-      "text": "It is a long half mile, twice. Nobody asked you to. On the second trip you notice the first violets, which the queue, still discussing last spring, will not."
+      "text": "It is a long half mile, and you walk it twice. The queue is still working out whose job it is when you set down the last full jug. \"Back already?\" says the miller. \"Back again,\" says the child, who has been counting."
      },
      "leans": "Ranger"
     },
@@ -72,7 +76,7 @@
      "id": "d",
      "text": "Get the queue working as one",
      "result": {
-      "text": "You give the oldest the job of judging and the loudest the job of pulling. Within the hour there is a new rope, a small argument and a shared pot of soup."
+      "text": "You give the oldest the job of judging and the loudest the job of pulling. Within the hour there is a new rope, a small argument and a shared pot of soup. \"Funny,\" says the miller. \"I was half asleep until you asked me.\""
      },
      "leans": "Bard"
     }
@@ -81,13 +85,15 @@
   {
    "id": "p_night",
    "title": "Before the Road: Night",
-   "text": "Late that night every lamp in the village is out but yours. You sit with a thing you have meant to do for a long while. It is nothing grand. It waits on the table, the flame leans toward it, and somewhere outside an owl clears its throat.",
+   "text": "That night the lamps go out. Nobody blows them out. People simply forget them, one window after another, until yours is the only light in the village. On your table lies a parcel tied with string: the thing you have meant to do for a long while. The flame leans toward it. Outside, an owl clears its throat, as if to ask what you are waiting for.",
+   "picture": "art_scene_p_night",
+   "pictureAlt": "A lamp flame leaning towards a tied parcel on a table, with a dark village outside",
    "choices": [
     {
      "id": "a",
      "text": "Start it badly, right now",
      "result": {
-      "text": "The first attempt is crooked and the second is worse. The third is nearly something. You go to bed with sore fingers and the peculiar lightness of a thing begun."
+      "text": "The first attempt is crooked and the second is worse. The third is nearly something. You look up with sore fingers and find the lamp, which you forgot to fill, burning brighter than it did an hour ago."
      },
      "leans": "Warrior"
     },
@@ -95,15 +101,15 @@
      "id": "b",
      "text": "Plan the first three steps",
      "result": {
-      "text": "You write three lines on the back of a seed packet. Only the first has to happen tomorrow. It is so small that it looks slightly embarrassed to be written down."
+      "text": "You write three lines on the back of a seed packet. Only the first has to happen tomorrow, and it is so small that it looks embarrassed. The lamp, low a moment ago, stands up straight to read it."
      },
      "leans": "Mage"
     },
     {
      "id": "c",
-     "text": "Do ten minutes, as every night",
+     "text": "Give it ten minutes a night",
      "result": {
-      "text": "Ten minutes, then you stop, even though you could go on. It will be there tomorrow and so will you. The owl, apparently satisfied, moves along."
+      "text": "Ten minutes, then you stop, even though you could go on. It will be there tomorrow and so will you. You reach over to fill the lamp and find that it has not used a drop."
      },
      "leans": "Ranger"
     },
@@ -111,7 +117,7 @@
      "id": "d",
      "text": "Tell someone you are going to",
      "result": {
-      "text": "You write a short note and slide it under a friend's door. It says what you mean to do. At dawn a note comes back: \"Good. I will ask you about it.\""
+      "text": "You slide a note under a friend's door, saying what you mean to do. At dawn one comes back: \"Good. I will ask you about it.\" Your lamp has burned all night, and looks as if it had been listening."
      },
      "leans": "Bard"
     }

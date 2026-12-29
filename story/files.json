@@ -2,13 +2,13 @@
  "files": [
   {
    "path": "story/en/book.json",
-   "size": 2592,
-   "sha256": "e14bcb6ea038174d5738057454d45d608b1a14956b04bd10a324050c39598111"
+   "size": 2817,
+   "sha256": "78af02171dceb02d53969f5acb5391786e13bf97ddb22f0b62309da375315f82"
   },
   {
    "path": "story/en/extras.json",
-   "size": 3243,
-   "sha256": "c3cd5727bfb4449fa636e46f4cb4603ba811d9e4fe95c3cd5ffb3f86e6d05e8d"
+   "size": 3611,
+   "sha256": "306b85448ba44c12cc3e2478bad8a4daf20fb3f2e07bfb06ff646d01b097cd75"
   },
   {
    "path": "story/en/gear.json",
@@ -17,38 +17,38 @@
   },
   {
    "path": "story/en/prologue.json",
-   "size": 4682,
-   "sha256": "7b7720f29b6eef88254d45038870a025cb7863f35d8ed400735749a66f61ae26"
+   "size": 6041,
+   "sha256": "d87efac82fa8b4dce52cc7e3a53c98faa02b2b3f3b2a69889007cebe39560a9f"
   },
   {
    "path": "story/en/shades.json",
-   "size": 7150,
-   "sha256": "f6e654a386c6ef74f837ae6adce406391911e37eb5d1225271bfb461527e62aa"
+   "size": 7197,
+   "sha256": "69af4068101291445faa87560e938217d1158188c0bc76289d506e9b001e5445"
   },
   {
    "path": "story/en/stage1.json",
-   "size": 10264,
-   "sha256": "c3e0b2407d0848cc26cb1405dbf205affa5bdfcc74904fd93bfdd5265bae9889"
+   "size": 10845,
+   "sha256": "e5b703697a323beb5eb265b47c6b51228dce1d58fc87397a6f3ee10689ae574c"
   },
   {
    "path": "story/en/stage2.json",
-   "size": 10584,
-   "sha256": "1f3b39f7904b25053d4dcd802a87a71ea2b7c7e89ded153f0838d181604bf2c1"
+   "size": 11100,
+   "sha256": "6d3fa77371e467462836f51c6f14984e39d748cc2f5346bf6b2dac366198fab0"
   },
   {
    "path": "story/en/stage3.json",
-   "size": 10921,
-   "sha256": "e64bc5497b952b2b68d487be5b6608da3c5b9f668cc3dc289c2735e2007c92df"
+   "size": 11377,
+   "sha256": "c5d4d5428ec6b09546ae31a6f9d8f1546262391af1a14d3ac5f1f26935192709"
   },
   {
    "path": "story/en/stage4.json",
-   "size": 11113,
-   "sha256": "74e35ee3b3b82d2f7ff452c462b0c8b932eaaceb33fd833e47b17773aee7d752"
+   "size": 11493,
+   "sha256": "69056a6a4613aa673787f3630fddf47cc2fa2d334ed3c5fc0cc79c775fe0c459"
   },
   {
    "path": "story/en/stage5.json",
-   "size": 13643,
-   "sha256": "3d38c290be8bf59bb39c25a2686ec4c159733d5e842da791313a46a251a864ec"
+   "size": 13986,
+   "sha256": "519d7c3a758847466dbac2ef853d70c8abb6e9499098f6a85902b3884e4dd58a"
   },
   {
    "path": "story/hero-art.json",
@@ -81,14 +81,119 @@
    "sha256": "a6369bee371cc1aba13d8251c13f408bce9f7ff28d1c3e83da9f6eee25dbdb06"
   },
   {
+   "path": "story/art/art_scene_p_night.webp",
+   "size": 127492,
+   "sha256": "0f384509dd078d6807f40d4bbacc6a2f03edd1a5b339ffafe43af2a12d2db285"
+  },
+  {
+   "path": "story/art/art_scene_p_rain.webp",
+   "size": 135186,
+   "sha256": "d6b3fd5819134f8f05e53c4530e79a7b0fce00f603bd89439e50f7cc2f7949f9"
+  },
+  {
+   "path": "story/art/art_scene_p_well.webp",
+   "size": 164798,
+   "sha256": "e75f7d6e0c43d088a057a04a1b3c9a100c6bb3b88acf97b18eb640cf43f9a010"
+  },
+  {
    "path": "story/art/art_scene_rope_river.webp",
    "size": 234162,
    "sha256": "f4a3ad8fb6d6f0be58a4e2eedaed9c7d91372b2202ef8708608821df24c0e27d"
   },
   {
+   "path": "story/art/art_scene_s1_baker.webp",
+   "size": 162040,
+   "sha256": "540d74395cc240e9113bd5021140d9e33d45d3ccaf61b7df0e66fba740d66b5a"
+  },
+  {
+   "path": "story/art/art_scene_s1_forgetting.webp",
+   "size": 129218,
+   "sha256": "a9c7a8d3acb76e5e1b5f23678e4bc922e4277c48b9a1e70f0a42743cef308794"
+  },
+  {
+   "path": "story/art/art_scene_s1_lamp.webp",
+   "size": 188212,
+   "sha256": "35bcce784feecd805482abfd296a5e93b1de3f67103ec39e2f40a4adb8fee86d"
+  },
+  {
+   "path": "story/art/art_scene_s2_stones.webp",
+   "size": 177846,
+   "sha256": "c9fa60f7be76403332044151baedb61b664b82c8e74fe533f3aca272ce342fb7"
+  },
+  {
+   "path": "story/art/art_scene_s2_stranger.webp",
+   "size": 195342,
+   "sha256": "abdf924e9a75f89e26a988f64f57f34fcc4d758b8ec7339904580aa842ce9644"
+  },
+  {
+   "path": "story/art/art_scene_s2_want.webp",
+   "size": 182412,
+   "sha256": "0fe910025c5580891d85c7c77eb03e8310ac7d10ff9d6964d58a3e53a5745b6e"
+  },
+  {
+   "path": "story/art/art_scene_s3_chair.webp",
+   "size": 114526,
+   "sha256": "d5f48fa7aa3fbcc42811f885639a5548d326d8943f03c570a35b8c4ec30e4057"
+  },
+  {
+   "path": "story/art/art_scene_s3_door.webp",
+   "size": 182792,
+   "sha256": "e103e036ad131a2f3de12d78fdbddd964b79a105ccb4b55f0541c04e4d5d74f7"
+  },
+  {
+   "path": "story/art/art_scene_s3_reasons.webp",
+   "size": 192946,
+   "sha256": "6749d138e3e012e01cb6bef75de3439f4581799e3ee16e33da108555f7a08d6e"
+  },
+  {
+   "path": "story/art/art_scene_s4_hook.webp",
+   "size": 138760,
+   "sha256": "f972b44c4ac95967d8b32494792237df9618e09aa97d9bae9e89e1fa87c642c3"
+  },
+  {
+   "path": "story/art/art_scene_s4_trick.webp",
+   "size": 111720,
+   "sha256": "6de01722b910e47d0bac29578e991246701139147ec2e44ba829affe1e93cef0"
+  },
+  {
+   "path": "story/art/art_scene_s4_ward.webp",
+   "size": 99706,
+   "sha256": "a923894c698869a96a5b6c3d11c19796085e0e43ad484fbf9d424785363b496f"
+  },
+  {
+   "path": "story/art/art_scene_s5_bank.webp",
+   "size": 145166,
+   "sha256": "daba24b654b35d4318b4dad22b70d0300538e4fa36652a6903afbd295918d4cd"
+  },
+  {
+   "path": "story/art/art_scene_s5_heron.webp",
+   "size": 97182,
+   "sha256": "877c1be3b6138eb6c27e95b6fc7108795740453ecf56591f4bc17e38d47ac32c"
+  },
+  {
+   "path": "story/art/art_scene_s5_map.webp",
+   "size": 138238,
+   "sha256": "b6ec96c59cd5d6a99dce2d6c354c32014f528be0f6e724de954f0306fa279c3b"
+  },
+  {
    "path": "story/art/art_scene_waking_road.webp",
    "size": 265822,
    "sha256": "e216e2c0d71e6323eaf2547c07e4f06f20445b40913bfc791a12d3d1888a1501"
+  },
+  {
+   "path": "story/art/art_scene_x_comeback.webp",
+   "size": 170800,
+   "sha256": "c39f1e8627df7778444adef4c4f6dd5a0b089d2137e8e252c9547260d5d916db"
+  },
+  {
+   "path": "story/art/art_scene_x_road.webp",
+   "size": 135084,
+   "sha256": "66a2064635ea5d966d0413c11ebc2ce73d5c5e14d7f67d63c83e3cbf76b7f893"
+  },
+  {
+   "path": "story/art/art_scene_x_welcome.webp",
+   "size": 152188,
+   "sha256": "15367e9ce8bfdebb881b5472e8ff580a384b05a638656201ff38760661905939"
   },
   {
    "path": "story/art/art_shade_fogling.webp",
@@ -97,8 +202,8 @@
   },
   {
    "path": "story/art/art_shade_naysayer.webp",
-   "size": 30310,
-   "sha256": "22ccdd00aee5de39e239f5b1776c241efb4d309d893e21c045040580e4be22e0"
+   "size": 38982,
+   "sha256": "cd52f1fb097ecca9ce481ac7a49eae78d406828b279bea249b1102e43f930c8c"
   },
   {
    "path": "story/art/art_shade_tangle.webp",
@@ -112,8 +217,8 @@
   },
   {
    "path": "story/sk/text.json",
-   "size": 70552,
-   "sha256": "1521aafc113c948361bec7b894d2a78ec9661de15d23ab5d0c95c0e26be38994"
+   "size": 74545,
+   "sha256": "6a3ca6c0726f8e679c576ab31b4b1be49e17fbac72e1edfe10e40a4ceb215452"
   }
  ]
 }

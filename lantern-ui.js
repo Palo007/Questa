@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.28-2144   (the version stamp; sw.js refuses another one)
+// build: v2026.12.29-2124   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');
@@ -568,7 +568,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       const on = picked === info.id;
       out += card('<button type="button" class="lt-choice" role="radio" aria-checked="' + on + '" data-act="pick" data-id="' +
         esc(info.id) + '" data-key="pick:' + esc(info.id) + '">' + esc(tr(cap(info.id))) + '</button>' +
-        (info.id === v.next.suggested ? '<p class="lt-suggest">' + esc(tr('Suggested for you')) + '</p>' : '') +
+        (info.id === v.next.suggested ? '<p class="lt-suggest">' + esc(tr('Suggested by your first choices')) + '</p>' : '') +
         (on ? note(tr('Selected')) : '') + body(fill(info.line, v), classFrom(info.id)) +
         note(tr('Virtue: {virtue}', { virtue: virtueShown(info.virtue) })) + note(fill(info.fit, v), classFrom(info.id)) +
         note(tr('{skill}: adds {bonus} to one roll per chapter', { skill: told(info.skill, classFrom(info.id)), bonus: 2 })), on);

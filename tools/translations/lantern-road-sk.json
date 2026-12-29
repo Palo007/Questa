@@ -36,7 +36,7 @@
    "sk": "Cesta lampášov",
    "max": 80,
    "where": "title of the book",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_rain/title",
@@ -44,15 +44,23 @@
    "sk": "Pred cestou: Dážď",
    "max": 80,
    "where": "prologue, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_rain/text",
-   "en": "It has rained for three days. Your neighbour's woodpile is slumping into the mud, their windows are dark, and your own tea has only this minute become ready. From the windowsill you can watch the logs go one by one, rolling gently toward the ditch.",
-   "sk": "Prší už tri dni. Susedova hromada dreva sa zosúva do blata, v jeho oknách je tma a tebe sa práve v tejto chvíli dolúhoval čaj. Od okna vidíš, ako polená odchádzajú jedno po druhom a zvoľna sa kotúľajú k jarku.",
+   "en": "It has rained for three days, and something odd has come with it. Old Perrin across the lane has stacked wood the same way for forty years. On Tuesday, halfway through a pile, they went indoors and have not come out since. Now the logs are sliding, one by one, toward the ditch. Perrin's windows are dark, and your own tea has only this minute become ready.",
+   "sk": "Prší už tri dni a s dažďom prišlo aj čosi zvláštne. Perrin od naproti, dobrá stará duša, ukladá drevo už štyridsať rokov stále rovnako. V utorok však zostala hromada napoly hotová, dvere sa zavreli a odvtedy sa neotvorili. Polená sa teraz jedno po druhom kotúľajú k jarku. V oknách naproti je tma a tebe sa práve v tejto chvíli dolúhoval čaj.",
    "max": 1200,
    "where": "prologue",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/p_rain/pictureAlt",
+   "en": "A cup of tea on a windowsill, and outside a woodpile sliding into the mud",
+   "sk": "Šálka čaju na parapete a vonku hromada dreva, ktorá sa zosúva do blata",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/p_rain/choices/a/text",
@@ -60,15 +68,15 @@
    "sk": "Vyjdi von a znes polená do sucha",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_rain/choices/a/result/text",
-   "en": "You carry wet wood until your arms hum. By the last armful the neighbour is awake, astonished, and holding your tea, which they have kept warm under a saucepan lid.",
-   "sk": "Nosíš mokré drevo, až ti brnia ruky. Pri poslednom náručí je už sused hore, nestačí sa čudovať a drží tvoj čaj. Udržal ho teplý pod pokrievkou.",
+   "en": "You carry wet wood until your arms hum. By the last armful Perrin is at the door, holding your tea, kept warm under a saucepan lid. \"I knew I was in the middle of something,\" they say. \"And you just went and did it.\"",
+   "sk": "Nosíš mokré drevo, až ti brnia ruky. Pri poslednom náručí stojí vo dverách Perrin a drží tvoj čaj, ešte teplý pod pokrievkou. „Stále mám pocit, že mám niečo rozrobené,“ ozve sa. „A ty jednoducho ideš a urobíš to.“",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_rain/choices/b/text",
@@ -76,15 +84,15 @@
    "sk": "Zisti, prečo sa hromada zosúva",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_rain/choices/b/result/text",
-   "en": "One stone at the bottom has sunk. You wedge a slate under it and the whole pile sighs and settles. It takes five minutes. You feel unreasonably pleased for the rest of the day.",
-   "sk": "Jeden kameň naspodku sa prepadol. Zaklinuješ podeň kúsok bridlice a celá hromada si vzdychne a usadí sa. Trvá to päť minút. Až do večera z toho máš neprimeranú radosť.",
+   "en": "One stone at the bottom has sunk. You wedge a slate under it and the whole pile sighs and settles. \"I used to know about that stone,\" says Perrin from the window, looking at it as if it were an old friend's face.",
+   "sk": "Jeden kameň naspodku sa prepadol. Zaklinuješ podeň kúsok bridlice a celá hromada si vzdychne a usadí sa. „Ten kameň predsa poznám,“ ozve sa z okna Perrin a díva sa naň ako na tvár starého priateľa.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_rain/choices/c/text",
@@ -92,15 +100,15 @@
    "sk": "Teraz pár polien, o chvíľu ďalšie",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_rain/choices/c/result/text",
-   "en": "Ten logs, then tea. Ten logs, then dry socks. By evening the pile stands under the eave, and you cannot say when exactly it stopped being a job.",
-   "sk": "Desať polien, potom čaj. Desať polien, potom suché ponožky. Večer už hromada stojí pod strechou a ty nevieš povedať, kedy presne to prestala byť robota.",
+   "en": "Ten logs, then tea. Ten logs, then dry socks. By evening the pile stands under the eave. Perrin, who has been counting from the window, says you never once hurried and never once stopped, and has forgotten the number.",
+   "sk": "Desať polien, potom čaj. Desať polien, potom suché ponožky. Večer už hromada stojí pod strechou. Perrin to celé počíta od okna a hovorí, že sa ani raz neponáhľaš a ani raz nezastaneš. Len to číslo si už nepamätá.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_rain/choices/d/text",
@@ -108,15 +116,15 @@
    "sk": "Zaklop a pustite sa do toho spolu",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_rain/choices/d/result/text",
-   "en": "The neighbour has a cold and a great many opinions about woodpiles. You stack while they direct from a blanket. It is the best afternoon either of you has had this month.",
-   "sk": "Sused má nádchu a veľmi veľa názorov na hromady dreva. Ty ukladáš, on velí spod deky. Krajšie popoludnie ste tento mesiac nezažili ani ty, ani on.",
+   "en": "Perrin cannot recall why the pile was left, but has a great many opinions about how it should go on. You stack while they direct from a blanket. It is the best afternoon either of you has had this month.",
+   "sk": "Perrin si nevie spomenúť, prečo hromada ostala napoly, ale má veľmi veľa názorov na to, ako má pokračovať. Ty ukladáš, spod deky prichádzajú pokyny. Je to najkrajšie popoludnie, aké ste tento mesiac mali.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_well/title",
@@ -124,15 +132,23 @@
    "sk": "Pred cestou: Studňa",
    "max": 80,
    "where": "prologue, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_well/text",
-   "en": "The bucket at the village well has lost its rope again. A patient little queue has already formed around it, each person holding empty jugs, and everyone is discussing whose turn it was to fix it last spring. A child is patiently trying to reach the water with a soup ladle.",
-   "sk": "Vedro pri dedinskej studni zase prišlo o povraz. Už sa tam utvoril krátky, trpezlivý rad ľudí s prázdnymi džbánmi a všetci preberajú, kto mal vlani na jar opravu na starosti. Nejaké dieťa sa zatiaľ vytrvalo pokúša dočiahnuť na vodu naberačkou.",
+   "en": "In the morning the rain is gone, and so is the bucket. Its knot has come undone, and only a stump of rope still hangs over the well. Mending it is somebody's job. The whole queue agrees on that, jugs in hand, and nobody can think whose. Ysolde the baker has a feeling it may even be hers. Down in the meadow lies a little grey haze the rain left behind. A child is trying to reach the water with a soup ladle.",
+   "sk": "Ráno je po daždi a studňa je bez vedra. Uzol sa rozviazal a nad vodou visí iba kúsok povrazu. Opraviť to je niečia robota. Na tom sa zhodne celý rad ľudí s džbánmi, len nikto nevie prísť na to, čia. Pekárka Izolda má pocit, že možno dokonca jej. Dolu na lúke zostal po daždi malý sivý opar. Nejaké dieťa sa pokúša dočiahnuť na vodu naberačkou.",
    "max": 1200,
    "where": "prologue",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/p_well/pictureAlt",
+   "en": "A queue with empty jugs at a well with only a stump of rope, and a child reaching down with a ladle",
+   "sk": "Rad ľudí s prázdnymi džbánmi pri studni, nad ktorou visí iba kúsok povrazu, a dieťa, ktoré sa načahuje s naberačkou",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/p_well/choices/a/text",
@@ -140,15 +156,15 @@
    "sk": "Zlez dolu a vytiahni vedro",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_well/choices/a/result/text",
-   "en": "Cold stones, a long way, and a frog who has plainly claimed the bucket. You negotiate firmly. You come up soaked to the knees to a round of applause from people holding jugs.",
-   "sk": "Studené kamene, dlhá cesta a žaba, ktorá si vedro očividne privlastnila. Vyjednávaš neoblomne. Hore vylezieš s nohami mokrými po kolená a zožneš potlesk od ľudí, čo majú plné ruky džbánov.",
+   "en": "Cold stones, a long way, and a frog who has plainly claimed the bucket. You negotiate firmly. When you come up, soaked to the knees, people put down their jugs to clap. \"And nobody even had to ask,\" says the miller, impressed.",
+   "sk": "Studené kamene, dlhá cesta a žaba, ktorá si vedro očividne privlastnila. Vyjednávaš neoblomne. Keď vylezieš s nohami mokrými po kolená, ľudia odložia džbány, aby mohli tlieskať. „A nikto ani nemusel prosiť,“ povie mlynár s uznaním.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_well/choices/b/text",
@@ -156,15 +172,15 @@
    "sk": "Uviaž lepší uzol než minule",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_well/choices/b/result/text",
-   "en": "You remember a knot from an old book, the kind sailors trust. The queue watches, doubtful, then borrows it. By noon somebody is teaching it to the child with the ladle.",
-   "sk": "Spomenieš si na uzol zo starej knihy, taký, akému veria námorníci. Rad sa pozerá, pochybuje a potom ho od teba odkuká. Na poludnie ho už ktosi ukazuje dieťaťu s naberačkou.",
+   "en": "You remember a knot from an old book, the kind sailors trust. The queue watches, doubtful, then borrows it. By noon somebody is teaching it to the child with the ladle, and the miller has drawn it on a flour sack, in case.",
+   "sk": "Spomenieš si na uzol zo starej knihy, taký, akému veria námorníci. Rad sa pozerá, pochybuje a potom ho od teba odkuká. Na poludnie ho už ktosi ukazuje dieťaťu s naberačkou a mlynár si ho kreslí na vrece od múky, keby mu náhodou vypadol z hlavy.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_well/choices/c/text",
@@ -172,15 +188,15 @@
    "sk": "Zájdi k prameňu a naplň džbány",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_well/choices/c/result/text",
-   "en": "It is a long half mile, twice. Nobody asked you to. On the second trip you notice the first violets, which the queue, still discussing last spring, will not.",
-   "sk": "Je to dobrý kus cesty a ideš ho dvakrát. Nikto ťa o to neprosil. Na druhej ceste zbadáš prvé fialky. Rad, ktorý stále preberá vlaňajšiu jar, si ich nevšimne.",
+   "en": "It is a long half mile, and you walk it twice. The queue is still working out whose job it is when you set down the last full jug. \"Back already?\" says the miller. \"Back again,\" says the child, who has been counting.",
+   "sk": "Je to dobrý kus cesty a ideš ho dvakrát. Rad ešte stále rozoberá, čia je to robota, keď položíš na zem posledný plný džbán. „Už späť?“ čuduje sa mlynár. „Zase späť,“ opraví ho dieťa, ktoré to celý čas počíta.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_well/choices/d/text",
@@ -188,15 +204,15 @@
    "sk": "Nech všetci ťahajú za jeden povraz",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_well/choices/d/result/text",
-   "en": "You give the oldest the job of judging and the loudest the job of pulling. Within the hour there is a new rope, a small argument and a shared pot of soup.",
-   "sk": "Najstaršiemu dáš na starosť rozsudzovanie, najhlasnejšiemu ťahanie. Do hodiny je tu nový povraz, menšia hádka a spoločný hrniec polievky.",
+   "en": "You give the oldest the job of judging and the loudest the job of pulling. Within the hour there is a new rope, a small argument and a shared pot of soup. \"Funny,\" says the miller. \"I was half asleep until you asked me.\"",
+   "sk": "Najstaršiemu dáš na starosť rozsudzovanie, najhlasnejšiemu ťahanie. Do hodiny je tu nový povraz, menšia hádka a spoločný hrniec polievky. „Zvláštne,“ povie mlynár. „Kým prišla reč na mňa, napoly som spal.“",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_night/title",
@@ -204,15 +220,23 @@
    "sk": "Pred cestou: Noc",
    "max": 80,
    "where": "prologue, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_night/text",
-   "en": "Late that night every lamp in the village is out but yours. You sit with a thing you have meant to do for a long while. It is nothing grand. It waits on the table, the flame leans toward it, and somewhere outside an owl clears its throat.",
-   "sk": "Neskoro v noci už v celej dedine svieti iba tvoja lampa. Sedíš nad vecou, ktorú máš dávno v pláne. Nie je to nič veľkolepé. Čaká na stole, plameň sa k nej nakláňa a kdesi vonku si odkašle sova.",
+   "en": "That night the lamps go out. Nobody blows them out. People simply forget them, one window after another, until yours is the only light in the village. On your table lies a parcel tied with string: the thing you have meant to do for a long while. The flame leans toward it. Outside, an owl clears its throat, as if to ask what you are waiting for.",
+   "sk": "V tú noc zhasnú lampy. Nikto ich nesfúkne. Ľudia na ne jednoducho zabudnú, okno za oknom, až v celej dedine svieti iba tá tvoja. Na stole leží balík previazaný špagátom: vec, ktorú máš dávno v pláne. Plameň sa k nemu nakláňa. Vonku si odkašle sova, akoby sa chcela spýtať, na čo ešte čakáš.",
    "max": 1200,
    "where": "prologue",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/p_night/pictureAlt",
+   "en": "A lamp flame leaning towards a tied parcel on a table, with a dark village outside",
+   "sk": "Plameň lampy sa nakláňa k previazanému balíku na stole, vonku je tmavá dedina",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/p_night/choices/a/text",
@@ -220,15 +244,15 @@
    "sk": "Začni hneď, hoci aj zle",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_night/choices/a/result/text",
-   "en": "The first attempt is crooked and the second is worse. The third is nearly something. You go to bed with sore fingers and the peculiar lightness of a thing begun.",
-   "sk": "Prvý pokus je krivý a druhý ešte horší. Tretí už skoro niečo je. Ideš spať s boľavými prstami a so zvláštnou ľahkosťou, akú má iba začatá vec.",
+   "en": "The first attempt is crooked and the second is worse. The third is nearly something. You look up with sore fingers and find the lamp, which you forgot to fill, burning brighter than it did an hour ago.",
+   "sk": "Prvý pokus je krivý a druhý ešte horší. Tretí už skoro niečo je. Zdvihneš hlavu, prsty ťa bolia a lampa, do ktorej dnes nikto nedolial olej, svieti jasnejšie než pred hodinou.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_night/choices/b/text",
@@ -236,31 +260,31 @@
    "sk": "Naplánuj si prvé tri kroky",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_night/choices/b/result/text",
-   "en": "You write three lines on the back of a seed packet. Only the first has to happen tomorrow. It is so small that it looks slightly embarrassed to be written down.",
-   "sk": "Na zadnú stranu vrecka od semienok napíšeš tri riadky. Zajtra treba splniť iba prvý. Je taký maličký, až pôsobí trochu zahanbene, že ho niekto zapísal.",
+   "en": "You write three lines on the back of a seed packet. Only the first has to happen tomorrow, and it is so small that it looks embarrassed. The lamp, low a moment ago, stands up straight to read it.",
+   "sk": "Na zadnú stranu vrecka od semienok napíšeš tri riadky. Zajtra treba splniť iba prvý a ten je taký maličký, až pôsobí zahanbene. Lampa, ešte pred chvíľou slabučká, sa vystrie, aby si ho prečítala.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_night/choices/c/text",
-   "en": "Do ten minutes, as every night",
-   "sk": "Desať minút, ako každý večer",
+   "en": "Give it ten minutes a night",
+   "sk": "Venuj tomu desať minút každý večer",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_night/choices/c/result/text",
-   "en": "Ten minutes, then you stop, even though you could go on. It will be there tomorrow and so will you. The owl, apparently satisfied, moves along.",
-   "sk": "Desať minút a dosť, hoci by to ešte išlo. Zajtra to tu bude a ty tiež. Sova, zjavne spokojná, sa poberie ďalej.",
+   "en": "Ten minutes, then you stop, even though you could go on. It will be there tomorrow and so will you. You reach over to fill the lamp and find that it has not used a drop.",
+   "sk": "Desať minút a dosť, hoci by to ešte išlo. Zajtra to tu bude a ty tiež. Siahneš po oleji, že lampu doplníš, a zistíš, že z nej neubudla ani kvapka.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_night/choices/d/text",
@@ -268,23 +292,23 @@
    "sk": "Povedz niekomu, že sa do toho pustíš",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/p_night/choices/d/result/text",
-   "en": "You write a short note and slide it under a friend's door. It says what you mean to do. At dawn a note comes back: \"Good. I will ask you about it.\"",
-   "sk": "Napíšeš krátky odkaz a podstrčíš ho priateľovi popod dvere. Stojí v ňom, čo máš v pláne. Na úsvite príde odpoveď: „Dobre. Ešte sa ťa na to spýtam.“",
+   "en": "You slide a note under a friend's door, saying what you mean to do. At dawn one comes back: \"Good. I will ask you about it.\" Your lamp has burned all night, and looks as if it had been listening.",
+   "sk": "Podstrčíš priateľovi popod dvere odkaz, v ktorom stojí, čo máš v pláne. Na úsvite príde odpoveď: „Dobre. Ešte sa ťa na to spýtam.“ Tvoja lampa svietila celú noc a tvári sa, akoby počúvala.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "classes/Warrior/line",
-   "en": "Does the hard thing first.",
-   "sk": "Najťažšiu vec robí ako prvú.",
+   "en": "\"Does the hard thing first,\" says Perrin, \"and asks about it afterwards.\"",
+   "sk": "„Najťažšiu vec robí ako prvú,“ hovorí Perrin, „a pýta sa až potom.“",
    "max": 300,
    "where": "class Warrior",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "classes/Warrior/fit",
@@ -292,7 +316,7 @@
    "sk": "Bavia ťa výzvy, tréning a námaha, ktorú vidno.",
    "max": 300,
    "where": "class, who it suits",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "classes/Warrior/skill",
@@ -300,15 +324,15 @@
    "sk": "Pevný postoj",
    "max": 300,
    "where": "class, name of the skill",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "classes/Mage/line",
-   "en": "Looks twice, then acts once.",
-   "sk": "Dvakrát sa pozrie, raz koná.",
+   "en": "\"Looks twice, then acts once,\" says the miller. \"I do it the other way round.\"",
+   "sk": "„Dvakrát sa pozrie, raz koná,“ hovorí mlynár. „Ja to robím naopak.“",
    "max": 300,
    "where": "class Mage",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "classes/Mage/fit",
@@ -316,7 +340,7 @@
    "sk": "Baví ťa učenie, plánovanie a tiché sústredenie.",
    "max": 300,
    "where": "class, who it suits",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "classes/Mage/skill",
@@ -324,15 +348,15 @@
    "sk": "Predvídavosť",
    "max": 300,
    "where": "class, name of the skill",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "classes/Ranger/line",
-   "en": "Keeps walking, in any weather.",
-   "sk": "Kráča ďalej v každom počasí.",
+   "en": "\"Keeps walking, in any weather,\" says the child with the ladle. \"I am going to count.\"",
+   "sk": "„Kráča ďalej v každom počasí,“ hovorí dieťa s naberačkou. „Budem to počítať.“",
    "max": 300,
    "where": "class Ranger",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "classes/Ranger/fit",
@@ -340,7 +364,7 @@
    "sk": "Vyhovuje ti pravidelnosť, čerstvý vzduch a cesta krok za krokom.",
    "max": 300,
    "where": "class, who it suits",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "classes/Ranger/skill",
@@ -348,15 +372,15 @@
    "sk": "Cit pre cestu",
    "max": 300,
    "where": "class, name of the skill",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "classes/Bard/line",
-   "en": "Nobody walks alone.",
-   "sk": "Nikto nekráča sám.",
+   "en": "\"Nobody walks alone,\" says Ysolde the baker. \"Not if that one can help it.\"",
+   "sk": "„Nikto nekráča sám,“ hovorí pekárka Izolda. „V takej spoločnosti sa to ani nedá.“",
    "max": 300,
    "where": "class Bard",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "classes/Bard/fit",
@@ -364,7 +388,7 @@
    "sk": "Bavia ťa ľudia, tvorenie a starostlivosť o druhých.",
    "max": 300,
    "where": "class, who it suits",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "classes/Bard/skill",
@@ -372,7 +396,7 @@
    "sk": "Spoločnými silami",
    "max": 300,
    "where": "class, name of the skill",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "stages/1/title",
@@ -380,7 +404,7 @@
    "sk": "Obyčajný svet",
    "max": 80,
    "where": "title of stage 1",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/1/name",
@@ -388,7 +412,7 @@
    "sk": "Hmliatko",
    "max": 80,
    "where": "opponent of stage 1",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/1/pictureAlt",
@@ -396,7 +420,7 @@
    "sk": "Malý okrúhly tvor zo sivej hmly s nechápavou tvárou drží vreckovku zaviazanú na uzol.",
    "max": 300,
    "where": "what the picture shows, read aloud",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/1/arrives",
@@ -404,7 +428,7 @@
    "sk": "Z oparu sa odtrhlo čosi malé a usadilo sa na konci uličky, rovno na starých kameňoch. Je to okrúhle, sivé a dosť zmätené. Kto sa priblíži, zabudne, po čo prišiel. Hovor mu, čo chceš, to mu neprekáža. Prekáža mu, keď sa veci dokončia.",
    "max": 1200,
    "where": "the opponent arrives",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_lamp/title",
@@ -412,15 +436,23 @@
    "sk": "Posledná svietiaca lampa",
    "max": 80,
    "where": "stage 1, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_lamp/text",
-   "en": "Dusk, and only your lamp is lit. Across the lane the windows are grey squares, and the people behind them sit very still, as if they had been about to get up. Old Perrin stands at the gate holding a dry wick. \"I came for something,\" they say. \"I think it was fire.\"",
-   "sk": "Je súmrak a svieti iba tvoja lampa. Okná naproti sú sivé štvorce a ľudia za nimi sedia celkom nehybne, akoby sa práve chystali vstať. Pri bránke stojí Perrin, dobrá stará duša, so suchým knôtom v ruke. „Po niečo idem,“ ozve sa. „Myslím, že po oheň.“",
+   "en": "The next dusk no other lamp is lit at all. Across the lane the windows are grey squares, and the people behind them sit very still, as if they had been about to get up. Old Perrin stands at your gate holding a dry wick. \"I came for something,\" they say. \"I think it was fire. You seem to be the one who still knows.\"",
+   "sk": "Na druhý deň za súmraku už nesvieti nijaká iná lampa. Okná naproti sú sivé štvorce a ľudia za nimi sedia celkom nehybne, akoby sa práve chystali vstať. Pri tvojej bránke stojí Perrin so suchým knôtom v ruke. „Po niečo idem,“ ozve sa. „Myslím, že po oheň. Zdá sa, že ty to ešte vieš.“",
    "max": 1200,
    "where": "stage 1",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/s1_lamp/pictureAlt",
+   "en": "Old Perrin at the gate at dusk, with every window grey except one lamp",
+   "sk": "Perrin za súmraku pri bránke, všetky okná sú sivé a svieti jediná lampa",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/s1_lamp/choices/a/text",
@@ -428,7 +460,7 @@
    "sk": "Pripáľ ten knôt od svojho plameňa",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_lamp/choices/a/result/text",
@@ -436,7 +468,7 @@
    "sk": "Tvoj plameň sa ani trochu nezmenší. Perrin kráča pomaly domov, dlaňou chráni svetlo a jedno okno naproti sa rozzlatí. Kto by povedal, že sa druhá lampa môže tak veľmi podobať na spoločnosť.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_lamp/choices/b/text",
@@ -444,7 +476,7 @@
    "sk": "Spýtaj sa, pri akej robote lampa zhasla",
    "max": 300,
    "where": "choice, dice: wit 7",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_lamp/choices/b/triumph/text",
@@ -452,7 +484,7 @@
    "sk": "Perrin sa zamračí a spomienka je späť: oprava stoličky pre vnúča. Hneď sa ju ponáhľa dokončiť, tvoj plameň berie so sebou a akosi sa pritom zabudne spýtať.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_lamp/choices/b/cost/text",
@@ -460,7 +492,7 @@
    "sk": "Vráti sa len polovica spomienky. Niečo so stoličkou. Odprevadíš tú starú dušu domov a zapáliš jej lampu. Tvoj vlastný knôt je za tú námahu o prst kratší.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_lamp/choices/b/setback/text",
@@ -468,7 +500,7 @@
    "sk": "Perrin si s tou otázkou nevie dať rady. Hodinu nad ňou sedí u teba na schode a naučí ťa pritom všetky vtáčie hlasy, ktoré pozná. Ukáže sa, že ich je naozaj veľa.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_lamp/choices/c/text",
@@ -476,7 +508,7 @@
    "sk": "Prejdi uličkou s lampou, nech ju vidia všetci",
    "max": 300,
    "where": "choice, dice: might 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_lamp/choices/c/triumph/text",
@@ -484,7 +516,7 @@
    "sk": "Držíš ju vysoko, až ťa páli rameno. Záclony sa pohnú. Traja susedia vyjdú von, žmurkajú do svetla a jeden z nich si postaví do okna vlastnú lampu. Tá tam už zostane.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_lamp/choices/c/cost/text",
@@ -492,7 +524,7 @@
    "sk": "Pri štvrtom dome ti ruka vypovie službu. Jedny dvere sa však otvoria a akýsi hlas sa spýta, koľko je hodín. Povieš mu, že ešte nie je neskoro.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_lamp/choices/c/setback/text",
@@ -500,7 +532,7 @@
    "sk": "V polovici uličky ti vietor sfúkne plameň. Znova ho zapáliš od posledného uhlíka v peci a prvý raz si všimneš, ako dlho tam vie spať.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_forgetting/title",
@@ -508,15 +540,23 @@
    "sk": "Zabúdanie",
    "max": 80,
    "where": "stage 1, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_forgetting/text",
-   "en": "By morning it has a shape. A thin grey haze lies along the low places, and whoever walks into it forgets what they set out to do. You watch the miller stroll into it with a sack, stop, set the sack down, and admire a fence post for a very long time.",
-   "sk": "Ráno to už má tvar. V priehlbinách leží riedky sivý opar, a kto doň vojde, zabudne, čo chcel urobiť. Pozeráš sa, ako doň vkročí mlynár s vrecom, zastane, vrece položí a veľmi dlho obdivuje kôl v plote.",
+   "en": "By morning it has grown. The grey haze from the meadow has come up as far as the village, thin and low, and whoever walks into it forgets what they set out to do. You watch the miller stroll into it with a sack, stop, set the sack down, and admire a fence post for a very long time.",
+   "sk": "Do rána to narástlo. Sivý opar z lúky sa dotiahol až k dedine, riedky a nízky, a kto doň vojde, zabudne, čo chcel urobiť. Pozeráš sa, ako doň vkročí mlynár s vrecom, zastane, vrece položí a veľmi dlho obdivuje kôl v plote.",
    "max": 1200,
    "where": "stage 1",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/s1_forgetting/pictureAlt",
+   "en": "A miller standing in low grey haze, gazing at a fence post",
+   "sk": "Mlynár stojí v nízkom sivom opare a uprene hľadí na kôl v plote",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/s1_forgetting/choices/a/text",
@@ -524,7 +564,7 @@
    "sk": "Vojdi tam a vyveď mlynára",
    "max": 300,
    "where": "choice, dice: might 7",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_forgetting/choices/a/triumph/text",
@@ -532,7 +572,7 @@
    "sk": "Vpochoduješ dnu, vrece na plece, mlynára za lakeť, a vypochoduješ von. Vlastné meno ti vypadne len na chvíľku, niekde uprostred.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_forgetting/choices/a/cost/text",
@@ -540,7 +580,7 @@
    "sk": "Mlynára dostaneš von. Vrece zostane v opare a tvoja ľavá čižma tiež. Mlynár sľúbi múku, no o čižmách nepovie nič užitočné.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_forgetting/choices/a/setback/text",
@@ -548,7 +588,7 @@
    "sk": "Nakoniec ten kôl obdivujete obaja. Je to dobrý kôl. Na poludnie kúzlo zlomí okoloidúca hus tým, že ťa uštipne, a mlynár je jej nesmierne vďačný.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_forgetting/choices/b/text",
@@ -556,7 +596,7 @@
    "sk": "Najprv si uviaž na prst niť",
    "max": 300,
    "where": "choice, dice: wit 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_forgetting/choices/b/triumph/text",
@@ -564,7 +604,7 @@
    "sk": "Každých pár krokov ťa niť potiahne a ty si spomenieš: mlynár, vrece, domov. Vytiahneš vás oboch von ako úlovok. Mlynár sa pýta, či si tú niť môže nechať.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_forgetting/choices/b/cost/text",
@@ -572,7 +612,7 @@
    "sk": "Cestou späť sa niť pretrhne, ale to už mlynára máš. Dorazíte do nesprávneho mlyna, kde sa múke tiež veľmi potešia.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_forgetting/choices/b/setback/text",
@@ -580,7 +620,7 @@
    "sk": "Zabudneš, načo tá niť je, a hodinu dumáš, kto ti ju uviazal. Keď na to prídeš, je to také jasné, že sa rozosmeješ, a opar pred tým hlukom cúvne.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_forgetting/choices/c/text",
@@ -588,7 +628,7 @@
    "sk": "Zostaň na okraji a volaj mlynára po mene",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_forgetting/choices/c/result/text",
@@ -596,7 +636,7 @@
    "sk": "Voláš a voláš, akoby bola hotová večera. Po chvíli sa jedna hlava otočí. Ľudia tam vnútri zrejme zabúdajú, po čo šli, nie však vlastné meno, keď ho niekto vysloví láskavo.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_forgetting/choices/d/text",
@@ -604,7 +644,7 @@
    "sk": "Zaujmi pevný postoj a opar prečkaj",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_forgetting/choices/d/lockedHint",
@@ -612,7 +652,7 @@
    "sk": "Treba na to silu bojovníka",
    "max": 300,
    "where": "why this choice is locked",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_forgetting/choices/d/result/text",
@@ -620,7 +660,7 @@
    "sk": "Zaprieš sa nohami, ako ťa to učili s ťažkým nákladom, a sivota sa okolo teba rozostúpi ako voda okolo stĺpa. Mlynár vyjde tou medzerou von.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_baker/title",
@@ -628,15 +668,23 @@
    "sk": "Čo stratila pekárka",
    "max": 80,
    "where": "stage 1, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_baker/text",
-   "en": "The bakery is open and there is no bread. Ysolde the baker stands floured to the elbows before a cold oven. \"I have done this every morning for thirty years,\" she says. \"I cannot think what comes first.\" The bowl, the sack and the jug are lined up like strangers.",
-   "sk": "Pekáreň je otvorená, ale chleba niet. Pekárka Izolda stojí pred studenou pecou, ruky od múky až po lakte. „Tridsať rokov to robím každé ráno,“ hovorí. „A neviem si spomenúť, čím sa začína.“ Misa, vrece a džbán stoja v rade ako cudzí ľudia.",
+   "en": "The bakery is open and there is no bread. Ysolde the baker stands floured to the elbows before a cold oven. First the rope, and now this. \"I have done this every morning for thirty years,\" she says. \"I cannot think what comes first.\" The bowl, the sack and the jug are lined up like strangers.",
+   "sk": "Pekáreň je otvorená, ale chleba niet. Pekárka Izolda stojí pred studenou pecou, ruky od múky až po lakte. Najprv ten povraz a teraz toto. „Tridsať rokov to robím každé ráno,“ hovorí. „A neviem prísť na to, čím sa začína.“ Misa, vrece a džbán stoja v rade ako cudzí ľudia.",
    "max": 1200,
    "where": "stage 1",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/s1_baker/pictureAlt",
+   "en": "Ysolde the baker before a cold oven, with bowl, sack and jug in a row",
+   "sk": "Pekárka Izolda pred studenou pecou, vedľa seba stoja misa, vrece a džbán",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/s1_baker/choices/a/text",
@@ -644,7 +692,7 @@
    "sk": "Mies s ňou, kým si jej ruky nespomenú",
    "max": 300,
    "where": "choice, dice: grit 7",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_baker/choices/a/triumph/text",
@@ -652,7 +700,7 @@
    "sk": "Ide ti to príšerne. Pri druhej hrude to už Izolda nevydrží, prevezme robotu a neprestane, kým nie sú police plné a nevoňajú ránom.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_baker/choices/a/cost/text",
@@ -660,7 +708,7 @@
    "sk": "Trvá to celý deň a padne na to skoro všetka múka. Večer je na svete jeden malý okrúhly bochník, trochu splasnutý. Izolda ho drží ako list, ktorý sa po rokoch našiel.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_baker/choices/a/setback/text",
@@ -668,7 +716,7 @@
    "sk": "Cesto neposlúcha ani ju, ani teba. Pozametáte a dohodnete sa, že to na úsvite skúsite znova. Požičia ti zásteru, a tak zistíš, že máš novú zásteru.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_baker/choices/b/text",
@@ -676,7 +724,7 @@
    "sk": "Poskladaj recept podľa políc",
    "max": 300,
    "where": "choice, dice: wit 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_baker/choices/b/triumph/text",
@@ -684,7 +732,7 @@
    "sk": "Priehlbiny v podlahe ukazujú, kde stáva, škvrny zasa, po čom siaha. Zoradíš to a pri treťom kroku vykríkne: „Soľ!“",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_baker/choices/b/cost/text",
@@ -692,7 +740,7 @@
    "sk": "Poradie takmer trafíš. Bochníky vykysnú nabok. Jej stačí jediný pohľad a vie, čo bolo zle, a to je to isté ako spomenúť si.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_baker/choices/b/setback/text",
@@ -700,7 +748,7 @@
    "sk": "Verne sa držíš vlastných úvah a vyjde ti čosi ako bledá tehla. Podoprie ňou dvere, aby sa nezavreli, tým sa dnu dostane vzduch, a to je vraj tiež niečo.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_baker/choices/c/text",
@@ -708,7 +756,7 @@
    "sk": "Spýtaj sa, pre koho pečie prvý bochník",
    "max": 300,
    "where": "choice, dice: heart 7",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_baker/choices/c/triumph/text",
@@ -716,7 +764,7 @@
    "sk": "„Pre brata,“ povie hneď. „Má rád skrojok.“ Ruky sa jej už hýbu. Zvyšok ide za skrojkom ako voz za koňom.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_baker/choices/c/cost/text",
@@ -724,7 +772,7 @@
    "sk": "Skôr než na recept si spomenie na človeka a trochu si poplače do múky. Chlieb, čo z toho vyjde, je slaný a veľmi dobrý.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_baker/choices/c/setback/text",
@@ -732,7 +780,7 @@
    "sk": "Na studené ráno je to priveľká otázka. Radšej si spolu sadnete na schod a ona ti rozpráva o bratovi, kým slnko nie je poriadne hore.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_baker/choices/d/text",
@@ -740,7 +788,7 @@
    "sk": "Zožeň bochník u susedov, nech si oddýchne",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_baker/choices/d/result/text",
@@ -748,7 +796,7 @@
    "sk": "Zje krajec cudzieho chleba s hlbokou odbornou nedôverou. „Príliš hutný,“ povie a na chvíľu je to celá ona. Zajtra to skúsi znova.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_road/title",
@@ -756,15 +804,15 @@
    "sk": "Cesta sa prebúdza",
    "max": 80,
    "where": "stage 1, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_road/text",
-   "en": "That evening the old stones at the end of the lane begin to glow, one and then the next, running off over the hill. Nobody has walked that road in a lifetime. Your lamp leans toward it like a dog at a door. Behind you, supper is waiting.",
-   "sk": "V ten večer sa staré kamene na konci uličky začnú rozsvecovať, jeden za druhým, až kamsi za kopec. Po tej ceste už celý ľudský život nikto nešiel. Tvoja lampa sa k nej nakláňa ako pes pri dverách. Za tebou čaká večera.",
+   "en": "That evening the old stones at the end of the lane begin to glow, one and then the next, running off over the hill. \"The first lamp in the village came down that road,\" says Perrin, quite clearly. \"Nobody has gone up to fetch another in a lifetime.\" Your lamp leans toward it like a dog at a door. Behind you, supper is waiting.",
+   "sk": "V ten večer sa staré kamene na konci uličky začnú rozsvecovať, jeden za druhým, až kamsi za kopec. „Po tejto ceste prišla do dediny prvá lampa,“ povie Perrin celkom jasne. „A už celý ľudský život po ďalšiu nikto nešiel.“ Tvoja lampa sa k ceste nakláňa ako pes pri dverách. Za tebou čaká večera.",
    "max": 1200,
    "where": "stage 1",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_road/pictureAlt",
@@ -772,7 +820,7 @@
    "sk": "Stará kamenná cesta sa v súmraku prebúdza jantárovým svetlom a vedie preč od spiacej dediny",
    "max": 300,
    "where": "what the picture shows, read aloud",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_road/choices/a/text",
@@ -780,7 +828,7 @@
    "sk": "Postav sa na prvý kameň a rozhliadni sa",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_road/choices/a/result/text",
@@ -788,7 +836,7 @@
    "sk": "Cez podrážku cítiš, že kameň hreje. Kdesi v diaľke odpovie tvojmu svetlu iné, maličké, tiež jantárové, a potom sa ani nepohne. Niekto tam vonku si ťa všimol a správa sa zdvorilo.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_road/choices/b/text",
@@ -796,7 +844,7 @@
    "sk": "Vybehni na kopec a zisti, kam cesta vedie",
    "max": 300,
    "where": "choice, dice: might 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_road/choices/b/triumph/text",
@@ -804,7 +852,7 @@
    "sk": "Na hrebeň dobehneš s pľúcami v ohni a vidíš všetko: cestu, rieku, tri pohasnuté dediny a jeden jasný bod, ktorý sa k tebe vytrvalo blíži.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_road/choices/b/cost/text",
@@ -812,7 +860,7 @@
    "sk": "Zvládneš dve tretiny. Odtiaľ vidíš rieku a prvú pohasnutú dedinu a prídeš o gombík, ktorý sa ti páčil.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_road/choices/b/setback/text",
@@ -820,7 +868,7 @@
    "sk": "Zakopneš o koreň a vidíš najmä oblohu. Je to vynikajúca obloha. Ležíš pod ňou a počuješ na ceste pomalé kroky. Idú k tebe.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_road/choices/c/text",
@@ -828,7 +876,7 @@
    "sk": "Zapisuj si, kedy sa kameň rozsvieti",
    "max": 300,
    "where": "choice, dice: wit 7",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_road/choices/c/triumph/text",
@@ -836,7 +884,7 @@
    "sk": "Nerozsvecujú sa náhodne. Každý sa zobudí nádych po tom, ako niekto v dedine niečo dokončí. Pozeráš sa, ako mlynár zaväzuje vrece, a jeden kameň sa rozsvieti.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_road/choices/c/cost/text",
@@ -844,7 +892,7 @@
    "sk": "Kým na to prídeš, máš značkami popísaný celý chrbát ruky. Kameňom sa páčia dokončené veci. Zmyť tie značky bude problém.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_road/choices/c/setback/text",
@@ -852,7 +900,7 @@
    "sk": "Pri štyridsiatom sa ti počítanie popletie a zaspíš pri míľniku. Zobudíš sa so stuhnutým krkom a s jasnou spomienkou, že niekto povedal „už len kúsok“.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_road/choices/d/text",
@@ -860,7 +908,7 @@
    "sk": "Vráť sa dnu a najprv sa navečeraj",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s1_road/choices/d/result/text",
@@ -868,7 +916,7 @@
    "sk": "Cesta sa neurazí. Ješ pomaly, misku vytrieš a umyješ. Keď vyzrieš von, svieti o jeden kameň viac a ten je bližšie k tvojim dverám.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/1/falls",
@@ -876,7 +924,7 @@
    "sk": "Stačí na to jediná vec: {task}. Hmliatko sa zahľadí na to, čo je hotové, zamračí sa a zrazu si spomenie, že je iba počasie. Zriedi sa, zosvetlie a odpláva ponad živý plot. Za ním čakajú staré kamene.",
    "max": 1200,
    "where": "the opponent falls; {task} is a task title in quotation marks",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "stages/2/title",
@@ -884,7 +932,7 @@
    "sk": "Volanie dobrodružstva",
    "max": 80,
    "where": "title of stage 2",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/2/name",
@@ -892,15 +940,15 @@
    "sk": "Odhovárač",
    "max": 80,
    "where": "opponent of stage 2",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/2/pictureAlt",
-   "en": "A tall crow-like creature in a buttoned waistcoat, arms folded, one eyebrow raised.",
-   "sk": "Vysoký tvor podobný vrane v zapnutej veste, krídla má založené a jedno obočie zdvihnuté.",
+   "en": "A dark bird standing very upright on a broken stone, its red breast like a waistcoat, frowning, with a very long list in its beak.",
+   "sk": "Tmavý vták s červenou hruďou ako vesta stojí vzpriamene na puknutom kameni, mračí sa a v zobáku drží veľmi dlhý zoznam.",
    "max": 300,
    "where": "what the picture shows, read aloud",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/2/arrives",
@@ -908,7 +956,7 @@
    "sk": "Na prvom rozbitom kameni stojí vysoký vták vo veste a krídla má založené. Má zoznam. O takých, ako si ty, už vraj čítal a dáva tomu čas do štvrtka. Hádkou sa zoznam iba predlžuje. Skracuje sa tým, že sa niečo urobí.",
    "max": 1200,
    "where": "the opponent arrives",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stranger/title",
@@ -916,15 +964,23 @@
    "sk": "Pocestný so studeným lampášom",
    "max": 80,
    "where": "stage 2, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stranger/text",
-   "en": "The footstep arrives at midnight. A thin stranger in a travelling coat stands at your door, holding a lantern with no flame and soot on the inside of its glass. \"Yours is the last lit one for nine miles,\" they say. \"May I sit near it? I will not take it.\"",
-   "sk": "Kroky dorazia o polnoci. Pred dverami stojí chudý pocestný v cestovnom kabáte a drží lampáš bez plameňa, sklo má zvnútra začadené. „Tvoje svetlo je posledné na deväť míľ,“ povie. „Môžem si k nemu sadnúť? Nevezmem ti ho.“",
+   "en": "At midnight there are footsteps on the road that nobody walks. A thin stranger in a travelling coat stands at your door, holding a lantern with no flame and soot on the inside of its glass. \"Yours is the first lit window in nine miles,\" they say. \"I was bringing a flame down, and lost it on the way. May I sit near yours? I will not take it.\"",
+   "sk": "O polnoci sa ozvú kroky na ceste, po ktorej nikto nechodí. Pred dverami stojí chudý pocestný v cestovnom kabáte a drží lampáš bez plameňa, sklo má zvnútra začadené. „Tvoje svetlo je prvé po deviatich míľach,“ povie. „Niesol som sem plameň a cestou mi zhasol. Môžem si sadnúť k tomu tvojmu? Nevezmem ti ho.“",
    "max": 1200,
    "where": "stage 2",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/s2_stranger/pictureAlt",
+   "en": "The stranger on the doorstep at midnight with a lantern that has gone out",
+   "sk": "Pocestný o polnoci na prahu s lampášom, ktorý zhasol",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stranger/choices/a/text",
@@ -932,7 +988,7 @@
    "sk": "Pusti ho dnu a daj mu jesť",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stranger/choices/a/result/text",
@@ -940,7 +996,7 @@
    "sk": "Zje dve misky a ponožky si usuší pri tvojej peci. Pred úsvitom mu v lampáši cvakne, hoci v ňom ešte nič nehorí, a on sa naň pozrie, akoby prehovoril.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stranger/choices/b/text",
@@ -948,7 +1004,7 @@
    "sk": "Spýtaj sa, ako mu zhasol plameň",
    "max": 300,
    "where": "choice, dice: wit 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stranger/choices/b/triumph/text",
@@ -956,7 +1012,7 @@
    "sk": "„Stále som ho šetril,“ povie napokon, „na lepšiu noc.“ Tá veta ho zahreje viac než tvoja pec. Zostane do rána a povie ti o ceste všetko, čo vie.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stranger/choices/b/cost/text",
@@ -964,7 +1020,7 @@
    "sk": "Odpovie dlhým príbehom, ktorý sa točí dokola. Zachytíš jednu užitočnú vec o rieke a potom obaja zadriemete pri ohni.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stranger/choices/b/setback/text",
@@ -972,7 +1028,7 @@
    "sk": "Tá otázka zabolí. Vstane, zdvorilo poďakuje a ide spať radšej do drevárne. Ráno sú polená uložené oveľa lepšie než predtým.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stranger/choices/c/text",
@@ -980,7 +1036,7 @@
    "sk": "Prilož svoj plameň k jeho knôtu",
    "max": 300,
    "where": "choice, dice: heart 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stranger/choices/c/triumph/text",
@@ -988,7 +1044,7 @@
    "sk": "Knôt sa nechce chytiť, ale ty pri ňom plameň aj tak držíš a hovoríš o maličkostiach. Na štvrtý pokus sa objaví modrá perlička a pocestnému sa vyderie z hrdla akýsi zvuk.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stranger/choices/c/cost/text",
@@ -996,7 +1052,7 @@
    "sk": "Knôt tlie, ale nechytí sa. Dáš mu svoj náhradný a k nemu druhú deku. „Takto dlho to ešte nikto neskúšal,“ povie potichu.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stranger/choices/c/setback/text",
@@ -1004,7 +1060,7 @@
    "sk": "Pri tom pokuse zhasne aj tvoj plameň a vy dvaja sedíte potme, krešete kresadlom a smejete sa. Plameň sa vráti. A trochu sa vráti aj jeho hlas.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stranger/choices/d/text",
@@ -1012,7 +1068,7 @@
    "sk": "Ponúkni mu lavičku vonku a polievku",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stranger/choices/d/result/text",
@@ -1020,7 +1076,7 @@
    "sk": "Podáš mu misku cez dvere. Neurazí sa. Ráno je miska umytá a na schode je vyškrabaná šípka, ktorá ukazuje dolu cestou, a pri nej slovo „čoskoro“.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_want/title",
@@ -1028,15 +1084,23 @@
    "sk": "Meno pre to, čo chceš",
    "max": 80,
    "where": "stage 2, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_want/text",
-   "en": "At breakfast the stranger sets a blank brass tag on the table. \"Lanterns on the road burn on names,\" they say. \"Not grand ones. The thing you would be quietly glad to have done. Write it small if you like. Nobody reads it but the flame.\"",
-   "sk": "Pri raňajkách položí pocestný na stôl prázdny mosadzný štítok. „Lampáše na ceste horia z mien,“ hovorí. „Nemusia byť veľkolepé. Stačí vec, ktorá by ťa potichu potešila, keby bola hotová. Pokojne ju napíš celkom drobno. Číta to iba plameň.“",
+   "en": "At breakfast the stranger looks for a while at the parcel at the far end of the table, then sets a blank brass tag beside the bread. \"Lanterns on the road burn on names,\" they say. \"Not grand ones. The thing you would be quietly glad to have done. Write it small if you like. Nobody reads it but the flame.\"",
+   "sk": "Pri raňajkách sa pocestný chvíľu díva na balík na druhom konci stola a potom položí vedľa chleba prázdny mosadzný štítok. „Lampáše na ceste horia z mien,“ hovorí. „Nemusia byť veľkolepé. Stačí vec, ktorá by ťa potichu potešila, keby bola hotová. Pokojne ju napíš celkom drobno. Číta to iba plameň.“",
    "max": 1200,
    "where": "stage 2",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/s2_want/pictureAlt",
+   "en": "A small blank brass tag on a breakfast table",
+   "sk": "Malý prázdny mosadzný štítok na stole s raňajkami",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/s2_want/inputs/want/prompt",
@@ -1044,7 +1108,7 @@
    "sk": "Čo by ťa potichu potešilo, keby to bolo hotové?",
    "max": 300,
    "where": "asks the player for {want}",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_want/inputs/want/default",
@@ -1052,7 +1116,7 @@
    "sk": "dokončiť tú vec na stole",
    "max": 40,
    "where": "used for {want} when the player writes nothing",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_want/choices/a/text",
@@ -1060,7 +1124,7 @@
    "sk": "Napíš to a zaves na lampáš",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_want/choices/a/result/text",
@@ -1068,7 +1132,7 @@
    "sk": "Štítok cinkne o sklo a plameň sa vystrie. „{want}“, stojí tam tvojím vlastným písmom. Vyzerá to tam reálnejšie než kedykoľvek v tvojej hlave.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_want/choices/b/text",
@@ -1076,7 +1140,7 @@
    "sk": "Najprv to povedz nahlas, potom napíš",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_want/choices/b/result/text",
@@ -1084,7 +1148,7 @@
    "sk": "Tvoj hlas znie čudne. „{want}.“ Pocestný sa neusmeje ani neradí, iba prikývne, akoby počul názov mesta, ktoré pozná.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_want/choices/c/text",
@@ -1092,7 +1156,7 @@
    "sk": "Spýtaj sa, čo je s jeho štítkom",
    "max": 300,
    "where": "choice, dice: heart 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_want/choices/c/triumph/text",
@@ -1100,7 +1164,7 @@
    "sk": "Prevráti vrecko naruby. Štítok tam je, ohnutý a čierny. Spolu ho leštíte tvojím rukávom, kým sa neukáže jedno slovo. Potom napíšeš ten svoj: „{want}.“",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_want/choices/c/cost/text",
@@ -1108,7 +1172,7 @@
    "sk": "Rázne zmení tému na vajíčka. No kým píšeš „{want}“, vidíš, ako si veľmi pozorne číta zadnú stranu vlastného štítka.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_want/choices/c/setback/text",
@@ -1116,7 +1180,7 @@
    "sk": "Celkom stíchne a vyjde von. „{want}“ píšeš pri stole bez neho. Oknom vidíš, ako sedí na prvom kameni.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_want/choices/d/text",
@@ -1124,7 +1188,7 @@
    "sk": "Napíš to svojou tajnou šifrou",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_want/choices/d/lockedHint",
@@ -1132,7 +1196,7 @@
    "sk": "Treba na to učenosť mága",
    "max": 300,
    "where": "why this choice is locked",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_want/choices/d/result/text",
@@ -1140,7 +1204,7 @@
    "sk": "„{want}“ vypíšeš súkromnou abecedou, ktorú máš na poznámky na okraj. Plameň chvíľu váha, potom to bez problémov prečíta a zosvetlie. Toľko k tajnostiam.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_lantern/title",
@@ -1148,7 +1212,7 @@
    "sk": "Lampáš prvej míle",
    "max": 80,
    "where": "stage 2, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_lantern/text",
@@ -1156,7 +1220,7 @@
    "sk": "Pod najstarším míľnikom je dutina. Pocestný si kľakne a vytiahne z nej lampáš vytesaný z toho istého sivého kameňa. Namiesto rúčky má živú vetvu s tromi novými lístkami. „Patrí tomu, kto sa práve vydáva na cestu,“ povie. „Čaká už veľmi, veľmi dlho.“",
    "max": 1200,
    "where": "stage 2",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_lantern/pictureAlt",
@@ -1164,7 +1228,7 @@
    "sk": "Starý lampáš vytesaný zo sivého míľnika, s rúčkou zo živej vetvy",
    "max": 300,
    "where": "what the picture shows, read aloud",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_lantern/choices/a/text",
@@ -1172,7 +1236,7 @@
    "sk": "Vezmi ho oboma rukami",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_lantern/choices/a/result/text",
@@ -1180,7 +1244,7 @@
    "sk": "Je ťažší, než vyzerá, a po pár krokoch zasa ľahší. Tvoj plameň doň preskočí bez vyzvania ako do nového domova a jeden z lístkov sa rozvinie.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_lantern/choices/b/text",
@@ -1188,7 +1252,7 @@
    "sk": "Najprv si prečítaj značky na kameni",
    "max": 300,
    "where": "choice, dice: wit 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_lantern/choices/b/triumph/text",
@@ -1196,7 +1260,7 @@
    "sk": "Tie značky sú mená, stovky mien, a každé je odfajknuté. Ľudia, čo sa vydali na cestu. Klincom pridáš svoje a lampáš ti sadne do ruky.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_lantern/choices/b/cost/text",
@@ -1204,7 +1268,7 @@
    "sk": "Prečítaš polovicu mien a kolená to vzdajú. Lampáš je tvoj aj tak. Zdá sa, že nevyžaduje, aby niekto čokoľvek prečítal celé.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_lantern/choices/b/setback/text",
@@ -1212,7 +1276,7 @@
    "sk": "Zoznam mien pokladáš za výstrahu a cúvaš. Pocestný zatiaľ chrúme jablko a čaká, kým ťa opatrnosť prejde. Potom je lampáš tvoj.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_lantern/choices/c/text",
@@ -1220,7 +1284,7 @@
    "sk": "Vráť na míľnik jeho kamennú dosku",
    "max": 300,
    "where": "choice, dice: might 7",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_lantern/choices/c/triumph/text",
@@ -1228,7 +1292,7 @@
    "sk": "Dosku uložíš rovno, aby tu mal ďalší pocestný sucho. Lístky na rúčke zašumia, hoci nefúka, a lampáš je tvoj.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_lantern/choices/c/cost/text",
@@ -1236,7 +1300,7 @@
    "sk": "Doska dosadne nakrivo a pricvikne ti rukáv. Necháš tam štvorec látky a odchádzaš s lampášom a bez jednej manžety.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_lantern/choices/c/setback/text",
@@ -1244,7 +1308,7 @@
    "sk": "Doska sa ani nepohne. Namiesto nej prikryješ dutinu konármi, je to dobrá hodina roboty, a pocestný ti podá lampáš s čímsi, čo sa podobá na úctu.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_lantern/choices/d/text",
@@ -1252,7 +1316,7 @@
    "sk": "Popros pocestného, nech ho nesie on",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_lantern/choices/d/result/text",
@@ -1260,7 +1324,7 @@
    "sk": "„Mohol by som,“ povie, „ale potom by šiel tam, kam idem ja.“ Znova ti ho podáva a čaká. Vezmeš si ho a jemu sa viditeľne uľaví, ako to už býva.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stones/title",
@@ -1268,7 +1332,7 @@
    "sk": "Prvé kamene",
    "max": 80,
    "where": "stage 2, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stones/text",
@@ -1276,7 +1340,15 @@
    "sk": "Prvá míľa cesty je rozbitá. Kamene ležia v tráve ako karty, čo niekomu vypadli z ruky, a kde je medzera, tam svetlo poskočí a zakopne. Pocestný si zacloní oči. „Teba unesie aj takáto,“ povie. „Toho ďalšieho unesie lepšie, keď bude opravená.“",
    "max": 1200,
    "where": "stage 2",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/s2_stones/pictureAlt",
+   "en": "Glowing road stones with gaps, and loose stones tipped in the grass",
+   "sk": "Svietiace kamene pri ceste s medzerami a uvoľnené kamene prevrátené v tráve",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stones/choices/a/text",
@@ -1284,7 +1356,7 @@
    "sk": "Vráť spadnuté kamene na miesto",
    "max": 300,
    "where": "choice, dice: might 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stones/choices/a/triumph/text",
@@ -1292,7 +1364,7 @@
    "sk": "Na poludnie je za tebou pekný súvislý kus cesty a pod nohami ti hučí. Jeden kameň je primalý a nikam sa nehodí, a tak ti ide do vrecka, celý teplý.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stones/choices/a/cost/text",
@@ -1300,7 +1372,7 @@
    "sk": "Opravíš asi polovicu a odrieš si všetky hánky. Kameň, ktorý ich má na svedomí, ide s tebou. Tvoja koža si ho poctivo zaslúžila.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stones/choices/a/setback/text",
@@ -1308,7 +1380,7 @@
    "sk": "Prvý kameň sa skotúľa rovno do priekopy a ty za ním. Dolu je v závetrí stará lavička, na ktorej už roky nikto nesedel.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stones/choices/b/text",
@@ -1316,7 +1388,7 @@
    "sk": "Jeden kameň, oddych, ďalší kameň",
    "max": 300,
    "where": "choice, dice: grit 7",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stones/choices/b/triumph/text",
@@ -1324,7 +1396,7 @@
    "sk": "Žiadny zhon a žiadne zastavenie. Niekde za dvadsiatym kameňom zistíš, že si pospevuješ. V dlani ti svieti odlomený kúsok a svietiť neprestane.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stones/choices/b/cost/text",
@@ -1332,7 +1404,7 @@
    "sk": "Trvá to až do tmy a na večeru máš studený zemiak. Posledný kameň zacvakne na miesto a nechá ti v ruke kúsok seba.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stones/choices/b/setback/text",
@@ -1340,7 +1412,7 @@
    "sk": "Päť kameňov uložíš nádherne a na šiestom zaspíš. Zobudíš sa pod kabátom pocestného. Tých päť stále svieti a prestať sa nechystá.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stones/choices/c/text",
@@ -1348,7 +1420,7 @@
    "sk": "Zavolaj na pomoc celú dedinu",
    "max": 300,
    "where": "choice, dice: heart 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stones/choices/c/triumph/text",
@@ -1356,7 +1428,7 @@
    "sk": "Prichádzajú po jednom, po dvoch, z oparu pomaly a potom už vôbec nie pomaly. Izolda prinesie jedlo. Nejaké dieťa ti vtlačí do dlane kamienok z cesty.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stones/choices/c/cost/text",
@@ -1364,7 +1436,7 @@
    "sk": "Prídu traja. Jeden opravuje, jeden dozerá a jeden chcel iba vedieť, čo je to za hluk. Aj tak sú vonku o troch ľudí viac než včera.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stones/choices/c/setback/text",
@@ -1372,7 +1444,7 @@
    "sk": "Až do súmraku nepríde nikto. Potom z jedného okna zavolá starý hlas, že to robíš zle. Pozveš ho, nech ti to ukáže. Ide si obuť čižmy.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stones/choices/d/text",
@@ -1380,7 +1452,7 @@
    "sk": "Prekroč medzery a choď ďalej",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s2_stones/choices/d/result/text",
@@ -1388,7 +1460,7 @@
    "sk": "Ide ti to rýchlo, poskakuješ. Svetlo za tebou pri každej medzere zakopne, počká a skúsi to znova. Obzeráš sa za ním častejšie, než by sa dalo čakať.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/2/falls",
@@ -1396,7 +1468,7 @@
    "sk": "Odhovárač sa pozrie na posledný riadok svojho zoznamu. Niekto ho práve prečiarkol: {task}. Skontroluje zadnú stranu papiera. Odkašle si, povie, že si to vždy myslel, a odíde sa mýliť v niekom inom.",
    "max": 1200,
    "where": "the opponent falls; {task} is a task title in quotation marks",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "stages/3/title",
@@ -1404,7 +1476,7 @@
    "sk": "Odmietnutie volania",
    "max": 80,
    "where": "title of stage 3",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/3/name",
@@ -1412,7 +1484,7 @@
    "sk": "{nemesis}",
    "max": 80,
    "where": "opponent of stage 3",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/3/pictureAlt",
@@ -1420,7 +1492,7 @@
    "sk": "Veľký mäkký sivý tvor s tykadlami nočného motýľa a ťažkými viečkami objíma zhasnutý lampáš.",
    "max": 300,
    "where": "what the picture shows, read aloud",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/3/arrives",
@@ -1428,7 +1500,7 @@
    "sk": "V poslednej bráne dediny sa usadilo čosi veľké, mäkké a strašne milé a vedľa seba má miesto ešte pre jedného. Nikdy ti nepovie nie. Povie ešte nie. Hovorí to už roky. Sadnúť si nedokáže iba na to, čo je už hotové.",
    "max": 1200,
    "where": "the opponent arrives",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_reasons/title",
@@ -1436,15 +1508,23 @@
    "sk": "Dobré dôvody zostať",
    "max": 80,
    "where": "stage 3, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_reasons/text",
-   "en": "The morning you meant to leave, the reasons arrive. The roof wants a slate. The beans want picking. Your left knee has an opinion about hills. Every one of them is perfectly true, and they stand about your kitchen looking sensible, waiting for you to offer them chairs.",
-   "sk": "V to ráno, keď sa chystáš odísť, prídu dôvody. Na streche chýba škridla. Treba obrať fazuľu. Tvoje ľavé koleno má svoj názor na kopce. Všetky sú úplne pravdivé, postávajú ti v kuchyni, tvária sa rozumne a čakajú, kým im ponúkneš stoličky.",
+   "en": "The morning you mean to leave, the parcel is in your pack and the lantern is lit. Then the reasons arrive. The roof wants a slate. The beans want picking. Your left knee has an opinion about hills. Every one of them is perfectly true, and they stand about your kitchen looking sensible, waiting for you to offer them chairs.",
+   "sk": "V to ráno, keď sa chystáš odísť, je balík v batohu a lampáš svieti. A vtedy prídu dôvody. Na streche chýba škridla. Treba obrať fazuľu. Tvoje ľavé koleno má svoj názor na kopce. Všetky sú úplne pravdivé, postávajú ti v kuchyni, tvária sa rozumne a čakajú, kým im ponúkneš stoličky.",
    "max": 1200,
    "where": "stage 3",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/s3_reasons/pictureAlt",
+   "en": "A kitchen where a slate, a basket of beans and a walking stick sit on chairs like guests",
+   "sk": "Kuchyňa, v ktorej na stoličkách sedia ako hostia škridla, košík fazule a palica",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/s3_reasons/choices/a/text",
@@ -1452,7 +1532,7 @@
    "sk": "Vybav jeden dôvod, ostatné pošli preč",
    "max": 300,
    "where": "choice, dice: wit 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_reasons/choices/a/triumph/text",
@@ -1460,7 +1540,7 @@
    "sk": "Opravíš škridlu, tá jediná nepočká. Ostatné dôvody zistia, že voľba na ne nepadla, scvrknú sa na svoju skutočnú veľkosť a idú si sadnúť do záhrady.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_reasons/choices/a/cost/text",
@@ -1468,7 +1548,7 @@
    "sk": "Vyberieš si ten nesprávny a preusporiadaš lyžičky. Ostatné dôvody tlieskajú. V polovici vidličiek sa však pri tom pristihneš a obuješ si čižmy.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_reasons/choices/a/setback/text",
@@ -1476,7 +1556,7 @@
    "sk": "Hádaš sa so všetkými naraz a tesne prehráš s kolenom. Sadnete si spolu a ukáže sa, že chcelo hlavne to, aby ho niekto zavolal so sebou.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_reasons/choices/b/text",
@@ -1484,7 +1564,7 @@
    "sk": "Zaviaž si čižmy, kým rečnia",
    "max": 300,
    "where": "choice, dice: grit 7",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_reasons/choices/b/triumph/text",
@@ -1492,7 +1572,7 @@
    "sk": "Ľavá čižma, pravá čižma. Keď si pri dverách, stále majú výborné argumenty. Ukazuje sa, že z hádky sa dá odísť aj bez toho, aby ju človek vyhral.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_reasons/choices/b/cost/text",
@@ -1500,7 +1580,7 @@
    "sk": "Obuješ si jednu čižmu a pol rána ti zhltne fazuľa. Vyrazíš po obede, voniaš od nej a máš jej plné vrecko na cestu.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_reasons/choices/b/setback/text",
@@ -1508,7 +1588,7 @@
    "sk": "Šnúrka praskne. Pri hľadaní špagátu nájdeš starý list, ktorý ti pred rokmi napísala tvoja vlastná ruka, a práve o tejto ceste. Dlho ho čítaš na schode.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_reasons/choices/c/text",
@@ -1516,7 +1596,7 @@
    "sk": "Odovzdaj dôvody susedom",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_reasons/choices/c/lockedHint",
@@ -1524,7 +1604,7 @@
    "sk": "Treba na to spomienku, ktorú nemáš",
    "max": 300,
    "where": "why this choice is locked",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_reasons/choices/c/result/text",
@@ -1532,7 +1612,7 @@
    "sk": "Odkedy naproti znova svieti lampa, má Perrin jasný pohľad a bez mihnutia oka preberie fazuľu, strechu aj sliepky. „Len choď,“ znie odpoveď. „Mne už tvoje svetlo pomohlo.“",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_reasons/choices/d/text",
@@ -1540,7 +1620,7 @@
    "sk": "Zostaň ešte jeden deň, ale zámerne",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_reasons/choices/d/result/text",
@@ -1548,7 +1628,7 @@
    "sk": "Určíš ten deň, nahlas ho povieš lampášu a potom ho dobre využiješ: škridla, fazuľa, dlhý spánok. Ráno stojí batoh pri dverách, presne tam, kde má.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_reasons/choices/e/text",
@@ -1556,7 +1636,7 @@
    "sk": "Urob z dôvodov pochodovú pieseň",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_reasons/choices/e/lockedHint",
@@ -1564,7 +1644,7 @@
    "sk": "Treba na to hlas barda",
    "max": 300,
    "where": "why this choice is locked",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_reasons/choices/e/result/text",
@@ -1572,7 +1652,7 @@
    "sk": "Pri druhej slohe sa už „fazuľa“ rýmuje so slovom „guľa“ a koleno má vlastný refrén. Veľmi ťažko ťa zastaví niečo, čo si vieš zapískať.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/title",
@@ -1580,7 +1660,7 @@
    "sk": "Ten, čo hovorí neskôr",
    "max": 80,
    "where": "stage 3, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/text",
@@ -1588,7 +1668,7 @@
    "sk": "V polovici tvojej uličky niečo sedí, veľké a mäkké ako kopa plsti, a objíma lampáš, ktorý práve zhasol. Má to ťažké viečka a milý úsmev. „Vyzeráš, že máš toho dosť,“ povie to srdečne. „Sadni si ku mne. Dnes sa nemusí stať nič.“ Ten hlas poznáš. Dáš mu meno.",
    "max": 1200,
    "where": "stage 3",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/pictureAlt",
@@ -1596,7 +1676,7 @@
    "sk": "Veľký ospalý sivý nočný motýľ zabalený v plstenej deke objíma zhasnutý lampáš",
    "max": 300,
    "where": "what the picture shows, read aloud",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/inputs/nemesis/prompt",
@@ -1604,7 +1684,7 @@
    "sk": "Ako voláš to, čo ťa drží na mieste?",
    "max": 300,
    "where": "asks the player for {nemesis}",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/inputs/nemesis/default",
@@ -1612,7 +1692,7 @@
    "sk": "Zajtrajšok",
    "max": 24,
    "where": "used for {nemesis} when the player writes nothing",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/choices/a/text",
@@ -1620,7 +1700,7 @@
    "sk": "Pomenuj to a prejdi rovno okolo",
    "max": 300,
    "where": "choice, dice: might 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/choices/a/triumph/text",
@@ -1628,7 +1708,7 @@
    "sk": "„{nemesis},“ povieš tomu do očí a kráčaš ďalej. Zažmurká to. Takto zavčasu to spozná málokto. Keď zahýbaš za roh, ešte stále to nad tým rozmýšľa.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/choices/a/cost/text",
@@ -1636,7 +1716,7 @@
    "sk": "Prejdeš, ale chytí sa to lemu tvojho kabáta a vlečieš to dobrých desať metrov, kým sa pustí. „Uvidíme sa večer,“ hovorí {nemesis} spokojne.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/choices/a/setback/text",
@@ -1644,7 +1724,7 @@
    "sk": "Je to veľmi mäkké. Po hodine sa zobudíš v jeho náručí a v lampáši je už len modrá perlička. {nemesis} spí tiež. Odkradneš sa v ponožkách.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/choices/b/text",
@@ -1652,7 +1732,7 @@
    "sk": "Sadni si a spýtaj sa, čo chce",
    "max": 300,
    "where": "choice, dice: heart 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/choices/b/triumph/text",
@@ -1660,7 +1740,7 @@
    "sk": "{nemesis} dlho premýšľa. „Spoločnosť,“ znie priznanie. Sľúbiš tomu sem-tam jeden večer, celkom zámerne, a ono sa to odsunie na kraj uličky a čaká.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/choices/b/cost/text",
@@ -1668,7 +1748,7 @@
    "sk": "{nemesis} chce spoločnosť a vezme si jej trochu priveľa. Odchádzaš na poludnie a vieš, ktorý vankúš to má najradšej, že sa to bojí zvonov a kde si to schováva popoludnia.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/choices/b/setback/text",
@@ -1676,7 +1756,7 @@
    "sk": "Odpoveď je taká dlhá a taká nežná, že sa tiene stihnú otočiť. {nemesis} o sebe prezradí naozaj veľa. Keď sa konečne zdvihneš, odíde to všetko s tebou.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/choices/c/text",
@@ -1684,7 +1764,7 @@
    "sk": "Najprv sleduj, z čoho to rastie",
    "max": 300,
    "where": "choice, dice: wit 7",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/choices/c/triumph/text",
@@ -1692,7 +1772,7 @@
    "sk": "Narastie to vždy, keď niekto povie „o chvíľku“. Všimneš si to, vyberieš si vetu, v ktorej je číslo, a obídeš to. {nemesis} nad ňou ešte stále dumá.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/choices/c/cost/text",
@@ -1700,7 +1780,7 @@
    "sk": "Prídeš na to, ako to funguje, ale až keď sa ti dvakrát vyšmykne „o chvíľku“. Príjemne to napučí. Pretlačíš sa popri múre a odrieš si lakeť.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/choices/c/setback/text",
@@ -1708,7 +1788,7 @@
    "sk": "Pozoruješ tak dôkladne, že ti to zaberie celý deň. {nemesis} žiari šťastím. Tvoje poznámky sú však veľmi dobré a necháš si ich.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/choices/d/text",
@@ -1716,7 +1796,7 @@
    "sk": "Ukáž tomu Lampáš prvej míle",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/choices/d/lockedHint",
@@ -1724,7 +1804,7 @@
    "sk": "Treba na to niečo, čo nemáš pri sebe",
    "max": 300,
    "where": "why this choice is locked",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_later/choices/d/result/text",
@@ -1732,7 +1812,7 @@
    "sk": "Lístky na rúčke sa zachvejú. {nemesis} žmúri do svetla, vytiahne si deku až po bradu a odšuchce sa k priekope, aby starý lampáš mohol prejsť.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_chair/title",
@@ -1740,7 +1820,7 @@
    "sk": "Teplé kreslo",
    "max": 80,
    "where": "stage 3, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_chair/text",
@@ -1748,7 +1828,15 @@
    "sk": "Pri ceste, kde kreslo nemá čo hľadať, stojí to najpohodlnejšie na svete. Má tvoj vankúš. Na opierke sa parí z hrnčeka. Za kreslom sa zdvorilo skladá sivý opar a počuť, ako {nemesis} čosi natriasa.",
    "max": 1200,
    "where": "stage 3",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/s3_chair/pictureAlt",
+   "en": "A very comfortable armchair standing alone at the side of the road",
+   "sk": "Veľmi pohodlné kreslo, ktoré stojí samo pri ceste",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/s3_chair/choices/a/text",
@@ -1756,7 +1844,7 @@
    "sk": "Vypi čaj postojačky",
    "max": 300,
    "where": "choice, dice: grit 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_chair/choices/a/triumph/text",
@@ -1764,7 +1852,7 @@
    "sk": "Je to výborný čaj. Vypiješ ho na nohách, prázdnemu kreslu poďakuješ a hrnček položíš. Kreslo vyzerá zmätene. Na polovičné riešenia nie je zvyknuté.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_chair/choices/a/cost/text",
@@ -1772,7 +1860,7 @@
    "sk": "Piješ ho a bokom sa pritom opieraš o kreslo, a presne takto to začína. Prejde dvadsať minút, kým sa ozve tvoje koleno a pohne ťa ďalej. Dobré staré koleno.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_chair/choices/a/setback/text",
@@ -1780,7 +1868,7 @@
    "sk": "Len na druhú polovicu hrnčeka si sadneš. Vstaneš za súmraku, celé telo ti stuhlo, zato máš za sebou nádherný sen. Volá sa „{want}“ a vieš ho opísať do podrobností.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_chair/choices/b/text",
@@ -1788,7 +1876,7 @@
    "sk": "Prevráť kreslo a pozri sa podeň",
    "max": 300,
    "where": "choice, dice: wit 7",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_chair/choices/b/triumph/text",
@@ -1796,7 +1884,7 @@
    "sk": "Naspodku je úhľadne nalepený štítok: „Jeden večer. S možnosťou predĺženia.“ Len čo si ho prečítaš, vankúš sa na ten tvoj prestane až tak podobať.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_chair/choices/b/cost/text",
@@ -1804,7 +1892,7 @@
    "sk": "Nájdeš štítok a k nemu veľký závej stratených gombíkov. Triediš ich dlhšie, než by bolo treba. Jeden z nich je tvoj.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_chair/choices/b/setback/text",
@@ -1812,7 +1900,7 @@
    "sk": "Kreslo si prevracanie vyprosí a radšej prevráti teba. Zo zeme zbadáš za ním chodník, ktorý sa oparu celkom vyhne, ak ti neprekáža žihľava.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_chair/choices/c/text",
@@ -1820,7 +1908,7 @@
    "sk": "Zjedz chlieb, čo ti zabalila Izolda",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_chair/choices/c/lockedHint",
@@ -1828,7 +1916,7 @@
    "sk": "Treba na to spomienku, ktorú nemáš",
    "max": 300,
    "where": "why this choice is locked",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_chair/choices/c/result/text",
@@ -1836,7 +1924,7 @@
    "sk": "Jedno zahryznutie do jej prvého bochníka a spánok je preč, na jazyku máš chuť skorého rána. Kreslá majú veľmi malú moc nad ľuďmi, ktorí práve raňajkujú.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_chair/choices/d/text",
@@ -1844,7 +1932,7 @@
    "sk": "Vezmi kreslo so sebou na neskôr",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_chair/choices/d/result/text",
@@ -1852,7 +1940,7 @@
    "sk": "Je to absurdné, nešikovné a funguje to. Kreslo, do ktorého si na konci dňa sadneš z vlastnej vôle, to je celkom iná káva. Toto dokonca vyzerá, že má radosť.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_door/title",
@@ -1860,7 +1948,7 @@
    "sk": "Dvere zostali otvorené",
    "max": 80,
    "where": "stage 3, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_door/text",
@@ -1868,7 +1956,15 @@
    "sk": "Pri poslednom dome dediny sa obzrieš. Tvoje dvere sú dokorán a na schode leží kruh svetla z tvojej lampy. Odtiaľto vidno celú uličku: niektoré okná sú už zlaté, niektoré sivé. Ešte sa dá vrátiť a všetko poriadne zavrieť.",
    "max": 1200,
    "where": "stage 3",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/s3_door/pictureAlt",
+   "en": "A cottage door left open at the end of the lane, with lamplight on the step",
+   "sk": "Dvere domčeka na konci uličky sú otvorené a na schod padá svetlo lampy",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/s3_door/choices/a/text",
@@ -1876,7 +1972,7 @@
    "sk": "Nechaj ich otvorené pre iných",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_door/choices/a/result/text",
@@ -1884,7 +1980,7 @@
    "sk": "Nech olej horí a nech prídu nočné motýle. Niekomu sa možno zíde lavička, suchý uterák alebo svetlo, podľa ktorého sa dá ísť. Vlastnému domu sa otočíš chrbtom, zľahka.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_door/choices/b/text",
@@ -1892,7 +1988,7 @@
    "sk": "Zakrič zbohom, nech to počuje celá ulička",
    "max": 300,
    "where": "choice, dice: heart 7",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_door/choices/b/triumph/text",
@@ -1900,7 +1996,7 @@
    "sk": "Okná sa otvárajú po celej uličke. Niekto kričí, nech prinesieš syr. Odchádzaš z dediny a ten hluk ťa hreje medzi lopatkami.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_door/choices/b/cost/text",
@@ -1908,7 +2004,7 @@
    "sk": "Pri druhom slove ti preskočí hlas. Počuje ťa iba mlynár a zakýva rukou od múky. Je to o jednu ruku viac, než sa dalo čakať, a berieš si ju so sebou.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_door/choices/b/setback/text",
@@ -1916,7 +2012,7 @@
    "sk": "Neotvorí sa ani jedno okno. Stojíš tam a je ti trápne a potom počuješ, ako kdesi v tme niekto upravuje knôt, veľmi opatrne, aby ti to neudrelo do uší.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_door/choices/c/text",
@@ -1924,7 +2020,7 @@
    "sk": "Vráť sa, zavri a vyraz znova",
    "max": 300,
    "where": "choice, dice: grit 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_door/choices/c/triumph/text",
@@ -1932,7 +2028,7 @@
    "sk": "Západka, okenice, stiahnuť lampu. Potom celá ulička druhý raz, o čosi rezkejšie než prvý. Zdá sa, že z jedného miesta sa dá odísť dvakrát a ani raz nezostať.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_door/choices/c/cost/text",
@@ -1940,7 +2036,7 @@
    "sk": "Vrátiš sa zavrieť dvere a spomenieš si na kanvicu, mačaciu misku a pec. Kým prejdeš tadiaľto znova, je poludnie, ale prejdeš.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_door/choices/c/setback/text",
@@ -1948,7 +2044,7 @@
    "sk": "Vnútri sa kreslo pozerá na teba a ty na kreslo. Spíš v čižmách. Na úsvite sa vykradneš oknom, aby sa nezobudilo.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_door/choices/d/text",
@@ -1956,7 +2052,7 @@
    "sk": "Nahlas sľúb, že ťa cesta zmení",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s3_door/choices/d/result/text",
@@ -1964,7 +2060,7 @@
    "sk": "Povieš to domu, ktorý už sľuby počul. „Nie k lepšiemu,“ dodáš po chvíli rozmýšľania. „Len o kus ďalej.“ Dvere zavŕzgajú, a to je od dverí veľká pochvala.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/3/falls",
@@ -1972,7 +2068,7 @@
    "sk": "{nemesis} nedostane od teba ani štuchnutie. Stačí jediná hotová vec: {task}, a zrazu nie je na čom sedieť. S povzdychom to vstane, strčí si deku pod pazuchu a odšuchce sa nabok. Už sa to obzerá po ďalšom teplom mieste.",
    "max": 1200,
    "where": "the opponent falls; {task} is a task title in quotation marks",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "stages/4/title",
@@ -1980,7 +2076,7 @@
    "sk": "Stretnutie s mentorkou",
    "max": 80,
    "where": "title of stage 4",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/4/name",
@@ -1988,7 +2084,7 @@
    "sk": "Motanica",
    "max": 80,
    "where": "opponent of stage 4",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/4/pictureAlt",
@@ -1996,7 +2092,7 @@
    "sk": "Klbko zauzleného povrazu a rybárskeho vlasca na dvoch tenkých nohách, von vykúkajú dve ustarané oči.",
    "max": 300,
    "where": "what the picture shows, read aloud",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/4/arrives",
@@ -2004,7 +2100,7 @@
    "sk": "Povrazy na móle sa cez noc dali dokopy. To, čo sa z nich vyšuchce, sú samé uzly a uprostred dve ustarané oči: všetko naraz a nikde konca, za ktorý by sa dalo potiahnuť. Pohľadom to nerozpletieš. Rozpletá sa to po jednej slučke.",
    "max": 1200,
    "where": "the opponent arrives",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_keys/title",
@@ -2012,7 +2108,7 @@
    "sk": "Žena s kľúčmi",
    "max": 80,
    "where": "stage 4, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_keys/text",
@@ -2020,7 +2116,7 @@
    "sk": "Na prevrátenej loďke sedí prievozníčka a plášť má ovešaný kľúčmi, ktoré sa prekrývajú ako rybie šupiny. Pozerá sa kúsok vedľa teba a čosi zvažuje. „Učím ľudí, čo idú po ceste,“ povie, „každého jednu vec. Najprv mi povedz niečo pravdivé. Prečo odkladáš práve toto: {want}?“",
    "max": 1200,
    "where": "stage 4",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_keys/pictureAlt",
@@ -2028,7 +2124,7 @@
    "sk": "Stará prievozníčka so sivým vrkočom a v plášti zopnutom desiatkami starých kľúčov",
    "max": 300,
    "where": "what the picture shows, read aloud",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_keys/choices/a/text",
@@ -2036,7 +2132,7 @@
    "sk": "Povedz jej pravdu, celú",
    "max": 300,
    "where": "choice, dice: heart 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_keys/choices/a/triumph/text",
@@ -2044,7 +2140,7 @@
    "sk": "Povieš to a vonku je to menšie než v tvojej hlave. Prikývne, akoby počula tvoju veľkosť topánok, a posunie sa, aby ti urobila miesto.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_keys/choices/a/cost/text",
@@ -2052,7 +2148,7 @@
    "sk": "Povieš to krivo a s niekoľkými vtipmi. Pri každom počká, kým prejde. Tá pravdivá časť tam niekde je, a ona ju zdvihne a strčí si ju do vrecka.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_keys/choices/a/setback/text",
@@ -2060,7 +2156,7 @@
    "sk": "Hlas ti uviazne v hrdle. „Niet sa kam ponáhľať,“ povie a podá ti rybu na vypitvanie. Robíš vedľa nej až do tmy v tichu, pri ktorom sa zvláštne dobre oddychuje.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_keys/choices/b/text",
@@ -2068,7 +2164,7 @@
    "sk": "Spýtaj sa, čo kedysi odložila ona",
    "max": 300,
    "where": "choice, dice: wit 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_keys/choices/b/triumph/text",
@@ -2076,7 +2172,7 @@
    "sk": "Smeje sa, až kľúče zvonia. „Loďku,“ povie. „Na dvanásť rokov.“ Potľapká trup pod sebou. Potom už ani jedna strana nemusí robiť dojem.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_keys/choices/b/cost/text",
@@ -2084,7 +2180,7 @@
    "sk": "Otázka sa jej páči a odpovedá na ňu, až kým nezapadne mesiac. Odchádzaš a vieš všeličo o dechte, prílive a mužovi menom Obb.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_keys/choices/b/setback/text",
@@ -2092,7 +2188,7 @@
    "sk": "„Takto sme sa nehrali,“ povie mierne. Otočí sa ti chrbtom a opravuje sieť. Ten uzol sa naučíš pozeraním, lebo nič iné sa tu robiť nedá.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_keys/choices/c/text",
@@ -2100,7 +2196,7 @@
    "sk": "Povedz o hosťovi, čo prišiel k tebe",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_keys/choices/c/lockedHint",
@@ -2108,7 +2204,7 @@
    "sk": "Treba na to spomienku, ktorú nemáš",
    "max": 300,
    "where": "why this choice is locked",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_keys/choices/c/result/text",
@@ -2116,7 +2212,7 @@
    "sk": "„Pri mojej peci sedel pocestný,“ povieš jej, „a stačilo to, aby sa jeho lampáš znova prebral.“ Prvý raz sa na teba poriadne pozrie. „Takže ty strážiš dvere.“",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_keys/choices/d/text",
@@ -2124,7 +2220,7 @@
    "sk": "Povedz, že to ešte nevieš",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_keys/choices/d/result/text",
@@ -2132,7 +2228,7 @@
    "sk": "Zváži to. „Aj to je pravda,“ povie, „a je vzácnejšia, než si ľudia myslia.“ Podá ti pätku syra a pošle ťa sadnúť si tam, kde nefúka.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_trick/title",
@@ -2140,7 +2236,7 @@
    "sk": "Jeden trik",
    "max": 80,
    "where": "stage 4, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_trick/text",
@@ -2148,7 +2244,15 @@
    "sk": "„Tak teda,“ povie Strážkyňa a zdvihne prst. „Keď príde opar, nebojuješ s celým oparom. Urobíš z tej veci prvý centimeter. Iba ten centimeter.“ Z vody sa ako na zavolanie privalí sivá stena a ona si založí ruky a pozerá sa, čo ty na to.",
    "max": 1200,
    "where": "stage 4",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/s4_trick/pictureAlt",
+   "en": "The Keeper holding up one finger, and a small gap in the haze at its tip",
+   "sk": "Strážkyňa dvíha jeden prst a na jeho konci je v opare malá medzera",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/s4_trick/choices/a/text",
@@ -2156,7 +2260,7 @@
    "sk": "Urob prvý centimeter svojej veci",
    "max": 300,
    "where": "choice, dice: grit 7",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_trick/choices/a/triumph/text",
@@ -2164,7 +2268,7 @@
    "sk": "„{want}“: vytiahneš, čo na to treba, a urobíš z toho ten najmenší možný kúsok. Opar sa rozostúpi presne o centimeter. A potom, aby nebol nezdvorilý, ešte o pár metrov.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_trick/choices/a/cost/text",
@@ -2172,7 +2276,7 @@
    "sk": "Tvoj prvý centimeter je skôr pol centimetra. Opar zredne tak, že si vidíš na nohy, a to je, ako pripomenie Strážkyňa, všetko, čo človek potrebuje vidieť.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_trick/choices/a/setback/text",
@@ -2180,7 +2284,7 @@
    "sk": "Naplánuješ ten centimeter tak veľkolepo, že je z neho míľa, a sadneš si. „Menší,“ ozýva sa Strážkyňa odkiaľsi z hmly ešte asi hodinu.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_trick/choices/b/text",
@@ -2188,7 +2292,7 @@
    "sk": "Spýtaj sa, aký malý môže byť centimeter",
    "max": 300,
    "where": "choice, dice: wit 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_trick/choices/b/triumph/text",
@@ -2196,7 +2300,7 @@
    "sk": "„Vziať do ruky pero,“ povie. „Otvoriť škatuľu.“ Skúsiš ešte menej, len sa na tú škatuľu pozrieš, a aj to posunie opar o vlások. Zdvihne obočie.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_trick/choices/b/cost/text",
@@ -2204,7 +2308,7 @@
    "sk": "Odpoveď jej trvá celé popoludnie a vystupuje v nej sleď. Stred ti ujde. Koniec je dosť jasný: menší, než je ti príjemné priznať.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_trick/choices/b/setback/text",
@@ -2212,7 +2316,7 @@
    "sk": "„Keď sa vieš spýtať, vieš aj vziať do ruky pero,“ povie a nič iné z nej nedostaneš, kým to neurobíš. Je to dlhý, studený súboj a vyhrá ho ona.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_trick/choices/c/text",
@@ -2220,7 +2324,7 @@
    "sk": "Aj tak sa na opar vrhni",
    "max": 300,
    "where": "choice, dice: might 11",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_trick/choices/c/triumph/text",
@@ -2228,7 +2332,7 @@
    "sk": "Vrhneš sa doň, mávaš lampášom, kričíš a na všeobecné prekvapenie to zaberie. Strážkyňa povie, že druhý raz to nezaberie, a čosi si zapíše.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_trick/choices/c/cost/text",
@@ -2236,7 +2340,7 @@
    "sk": "Vyrazíš v ňom krásnu veľkú dieru, ktorá sa za tebou zatiahne, kým sa ešte klaniaš. Potom skúsiš ten centimeter, trochu navlhnutý, a ten vydrží.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_trick/choices/c/setback/text",
@@ -2244,7 +2348,7 @@
    "sk": "Vynoríš sa na druhom konci s vodnými riasami na pleciach a tvárou na nesprávnu stranu. Strážkyňa ti vyžmýka kabát bez jediného slova, a to je horšie než niekoľko slov.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_trick/choices/d/text",
@@ -2252,7 +2356,7 @@
    "sk": "Presvedč Strážkyňu, nech ide do toho s tebou",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_trick/choices/d/result/text",
@@ -2260,7 +2364,7 @@
    "sk": "Zašomre, chytí druhý koniec siete a opraví jedno oko, kým ty urobíš svoj centimeter. Na dvoch ľudí naraz si opar akosi nevie sadnúť.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_hook/title",
@@ -2268,7 +2372,7 @@
    "sk": "Prázdny háčik",
    "max": 80,
    "where": "stage 4, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_hook/text",
@@ -2276,7 +2380,15 @@
    "sk": "V tú noc pri ohni rátaš kľúče na plášti Strážkyne. Medzi všetkými je jeden háčik prázdny. Zbadá, že sa naň pozeráš. „Náhradný má niekto iný,“ povie. „Alebo bude mať.“ Pod prevrátenou loďkou, napoly v piesku, sa čosi malé a matné zaleskne.",
    "max": 1200,
    "where": "stage 4",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/s4_hook/pictureAlt",
+   "en": "A cloak of keys with one empty hook, beside a fire and an upturned boat",
+   "sk": "Plášť plný kľúčov s jedným prázdnym háčikom pri ohni a prevrátenej loďke",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/s4_hook/choices/a/text",
@@ -2284,7 +2396,7 @@
    "sk": "Vyhrab to a daj jej to",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_hook/choices/a/result/text",
@@ -2292,7 +2404,7 @@
    "sk": "Obráti to v prstoch, zavrie ti to späť do dlane a zahľadí sa na vodu. „Náhradné sú na nosenie,“ povie. „Moje sú už všetky rozdané.“",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_hook/choices/b/text",
@@ -2300,7 +2412,7 @@
    "sk": "Vylov to a loďkou ani nepohni",
    "max": 300,
    "where": "choice, dice: grit 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_hook/choices/b/triumph/text",
@@ -2308,7 +2420,7 @@
    "sk": "Trpezlivo ako volavka to uvoľníš steblom trstiny. Trvá to hodinu a na jej deku nepadne ani zrnko piesku. Kľúč je tvoj.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_hook/choices/b/cost/text",
@@ -2316,7 +2428,7 @@
    "sk": "Získaš kľúč a k nemu spŕšku starých lastúrnikov za golier. Tvári sa, že spí. Prezradia ju plecia.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_hook/choices/b/setback/text",
@@ -2324,7 +2436,7 @@
    "sk": "Loďka s buchnutím dosadne a zahrabe tú vec ešte hlbšie. Hrabeš až do úsvitu. Keď je konečne vonku, čakajú ťa raňajky a žiadna poznámka.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_hook/choices/c/text",
@@ -2332,7 +2444,7 @@
    "sk": "Spýtaj sa jej, čo sa ním otvára",
    "max": 300,
    "where": "choice, dice: wit 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_hook/choices/c/triumph/text",
@@ -2340,7 +2452,7 @@
    "sk": "„To, pred čím už dlho stojíš,“ povie a kývne hlavou k piesku. Siahneš doň a do dlane sa ti zošmykne kľúč, akoby tam na teba čakal.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_hook/choices/c/cost/text",
@@ -2348,7 +2460,7 @@
    "sk": "„Zámok,“ povie, má zo seba radosť a chvíľu sa smeje. Keď sa dosmeje, vyloví kľúč palcom na nohe a pustí ti ho do ruky.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_hook/choices/c/setback/text",
@@ -2356,7 +2468,7 @@
    "sk": "Rozpráva príbeh taký dlhý, že oheň vyhasne. V studenom sivom svetle sa ukáže, že tá vec v piesku je kľúč a že jej príbeh bol o niečom celkom inom.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_hook/choices/d/text",
@@ -2364,7 +2476,7 @@
    "sk": "Vyčítaj z piesku, odkiaľ to voda priniesla",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_hook/choices/d/lockedHint",
@@ -2372,7 +2484,7 @@
    "sk": "Treba na to oči hraničiara",
    "max": 300,
    "where": "why this choice is locked",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_hook/choices/d/result/text",
@@ -2380,7 +2492,7 @@
    "sk": "Kto už spával pod holým nebom, tomu to piesok povie jasne: vysoká voda, pás rias, o kus ďalej druhý záblesk. Vrátiš sa s kľúčom a s pekným plochým kameňom.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_hook/choices/e/text",
@@ -2388,7 +2500,7 @@
    "sk": "Nechaj to tomu, komu to patrí",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_hook/choices/e/result/text",
@@ -2396,7 +2508,7 @@
    "sk": "Uhladíš piesok späť. Strážkyňa sa na to pozerá a dlho nepovie nič. „Všetci to zdvihnú,“ povie napokon a priloží na oheň ďalšie poleno.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_ward/title",
@@ -2404,7 +2516,7 @@
    "sk": "Keď toto, tak tamto",
    "max": 80,
    "where": "stage 4, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_ward/text",
@@ -2412,7 +2524,15 @@
    "sk": "Na brehu ti dá Strážkyňa pás látky a kúsok uhlíka na písanie. „Ochranná páska,“ povie. „Nie sľub. Sľub sa dá porušiť. Toto iba hovorí, čo urobíš, keď to príde.“ Kdesi za tebou čosi mäkké zívne a zavolá ťa po mene.",
    "max": 1200,
    "where": "stage 4",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/s4_ward/pictureAlt",
+   "en": "The Keeper's hands offering a strip of cloth and a stick of charcoal",
+   "sk": "Ruky Strážkyne podávajú pásik látky a kúsok uhlíka na písanie",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/s4_ward/inputs/wardIf/prompt",
@@ -2420,7 +2540,7 @@
    "sk": "Keď... (kedy ťa to zvyčajne dostane?)",
    "max": 300,
    "where": "asks the player for {wardIf}",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_ward/inputs/wardIf/default",
@@ -2428,7 +2548,7 @@
    "sk": "to chcem odložiť",
    "max": 60,
    "where": "used for {wardIf} when the player writes nothing",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_ward/inputs/wardThen/prompt",
@@ -2436,7 +2556,7 @@
    "sk": "tak... (čo malé urobíš?)",
    "max": 300,
    "where": "asks the player for {wardThen}",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_ward/inputs/wardThen/default",
@@ -2444,7 +2564,7 @@
    "sk": "tomu dám dve minúty",
    "max": 60,
    "where": "used for {wardThen} when the player writes nothing",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_ward/choices/a/text",
@@ -2452,7 +2572,7 @@
    "sk": "Uviaž si ju na zápästie",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_ward/choices/a/result/text",
@@ -2460,7 +2580,7 @@
    "sk": "Uzol dotiahneš zubami. „Keď {wardIf}, tak {wardThen}.“ Zívanie za tebou stíchne a potom počuť, ako čosi veľké prehodnocuje svoje plány na popoludnie.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_ward/choices/b/text",
@@ -2468,7 +2588,7 @@
    "sk": "Uviaž ju na rúčku lampáša",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_ward/choices/b/result/text",
@@ -2476,7 +2596,7 @@
    "sk": "Látka sa trepoce vedľa skla: „Keď {wardIf}, tak {wardThen}.“ Plameň si to prečíta, aspoň to tak vyzerá, a vždy, keď vietor zosivie, horí o čosi pokojnejšie.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_ward/choices/c/text",
@@ -2484,7 +2604,7 @@
    "sk": "Hneď ju vyskúšaj, {nemesis} je nablízku",
    "max": 300,
    "where": "choice, dice: might 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_ward/choices/c/triumph/text",
@@ -2492,7 +2612,7 @@
    "sk": "{nemesis} sa nakloní až k tebe. Urobíš presne to, čo stojí na páske, „{wardThen}“, a bez rečí. Chvíľu to čaká na viac, nič nepríde, a tak sa to ide pozrieť na kačku.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_ward/choices/c/cost/text",
@@ -2500,7 +2620,7 @@
    "sk": "Urobíš to, neskoro a so šomraním, a {nemesis} to celé komentuje. Ale urobíš to. Ukáže sa, že „{wardThen}“ prežije, aj keď sa to urobí zle, a presne o to podľa Strážkyne ide.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_ward/choices/c/setback/text",
@@ -2508,7 +2628,7 @@
    "sk": "{nemesis} si na pásku sadne. Celý večer máte spoločnú deku, a keď sa zobudíš, máš tie slová odtlačené na líci, zrkadlovo. Už ich nezabudneš.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_ward/choices/d/text",
@@ -2516,7 +2636,7 @@
    "sk": "Opakuj si to, až kým to nepôjde samo",
    "max": 300,
    "where": "choice, dice: grit 7",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_ward/choices/d/triumph/text",
@@ -2524,7 +2644,7 @@
    "sk": "Päťdesiat ráz popri brehu, do rytmu krokov. Naposledy to už ústa hovoria samy a zdá sa, že nohy počúvajú.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_ward/choices/d/cost/text",
@@ -2532,7 +2652,7 @@
    "sk": "Niekde pri tridsiatke sa zo slov stane kaša a musíš si ich znova prečítať. Pridá sa čajka. Vo dvojici si to zapamätáte.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s4_ward/choices/d/setback/text",
@@ -2540,7 +2660,7 @@
    "sk": "Opakuješ to do zachrípnutia, až celkom stratíš niť. Strážkyňa ti to prečíta, pomaly a svojím hlasom, a presne tak si to odvtedy pamätáš.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/4/falls",
@@ -2548,7 +2668,7 @@
    "sk": "{task}: ukáže sa, že na tejto slučke viseli všetky ostatné. Motanica ticho vzdychne a rozbehne sa po doskách, meter za metrom, až je z nej iba povraz. Strážkyňa si ho navinie na ruku. „Dobrý povraz,“ povie.",
    "max": 1200,
    "where": "the opponent falls; {task} is a task title in quotation marks",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "stages/5/title",
@@ -2556,7 +2676,7 @@
    "sk": "Prekročenie prahu",
    "max": 80,
    "where": "title of stage 5",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/5/name",
@@ -2564,7 +2684,7 @@
    "sk": "Mýtnik",
    "max": 80,
    "where": "opponent of stage 5",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/5/pictureAlt",
@@ -2572,7 +2692,7 @@
    "sk": "Zavalitý tvor podobný jazvecovi v dlhom kabáte sedí za stolíkom s prázdnou miskou a horiacou sviečkou.",
    "max": 300,
    "where": "what the picture shows, read aloud",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/5/arrives",
@@ -2580,7 +2700,7 @@
    "sk": "Pod hrebeňom niekto postavil cez chodník stôl. Za ním sedí zavalitá postava v dlhom kabáte, pred sebou má misku a sviečku. Mince neberie. „Chystať sa hore vie každý,“ povie. „Čo máš dnes hotové?“",
    "max": 1200,
    "where": "the opponent arrives",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_rope/title",
@@ -2588,7 +2708,7 @@
    "sk": "Lano cez rieku",
    "max": 80,
    "where": "stage 5, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_rope/text",
@@ -2596,7 +2716,7 @@
    "sk": "Cesta sa končí pri rokline, cez ktorú vedie jedno hrubé lano, a dolu nahlas rozpráva rieka. Na druhej strane je kraj, ktorý ti nikto nezakreslil. Na tvojom konci visí dolu hlavou v lodnej sieti malá hrdzavá líška a tvári sa, že je to zámer.",
    "max": 1200,
    "where": "stage 5",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_rope/pictureAlt",
@@ -2604,7 +2724,7 @@
    "sk": "Jediné lano natiahnuté cez riečnu roklinu, za ním hmlisté kopce, ktoré nie sú na mape",
    "max": 300,
    "where": "what the picture shows, read aloud",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_rope/choices/a/text",
@@ -2612,7 +2732,7 @@
    "sk": "Vysloboď líšku, potom prejdi",
    "max": 300,
    "where": "choice, dice: heart 7",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_rope/choices/a/triumph/text",
@@ -2620,7 +2740,7 @@
    "sk": "Vypletáš sieť labku po labke a líška sa tvári, že ťa nepotrebuje. Vyrazí, zastane, dlho sa na teba obzerá a je preč. Prechod sa ti potom zdá krátky.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_rope/choices/a/cost/text",
@@ -2628,7 +2748,7 @@
    "sk": "Líška ťa uhryzne, zľahka a zo zásady, a potom je voľná. Prejdeš s boľavým palcom a s neodbytným pocitom, že ťa z papradia niekto sleduje.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_rope/choices/a/setback/text",
@@ -2636,7 +2756,7 @@
    "sk": "Uzly ťa trápia až do súmraku, a tak sieť napokon rozrežeš a Strážkyni jednu dlhuješ. Líška je voľná. Prechádzaš potme a ukáže sa, že to pomáha.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_rope/choices/b/text",
@@ -2644,7 +2764,7 @@
    "sk": "Prejdi po lane a nepozeraj sa dolu",
    "max": 300,
    "where": "choice, dice: might 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_rope/choices/b/triumph/text",
@@ -2652,7 +2772,7 @@
    "sk": "Jedna noha, potom druhá, ruky roztiahnuté ako strašiak. Na vodu sa nepozrieš ani raz. Na druhej strane sa obzrieš a nejde ti do hlavy, kto to práve urobil.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_rope/choices/b/cost/text",
@@ -2660,7 +2780,7 @@
    "sk": "Presne v polovici sa pozrieš dolu a zostaneš visieť. Objímaš lano a rieka to komentuje. Potom ideš ďalej po centimetroch, a tie sa rátajú rovnako.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_rope/choices/b/setback/text",
@@ -2668,7 +2788,7 @@
    "sk": "Lano ťa zhodí. Rieka je studená, drzá a siaha ti iba po pás, čo sa dalo overiť aj vopred. Na druhom brehu z teba stúpa para a máš dobrú náladu.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_rope/choices/c/text",
@@ -2676,7 +2796,7 @@
    "sk": "Hľadaj v rieke ploché kamene",
    "max": 300,
    "where": "choice, dice: wit 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_rope/choices/c/triumph/text",
@@ -2684,7 +2804,7 @@
    "sk": "Pod hnedou vodou je rad plochých kameňov, ktoré tam kedysi dávno niekto uložil. Prejdeš so suchými kolenami a tam, kde bola medzera najširšia, jeden pridáš.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_rope/choices/c/cost/text",
@@ -2692,7 +2812,7 @@
    "sk": "Kamene tam sú, väčšinou. Posledný je korytnačka. Zvyšok cesty ťa odvezie svojím tempom a súriť sa nedá.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_rope/choices/c/setback/text",
@@ -2700,7 +2820,7 @@
    "sk": "Rieku mapuješ tak dlho, že stúpne a kamene skryje. Nakoniec ideš predsa len po lane, ale už presne vieš, čo je pod ním.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_rope/choices/d/text",
@@ -2708,7 +2828,7 @@
    "sk": "Riaď sa svetlom svojich otvorených dverí",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_rope/choices/d/lockedHint",
@@ -2716,7 +2836,7 @@
    "sk": "Treba na to spomienku, ktorú nemáš",
    "max": 300,
    "where": "why this choice is locked",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_rope/choices/d/result/text",
@@ -2724,7 +2844,7 @@
    "sk": "Raz sa obzrieš. V diaľke, maličké a zlaté, stále svietia tvoje otvorené dvere. S nimi za chrbtom je lano iba lano. Cestou okolo odháčiš zo siete líšku.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_bank/title",
@@ -2732,7 +2852,7 @@
    "sk": "Druhý breh",
    "max": 80,
    "where": "stage 5, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_bank/text",
@@ -2740,7 +2860,15 @@
    "sk": "Na tejto strane po tráve ešte nikto nešiel a chodník tu nie je vôbec žiadny. Kus sivého oparu sa dostal cez rieku pred tebou, zjavne vie plávať. Uprostred neho sedí {nemesis}, žmýka deku a pre zmenu vyzerá, že si tu nie je celkom na istom.",
    "max": 1200,
    "where": "stage 5",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/s5_bank/pictureAlt",
+   "en": "Tall grass without a path, and a wet grey blanket hung over a bush",
+   "sk": "Vysoká tráva bez chodníka a mokrá sivá deka prehodená cez krík",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/s5_bank/choices/a/text",
@@ -2748,7 +2876,7 @@
    "sk": "Polož kameň, nech je to miesto označené",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_bank/choices/a/result/text",
@@ -2756,7 +2884,7 @@
    "sk": "Vyberieš si dobrý a vtlačíš ho do trávy: prvý kameň na tomto brehu. {nemesis} sa pozerá. Teraz existuje nejaké „tu“ a odtiaľ sa už dá niekam ísť.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_bank/choices/b/text",
@@ -2764,7 +2892,7 @@
    "sk": "Ulož kameň na kameň ako na starej ceste",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_bank/choices/b/lockedHint",
@@ -2772,7 +2900,7 @@
    "sk": "Treba na to spomienku, ktorú nemáš",
    "max": 300,
    "where": "why this choice is locked",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_bank/choices/b/result/text",
@@ -2780,7 +2908,7 @@
    "sk": "Ten grif zo starej cesty ti zostal. Kameň na kameň, až po pás, vidno to aj z druhého brehu. Kto tam bude dnes v noci stáť, bude vedieť, že sa to dá.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_bank/choices/c/text",
@@ -2788,7 +2916,7 @@
    "sk": "{nemesis} kvapká, najprv to osuš",
    "max": 300,
    "where": "choice, dice: heart 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_bank/choices/c/triumph/text",
@@ -2796,7 +2924,7 @@
    "sk": "Utrieš to svojou náhradnou košeľou. Od prekvapenia to zabudne, že má byť ťažké, a celé popoludnie to cupitá za tebou, ľahučké ako vypratá bielizeň.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_bank/choices/c/cost/text",
@@ -2804,7 +2932,7 @@
    "sk": "Košeľu ti to vezme a nechá si ju. Vezme si to aj tvoju ponuku krátkeho oddychu a potom ešte jednu. Keď odchádzaš, chrápe to, zababušené v tvojom rukáve.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_bank/choices/c/setback/text",
@@ -2812,7 +2940,7 @@
    "sk": "Mokré je to obrovské a chce sa to túliť. Kým to neuschne, nepohneš sa. S jednou vecou je to dlhé sedenie, ale potom ju poznáš oveľa lepšie.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_bank/choices/d/text",
@@ -2820,7 +2948,7 @@
    "sk": "Vyraz, kým si opar nesadne",
    "max": 300,
    "where": "choice, dice: grit 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_bank/choices/d/triumph/text",
@@ -2828,7 +2956,7 @@
    "sk": "Ideš rovno do kopca, kým sivota ešte len hľadá pôdu pod nohami. Keď sa konečne pohodlne uloží, si nad ňou už iba bodka.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_bank/choices/d/cost/text",
@@ -2836,7 +2964,7 @@
    "sk": "Väčšine utečieš. Jeden studený chumáč sa ti vezie na členku až hore a na vrchole ho treba striasť ako lopúch.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_bank/choices/d/setback/text",
@@ -2844,7 +2972,7 @@
    "sk": "V tej sivote urobíš kruh a natrafíš na vlastné stopy. Dobre teda: máš chodník, prvý na tomto brehu, a druhé kolo ide lepšie.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_bank/choices/e/text",
@@ -2852,7 +2980,7 @@
    "sk": "Urob presne to, čo je na páske",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_bank/choices/e/result/text",
@@ -2860,7 +2988,7 @@
    "sk": "„Keď {wardIf},“ povieš, {nemesis} to nemo opakuje s tebou a obom vám je jasné, čo príde. „Tak {wardThen}.“ Urobíš to, rovno tam v mokrej tráve, a cesta sa otvorí.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_fox/title",
@@ -2868,7 +2996,7 @@
    "sk": "Trpezlivá líška",
    "max": 80,
    "where": "stage 5, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_fox/text",
@@ -2876,7 +3004,7 @@
    "sk": "Pri treťom húští je zase tá líška. Sedí, chvost okolo labiek, akoby už nejaký čas čakala a neprekážalo jej to. Trochu z nej cítiť rybársku sieť. Prebehne pár krokov do kopca, zastane, obzrie sa cez plece a znova čaká, celkom bez náhlenia.",
    "max": 1200,
    "where": "stage 5",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_fox/pictureAlt",
@@ -2884,7 +3012,7 @@
    "sk": "Malá hrdzavá líška sedí vzpriamene, chvost má ovinutý okolo labiek a obzerá sa cez plece",
    "max": 300,
    "where": "what the picture shows, read aloud",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_fox/choices/a/text",
@@ -2892,7 +3020,7 @@
    "sk": "Nasleduj ju jej tempom",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_fox/choices/a/result/text",
@@ -2900,7 +3028,7 @@
    "sk": "Nikdy nejde rýchlo a nikdy nejde späť. Zastaneš a vyberáš si z ponožiek lopúchy a ona si jednoducho sadne. Večer si vyššie než kedykoľvek predtým a dych máš pokojný.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_fox/choices/b/text",
@@ -2908,7 +3036,7 @@
    "sk": "Rozdeľ sa s ňou o večeru",
    "max": 300,
    "where": "choice, dice: heart 7",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_fox/choices/b/triumph/text",
@@ -2916,7 +3044,7 @@
    "sk": "Kôrku zo syra si vezme nesmierne jemne a na chvíľu sa ti oprie o čižmu. Odvtedy spí tam, kde spíš ty, a jedno ucho má hore za teba aj za seba.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_fox/choices/b/cost/text",
@@ -2924,7 +3052,7 @@
    "sk": "Vezme si tvoju večeru. Celú. Potom ťa zavedie na stráň plnú lesných jahôd a tým to očividne pokladá za férovo vyrovnané.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_fox/choices/b/setback/text",
@@ -2932,7 +3060,7 @@
    "sk": "Oňuchá tvoju večeru a je jej ťa ľúto. Vráti sa s niečím, čo radšej neskúmaš zblízka, a zdvorilo čaká, kým to obdivuješ.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_fox/choices/c/text",
@@ -2940,7 +3068,7 @@
    "sk": "Nauč sa čakať ako ona",
    "max": 300,
    "where": "choice, dice: grit 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_fox/choices/c/triumph/text",
@@ -2948,7 +3076,7 @@
    "sk": "Sadneš si k nej a nerobíš nič, zámerne, kým sa nepohne zajac a nezmení svetlo. Toto je celkom iný druh než odkladanie. Cítiš medzi nimi hranicu.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_fox/choices/c/cost/text",
@@ -2956,7 +3084,7 @@
    "sk": "Štvrťhodinu to vydržíš, potom sa začneš vrtieť. Líška sa na teba pozrie úkosom a začne znova od začiatku, a to je, ako vidíš, celá lekcia.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_fox/choices/c/setback/text",
@@ -2964,7 +3092,7 @@
    "sk": "Zadriemeš. Keď sa zobudíš, stále je tam a vôbec jej to neprekážalo. Stratilo sa iba popoludnie a v chládku vyrazíte spolu.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_fox/choices/d/text",
@@ -2972,7 +3100,7 @@
    "sk": "Daj líške meno",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_fox/choices/d/result/text",
@@ -2980,7 +3108,7 @@
    "sk": "Skúsiš ich niekoľko. Korenie, Admirál ani Malá hrdzavá osoba ju nezaujmú. Pri štvrtom zívne, vstane a vydá sa do kopca, takže štvrté asi vyhovuje.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_heron/title",
@@ -2988,7 +3116,7 @@
    "sk": "Trpezlivá volavka",
    "max": 80,
    "where": "stage 5, instead of s5_fox, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_heron/text",
@@ -2996,7 +3124,15 @@
    "sk": "V plytkej tôni stojí na jednej nohe volavka popolavá a podľa všetkého to robí už od raňajok. Na teba sa nepozrie. Priplazí sa opar, usadí sa jej okolo kolien, začne sa nudiť a odpláva. Vták stále čaká, jedno oko na vode, na niečo celkom určité.",
    "max": 1200,
    "where": "stage 5, instead of s5_fox",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/s5_heron/pictureAlt",
+   "en": "A grey heron standing on one leg in a still pool",
+   "sk": "Sivá volavka stojí na jednej nohe v tichej tôni",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/s5_heron/choices/a/text",
@@ -3004,7 +3140,7 @@
    "sk": "Postav sa do vody vedľa nej",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_heron/choices/a/result/text",
@@ -3012,7 +3148,7 @@
    "sk": "Nohy ti stŕpnu a potom príjemne ohlúpnu. Keď volavka udrie, pochopíš to: všetka tá nehybnosť niekam mierila. Ideš ďalej a rozmýšľaš, kam mieri tá tvoja.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_heron/choices/b/text",
@@ -3020,7 +3156,7 @@
    "sk": "Zdvorilo sa jej spýtaj na cestu",
    "max": 300,
    "where": "choice, dice: wit 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_heron/choices/b/triumph/text",
@@ -3028,7 +3164,7 @@
    "sk": "Dlho tú otázku zvažuje a potom ukáže celou hlavou. Tam, medzi dvoma skalami, ktoré vyzerali ako jedna, je priesmyk.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_heron/choices/b/cost/text",
@@ -3036,7 +3172,7 @@
    "sk": "Ukáže hlavou, alebo možno iba prehĺta. Skúsiš ísť tým smerom, nájdeš dobré miesto na táborenie a ráno odtiaľ aj správnu cestu.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_heron/choices/b/setback/text",
@@ -3044,7 +3180,7 @@
    "sk": "Volavka odíde. Či sa urazila, alebo iba mešká, to nevieš. No z miesta, kde stála, vidno vo vode odraz medzery v kopcoch za tebou.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_heron/choices/c/text",
@@ -3052,7 +3188,7 @@
    "sk": "Chyť si vlastnú rybu",
    "max": 300,
    "where": "choice, dice: might 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_heron/choices/c/triumph/text",
@@ -3060,7 +3196,7 @@
    "sk": "Na prvý hmat vytiahneš poriadny kus. Volavka sa pozrie naň, potom na teba, veľmi dlho. Máš nepriateľku a večeru.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_heron/choices/c/cost/text",
@@ -3068,7 +3204,7 @@
    "sk": "Chytíš malú, na deviaty pokus, s vodou až po krk. K tým ôsmim predtým sa volavka nevyjadrí a ty to pokladáš za slušné.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_heron/choices/c/setback/text",
@@ -3076,7 +3212,7 @@
    "sk": "Spadneš tam ako doska. Všetky ryby opustia kraj. Volavka sa iba znova usadí a začne čakať od nuly a ty sa na to pozeráš, kým schneš.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_heron/choices/d/text",
@@ -3084,7 +3220,7 @@
    "sk": "Dopraj jej pokojné ráno",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_heron/choices/d/result/text",
@@ -3092,7 +3228,7 @@
    "sk": "Po špičkách prejdeš po vzdialenom okraji. Volavka sa neotočí, iba prenesie váhu na druhú nohu, a možno sa práve tak u volaviek želá šťastná cesta.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_map/title",
@@ -3100,7 +3236,7 @@
    "sk": "Mimo mapy",
    "max": 80,
    "where": "stage 5, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_map/text",
@@ -3108,7 +3244,15 @@
    "sk": "Z hrebeňa vidno kraj na všetky strany a nie je z neho nakreslená ani čiarka. Rozložíš prázdny hárok, ktorý ti Strážkyňa strčila do batoha. Lampáš ti horí jasne. Ďaleko vzadu sú okná, ktoré poznáš, stále zlaté, a ďaleko vpredu sa práve rozsvietilo jedno, ktoré nepoznáš.",
    "max": 1200,
    "where": "stage 5",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/s5_map/pictureAlt",
+   "en": "A blank map on a rock on a high ridge, held down by a lantern",
+   "sk": "Prázdna mapa na skale vysoko na hrebeni, zaťažená lampášom",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/s5_map/choices/a/text",
@@ -3116,7 +3260,7 @@
    "sk": "Nakresli cestu, ktorú máš za sebou",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_map/choices/a/result/text",
@@ -3124,7 +3268,7 @@
    "sk": "Lampa, pekárka, teplé kreslo, lano. Na papieri to vyzerá ako poriadna cesta aj so všetkými kľučkami. Zvyšok necháš biely a neznepokojuje ťa to.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_map/choices/b/text",
@@ -3132,7 +3276,7 @@
    "sk": "Odomkni starú poštovú schránku",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_map/choices/b/lockedHint",
@@ -3140,7 +3284,7 @@
    "sk": "Treba na to niečo, čo nemáš pri sebe",
    "max": 300,
    "where": "why this choice is locked",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_map/choices/b/result/text",
@@ -3148,7 +3292,7 @@
    "sk": "Náhradný kľúč sa otočí ako po oleji. Vnútri leží odkaz: „Nech si ktokoľvek, toto je ďalej, než bolo v pláne.“ Pripíšeš vlastný riadok a znova zamkneš.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_map/choices/c/text",
@@ -3156,7 +3300,7 @@
    "sk": "Povedz tú pravdu šíremu nebu",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_map/choices/c/lockedHint",
@@ -3164,7 +3308,7 @@
    "sk": "Treba na to spomienku, ktorú nemáš",
    "max": 300,
    "where": "why this choice is locked",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_map/choices/c/result/text",
@@ -3172,7 +3316,7 @@
    "sk": "Čo už vie Strážkyňa, povieš znova a hlasnejšie, hoci tu na to nikto nečaká. Tu hore to znie inak. Menej ako chyba a viac ako počasie: niečo, na čo sa treba obliecť.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_map/choices/d/text",
@@ -3180,7 +3324,7 @@
    "sk": "Zapáľ vatru pre toho, kto príde ďalší",
    "max": 300,
    "where": "choice, dice: heart 7",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_map/choices/d/triumph/text",
@@ -3188,7 +3332,7 @@
    "sk": "Chytí sa hneď. Z druhej strany údolia odpovie svetielko, potom ďalšie. Kto by povedal, koľko ľudí je na ceste a každý si myslí, že je na nej jediný.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_map/choices/d/cost/text",
@@ -3196,7 +3340,7 @@
    "sk": "Kým sa rozhorí, poriadne dymí a dolu kopcom ideš s vôňou údenáča. Ale horí a niekto ďaleko odtiaľto ju dnes v noci uvidí.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_map/choices/d/setback/text",
@@ -3204,7 +3348,7 @@
    "sk": "Prvé tri pokusy vezme vietor. Štvrtý chrániš kabátom a celú noc pri ňom sedíš a prikladáš. Nikto nemôže povedať, že nehorela.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_map/choices/e/text",
@@ -3212,7 +3356,7 @@
    "sk": "Hneď vyraz k tomu neznámemu oknu",
    "max": 300,
    "where": "choice, dice: might 9",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_map/choices/e/triumph/text",
@@ -3220,7 +3364,7 @@
    "sk": "Dolu kopcom, pekne po poriadku a ešte za svetla. Za oknom, ako sa ukáže, niekto čaká na spoločnosť. Pri jeho stole je miesto aj pre to tvoje: „{want}“.",
    "max": 1200,
    "where": "what follows: triumph",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_map/choices/e/cost/text",
@@ -3228,7 +3372,7 @@
    "sk": "Vyrazíš tryskom a dorazíš po zadku, väčšinu cesty dolu šmykom. Ten, kto pri okne svieti, ťa počuje prichádzať a dvere má už otvorené.",
    "max": 1200,
    "where": "what follows: cost",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/s5_map/choices/e/setback/text",
@@ -3236,7 +3380,7 @@
    "sk": "Noc ťa zastihne v tŕní. Stráviš ju tam, s pichliačmi a v dobrej nálade, pozeráš sa na to okno a zaklopeš pri raňajkách, čo je aj tak lepší čas.",
    "max": 1200,
    "where": "what follows: setback",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "shades/5/falls",
@@ -3244,7 +3388,7 @@
    "sk": "Do misky položíš jedinú vec: {task}. Mýtnik ju zdvihne k sviečke, obráti ju a jemne do nej zahryzne. „Táto je pravá,“ povie a zloží stôl. Potom ti podá zvyšok sviečky. „Na vrchol. Býva tam tma.“",
    "max": 1200,
    "where": "the opponent falls; {task} is a task title in quotation marks",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_comeback/title",
@@ -3252,7 +3396,7 @@
    "sk": "Niekto dával pozor na svetlo",
    "max": 80,
    "where": "comeback, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_comeback/text",
@@ -3260,7 +3404,15 @@
    "sk": "Zobudíš sa pri malej piecke a nepamätáš sa, ako ťa k nej nohy doniesli. Čižmy ti schnú. Na stole stojí tvoj lampáš, upravený, doplnený a zapálený, a vedľa neho miska prikrytá tanierom, aby nevychladla. Ten, kto pri ňom bdel, sa potichu vytratil a stolička je stále otočená k tebe.",
    "max": 1200,
    "where": "comeback",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/x_comeback/pictureAlt",
+   "en": "Boots drying by a stove, and a lit lantern and a covered bowl on the table",
+   "sk": "Topánky sa sušia pri peci, na stole svieti lampáš a stojí prikrytá miska",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/x_comeback/choices/a/text",
@@ -3268,7 +3420,7 @@
    "sk": "Najedz sa a potom vstaň",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_comeback/choices/a/result/text",
@@ -3276,7 +3428,7 @@
    "sk": "Krúpová polievka, veľmi veľa korenia. Keď vidno dno misky, majú tvoje nohy znova vlastný názor. Cesta je tam, kde bola, a nič ti nevyčíta.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_comeback/choices/b/text",
@@ -3284,7 +3436,7 @@
    "sk": "Nechaj pod miskou poďakovanie",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_comeback/choices/b/result/text",
@@ -3292,7 +3444,7 @@
    "sk": "Napíšeš tri slová a nakreslíš lampáš. Keď papier zaťažuješ, napadne ti, že raz takto otočíš stoličku ty niekomu inému.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_comeback/choices/c/text",
@@ -3300,7 +3452,7 @@
    "sk": "Oddychuj ešte hodinu, bez výčitiek",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_comeback/choices/c/result/text",
@@ -3308,7 +3460,7 @@
    "sk": "Vytiahneš si deku vyššie a tvrdo zaspíš. Oddychovať zámerne je niečo celkom iné ako klesať ku dnu. Keď vstaneš, cez okenicu ide dobré svetlo a lampáš počkal.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_welcome/title",
@@ -3316,7 +3468,7 @@
    "sk": "Vitaj späť",
    "max": 80,
    "where": "welcomeBack, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_welcome/text",
@@ -3324,7 +3476,15 @@
    "sk": "Bránka vŕzga presne tak ako vždy. Holub zdvihne hlavu, spozná ťa a vráti sa k omrvinkám. Niekto ti medzitým pozametal tvoj kúsok cesty a odvtedy naň spadlo pár listov. Lampáš visí na svojom háčiku. Na nič sa ťa nikto nepýta.",
    "max": 1200,
    "where": "welcomeBack",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/x_welcome/pictureAlt",
+   "en": "A swept path, a pigeon and a lantern waiting on its hook",
+   "sk": "Zametená cesta, holub a lampáš, ktorý čaká na svojom háčiku",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/x_welcome/choices/a/text",
@@ -3332,7 +3492,7 @@
    "sk": "Zves lampáš",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_welcome/choices/a/result/text",
@@ -3340,7 +3500,7 @@
    "sk": "Je trochu zaprášený. Vyleštíš ho rukávom a plameň sa hneď zdvihne, akoby mal iba na chvíľu privreté oči. A ide sa.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_welcome/choices/b/text",
@@ -3348,7 +3508,7 @@
    "sk": "Povedz holubovi všetko",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_welcome/choices/b/result/text",
@@ -3356,7 +3516,7 @@
    "sk": "Holub počúva skvele, kým sa neminú omrvinky. Vtedy už je všetko dôležité vonku a ty zistíš, že stojíš tvárou správnym smerom.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_welcome/choices/c/text",
@@ -3364,7 +3524,7 @@
    "sk": "Vyber si jednu maličkosť a začni ňou",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_welcome/choices/c/result/text",
@@ -3372,7 +3532,7 @@
    "sk": "Nie celú cestu. Najbližšiu zákrutu a možno ešte prelaz za ňou. V duchu tú vec pomenuješ, hodíš si batoh na plecia a čuduješ sa, aký je ľahký.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_road/title",
@@ -3380,7 +3540,7 @@
    "sk": "Cesta pokračuje",
    "max": 80,
    "where": "roadGoesOn, title",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_road/text",
@@ -3388,7 +3548,15 @@
    "sk": "Až sem je príbeh prejdený. Pred tebou sa kopce ešte len robia: počuť, ako hore nosia kamene a ktosi sa háda, kam postaviť most. Tvoj lampáš je plný. Iskry, ktoré nazbieraš, vydržia, kým nebude nové miesto, kde sa zídu.",
    "max": 1200,
    "where": "roadGoesOn",
-   "state": "new"
+   "state": "ok"
+  },
+  {
+   "key": "scenes/x_road/pictureAlt",
+   "en": "A campfire where the road ends, with a half-built bridge beyond it",
+   "sk": "Táborák na mieste, kde sa cesta končí, a za ním rozostavaný most",
+   "max": 300,
+   "where": "what the picture shows, read aloud",
+   "state": "ok"
   },
   {
    "key": "scenes/x_road/choices/a/text",
@@ -3396,7 +3564,7 @@
    "sk": "Sadni si na hrebeň a obzri sa",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_road/choices/a/result/text",
@@ -3404,7 +3572,7 @@
    "sk": "Koľko osvetlených okien. Niektoré sa rozzlatili po tom, čo tvoje svetlo prešlo okolo, a niektoré rozsvietili ľudia, ktorí to tvoje videli. Zostaneš, kým nezmizne posledná farba.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_road/choices/b/text",
@@ -3412,7 +3580,7 @@
    "sk": "Počkaj na ďalší kus cesty",
    "max": 300,
    "where": "choice",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "scenes/x_road/choices/b/result/text",
@@ -3420,7 +3588,7 @@
    "sk": "Utáboríš sa tam, kde sa nakreslená cesta končí. Oheň je dobrý, obloha veľká a kdesi dolu sa {nemesis} stále pokúša vysušiť deku.",
    "max": 1200,
    "where": "what follows: result",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "items/first_mile_lantern/name",
@@ -3428,7 +3596,7 @@
    "sk": "Lampáš prvej míle",
    "max": 80,
    "where": "item",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "items/first_mile_lantern/text",
@@ -3436,7 +3604,7 @@
    "sk": "Vytesaný z míľnika, s rúčkou, na ktorej stále rastú lístky.",
    "max": 300,
    "where": "item",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "items/ferry_key/name",
@@ -3444,7 +3612,7 @@
    "sk": "Náhradný kľúč",
    "max": 80,
    "where": "item",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "items/ferry_key/text",
@@ -3452,7 +3620,7 @@
    "sk": "Z prázdneho háčika. Zatiaľ neprezradil, čo otvára.",
    "max": 300,
    "where": "item",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "memories/LAMP/line",
@@ -3460,7 +3628,7 @@
    "sk": "Tvoj plameň zapálil druhú lampu a tá svieti ďalej.",
    "max": 300,
    "where": "line in the chronicle",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "memories/BREAD/line",
@@ -3468,7 +3636,7 @@
    "sk": "Vďaka tebe si pekárka spomenula na ranný bochník.",
    "max": 300,
    "where": "line in the chronicle",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "memories/GUEST/line",
@@ -3476,7 +3644,7 @@
    "sk": "Pri tvojom ohni sedel pocestný so studeným lampášom.",
    "max": 300,
    "where": "line in the chronicle",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "memories/STONE/line",
@@ -3484,7 +3652,7 @@
    "sk": "Nosíš jeden z prvých kameňov cesty.",
    "max": 300,
    "where": "line in the chronicle",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "memories/DOOR/line",
@@ -3492,7 +3660,7 @@
    "sk": "Tvoje dvere zostali za tebou otvorené.",
    "max": 300,
    "where": "line in the chronicle",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "memories/TRUTH/line",
@@ -3500,7 +3668,7 @@
    "sk": "Žena s kľúčmi od teba počula niečo pravdivé.",
    "max": 300,
    "where": "line in the chronicle",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "memories/FOX/line",
@@ -3508,7 +3676,7 @@
    "sk": "Malá líška zo siete pri lane je vďaka tebe voľná.",
    "max": 300,
    "where": "line in the chronicle",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f01/text",
@@ -3516,7 +3684,7 @@
    "sk": "Míľnik so zodratým číslom. Niekto pod neho vyškrabal: aj tak sa ráta.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f02/text",
@@ -3524,7 +3692,7 @@
    "sk": "Jediná červená rukavica na plotovom stĺpiku. Celkom vzpriamene čaká na svoju ruku.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f03/text",
@@ -3532,7 +3700,7 @@
    "sk": "Mostík taký malý, že ho omylom prekročíš. Potom sa vrátiš a prejdeš ho poriadne.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f04/text",
@@ -3540,7 +3708,7 @@
    "sk": "Slimák v polovici cesty. Cestou domov to ešte raz skontroluješ. Dokázal to.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f05/text",
@@ -3548,7 +3716,7 @@
    "sk": "Lavička s mosadznou tabuľkou: Pre každého, kto chcel ešte chvíľu stáť.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f06/text",
@@ -3556,7 +3724,7 @@
    "sk": "Jabloň, ktorú nikto nesadil. Rastie tam, kde kedysi niekto odhodil ohryzok.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f07/text",
@@ -3564,7 +3732,7 @@
    "sk": "V živom plote je čajník a v čajníku býva vtáčik oriešok. Čudný zjav si podľa neho ty.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f08/text",
@@ -3572,7 +3740,7 @@
    "sk": "Tri kamene na sebe od niekoho, kto šiel skôr. Pridáš štvrtý. Drží to.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f09/text",
@@ -3580,7 +3748,7 @@
    "sk": "Smerovník, ktorému vietor otočil všetky ramená k tej istej pekárni.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f10/text",
@@ -3588,7 +3756,7 @@
    "sk": "Kaluž, v ktorej je celá večerná obloha a jedna kačka, ktorej to tu zrejme patrí.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f11/text",
@@ -3596,7 +3764,7 @@
    "sk": "Šnúrka do topánok, presne taká dlhá, akú potrebuješ. Radšej sa cesty nevypytuješ.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f12/text",
@@ -3604,7 +3772,7 @@
    "sk": "Bránka, pri ktorej ani z jednej strany nie je plot. Otvoríš ju, prejdeš a zavrieš za sebou.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f13/text",
@@ -3612,7 +3780,7 @@
    "sk": "Červienka, ktorá ide míľu s tebou a potom ťa odovzdá ďalšej červienke.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f14/text",
@@ -3620,7 +3788,7 @@
    "sk": "Stránka z niečieho zoznamu, od dažďa skoro prázdna. Zostal jediný riadok: a potom čaj.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f15/text",
@@ -3628,7 +3796,7 @@
    "sk": "Starý rebrík lampára v tráve. Každá priečka je uprostred vychodená, lebo slúžila.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f16/text",
@@ -3636,7 +3804,7 @@
    "sk": "Poľná myš spí v rukavici. Ďalších desať krokov ideš po špičkách.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f17/text",
@@ -3644,7 +3812,7 @@
    "sk": "Studňa s plechovým hrnčekom na retiazke. Retiazka je nová. Niekto sa o toto miesto stará.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f18/text",
@@ -3652,7 +3820,7 @@
    "sk": "Strašiak v oveľa lepšom klobúku, než máš ty. Kývnete si na pozdrav.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f19/text",
@@ -3660,7 +3828,7 @@
    "sk": "Múr, ktorý už toľko ráz spadol a znova ho postavili, že je z neho hlavne oprava.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f20/text",
@@ -3668,7 +3836,7 @@
    "sk": "Vo vzduchu čerstvý chlieb a nikde nijaký dom. Chvíľu si tú vôňu nesieš so sebou.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f21/text",
@@ -3676,7 +3844,7 @@
    "sk": "Lampáš nakreslený kriedou na dverách stodoly, asi vo výške šesťročného dieťaťa.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f22/text",
@@ -3684,7 +3852,7 @@
    "sk": "Riadok fazule priviazanej k paličkám stuhou. Niekto mal iba stuhu, a aj tak to urobil.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f23/text",
@@ -3692,7 +3860,7 @@
    "sk": "Mačka na prelaze, ktorá sa nepohne. Obídeš ju cez plot. Pokladá to za správne.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f24/text",
@@ -3700,7 +3868,7 @@
    "sk": "Zvonček v hlohu, nie väčší než náprstok. Zazvoní, až keď naň prestaneš čakať.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f25/text",
@@ -3708,7 +3876,7 @@
    "sk": "Prázdne vtáčie hniezdo vystlané stratenou modrou vlnou.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f26/text",
@@ -3716,7 +3884,7 @@
    "sk": "Potok, ktorý vojde pod cestu, čosi povie potme a vyjde so smiechom.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f27/text",
@@ -3724,7 +3892,7 @@
    "sk": "Iniciály dvoch ľudí na stĺpiku brány, štyridsať rokov od seba a tým istým písmom.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f28/text",
@@ -3732,7 +3900,7 @@
    "sk": "Háčik na lampáš pri ceste a nič na ňom nevisí. Kým oddychuješ, zavesíš naň svoj.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f29/text",
@@ -3740,7 +3908,7 @@
    "sk": "Púpava uprostred dlažobného kameňa. Kameň vyzerá, že je na ňu celkom hrdý.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "finds/f30/text",
@@ -3748,7 +3916,7 @@
    "sk": "Tvoje vlastné stopy z iného dňa, plné dažďa, a v každej malá jasná hviezda.",
    "max": 300,
    "where": "a small find",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/kettle_hammer/name",
@@ -3756,7 +3924,7 @@
    "sk": "Kladivo kotlára",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/kettle_hammer/text",
@@ -3764,7 +3932,7 @@
    "sk": "Vyrobili ho na opravu hrncov. Stále je mu to milšie než boj.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/question_staff/name",
@@ -3772,7 +3940,7 @@
    "sk": "Palica otázok",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/question_staff/text",
@@ -3780,7 +3948,7 @@
    "sk": "Navrchu sa ohýba ako otáznik. Keď sa o ňu oprieš, pýtaš sa lepšie.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/long_mile_bow/name",
@@ -3788,7 +3956,7 @@
    "sk": "Luk dlhej míle",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/long_mile_bow/text",
@@ -3796,7 +3964,7 @@
    "sk": "Tetivu má zo šnúrky čižmy, ktorá kráčala, kým vládala.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/porch_lute/name",
@@ -3804,7 +3972,7 @@
    "sk": "Lutna z verandy",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/porch_lute/text",
@@ -3812,7 +3980,7 @@
    "sk": "Zostali jej tri struny. Sú to tie správne tri.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/barn_door_shield/name",
@@ -3820,7 +3988,7 @@
    "sk": "Štít z dverí stodoly",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/barn_door_shield/text",
@@ -3828,7 +3996,7 @@
    "sk": "Ešte je na ňom pánt. Niektoré dvere sa otvoria, až keď sa za ne postavíš.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/margin_book/name",
@@ -3836,7 +4004,7 @@
    "sk": "Kniha okrajov",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/margin_book/text",
@@ -3844,7 +4012,7 @@
    "sk": "Všetko dobré je v nej napísané na okraji a mnohými rukami.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/ferry_rope/name",
@@ -3852,7 +4020,7 @@
    "sk": "Prievozníkovo lano",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/ferry_rope/text",
@@ -3860,7 +4028,7 @@
    "sk": "Štyridsať uzlov, jeden za každý raz, keď sa niekto skoro pustil.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/window_lantern/name",
@@ -3868,7 +4036,7 @@
    "sk": "Lampáš z okna",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/window_lantern/text",
@@ -3876,7 +4044,7 @@
    "sk": "Niekto ho nechal svietiť pre toho, kto mešká. Dnes v noci pre teba.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/soup_pot_helm/name",
@@ -3884,7 +4052,7 @@
    "sk": "Prilba z polievkového hrnca",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/soup_pot_helm/text",
@@ -3892,7 +4060,7 @@
    "sk": "Vonia cibuľou a ešte nikdy nesklamala.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/star_hat/name",
@@ -3900,7 +4068,7 @@
    "sk": "Hvezdárov klobúk",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/star_hat/text",
@@ -3908,7 +4076,7 @@
    "sk": "Špička sa nakláňa k hviezde, na ktorú práve myslíš.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/rain_hood/name",
@@ -3916,7 +4084,7 @@
    "sk": "Kapucňa deviatich dažďov",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/rain_hood/text",
@@ -3924,7 +4092,7 @@
    "sk": "Zmokla deväť ráz, kým sa naučila, že to neprekáža.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/field_wreath/name",
@@ -3932,7 +4100,7 @@
    "sk": "Veniec z poľných kvetov",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/field_wreath/text",
@@ -3940,7 +4108,7 @@
    "sk": "Natrhaný cestou niekam inam. Ešte nezvädol.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/bear_mantle/name",
@@ -3948,7 +4116,7 @@
    "sk": "Zimný plášť",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/bear_mantle/text",
@@ -3956,7 +4124,7 @@
    "sk": "Ťažký ako ruka na pleci, ktorá to myslí dobre.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/map_cloak/name",
@@ -3964,7 +4132,7 @@
    "sk": "Plášť s mapou",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/map_cloak/text",
@@ -3972,7 +4140,7 @@
    "sk": "Na podšívke sú cesty, ktoré ešte nikto nenakreslil.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/patched_cloak/name",
@@ -3980,7 +4148,7 @@
    "sk": "Plátaný plášť na cesty",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/patched_cloak/text",
@@ -3988,7 +4156,7 @@
    "sk": "Viac záplat než plášťa. Každá záplata je deň, keď sa aj tak šlo.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/neighbour_shawl/name",
@@ -3996,7 +4164,7 @@
    "sk": "Susedský šál",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/neighbour_shawl/text",
@@ -4004,7 +4172,7 @@
    "sk": "Plietlo ho jedenásť ľudí. Ani dvaja nemali rovnaký vzor.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/first_promise/name",
@@ -4012,7 +4180,7 @@
    "sk": "Prvý sľub",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/first_promise/text",
@@ -4020,7 +4188,7 @@
    "sk": "Meč, ktorého ostrie je dodržaný sľub. Pretne iba to, čo stojí v ceste.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/moon_mirror/name",
@@ -4028,7 +4196,7 @@
    "sk": "Mesačné zrkadlo",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/moon_mirror/text",
@@ -4036,7 +4204,7 @@
    "sk": "Neukazuje, ako vyzeráš. Ukazuje ťa v tvoj najlepší deň.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/small_hours_crown/name",
@@ -4044,7 +4212,7 @@
    "sk": "Koruna nočných hodín",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/small_hours_crown/text",
@@ -4052,7 +4220,7 @@
    "sk": "Nenosil ju nijaký kráľ. Patrila každému, kto ešte raz vstal.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/dusk_cloak/name",
@@ -4060,7 +4228,7 @@
    "sk": "Plášť z pierok súmraku",
    "max": 80,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   },
   {
    "key": "gear/dusk_cloak/text",
@@ -4068,7 +4236,7 @@
    "sk": "Každé pierko vypadlo vtákovi, ktorý letel o jedno údolie ďalej.",
    "max": 300,
    "where": "gear",
-   "state": "new"
+   "state": "ok"
   }
  ]
 }

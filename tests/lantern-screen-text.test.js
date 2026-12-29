@@ -260,7 +260,7 @@ async function pages(){
     else if (find('open')) await press('open');
     else await press('story');
   }
-  slovak('the class page', 'Kto sa vydá na cestu?', 'Cnosť: ', 'Odporúčané pre teba', 'k jednému hodu za kapitolu');
+  slovak('the class page', 'Kto sa vydá na cestu?', 'Cnosť: ', 'Podľa tvojich prvých volieb', 'k jednému hodu za kapitolu');
   await press('pick'); await press('class');
   slovak('the road', 'Dnes', 'Cesta lampášov', '1 iskra', 'Otvoriť ďalšiu scénu (1 iskra)', 'Prejdené scény: ');
   await press('hero');

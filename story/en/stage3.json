@@ -3,7 +3,9 @@
   {
    "id": "s3_reasons",
    "title": "Good Reasons to Stay",
-   "text": "The morning you meant to leave, the reasons arrive. The roof wants a slate. The beans want picking. Your left knee has an opinion about hills. Every one of them is perfectly true, and they stand about your kitchen looking sensible, waiting for you to offer them chairs.",
+   "text": "The morning you mean to leave, the parcel is in your pack and the lantern is lit. Then the reasons arrive. The roof wants a slate. The beans want picking. Your left knee has an opinion about hills. Every one of them is perfectly true, and they stand about your kitchen looking sensible, waiting for you to offer them chairs.",
+   "picture": "art_scene_s3_reasons",
+   "pictureAlt": "A kitchen where a slate, a basket of beans and a walking stick sit on chairs like guests",
    "choices": [
     {
      "id": "a",
@@ -153,6 +155,8 @@
    "id": "s3_chair",
    "title": "The Warm Chair",
    "text": "By the roadside, where no chair has any business being, stands the most comfortable one you have ever seen. It has your cushion. A cup steams on the arm. Behind it the grey haze is folding itself politely, and {nemesis} can be heard plumping something.",
+   "picture": "art_scene_s3_chair",
+   "pictureAlt": "A very comfortable armchair standing alone at the side of the road",
    "choices": [
     {
      "id": "a",
@@ -212,6 +216,8 @@
    "id": "s3_door",
    "title": "The Door Left Open",
    "text": "At the last house of the village you look back. Your own door stands open, your lamp's ring of light on the step. From here the whole lane is visible: some windows gold now, some grey. You could still go back and close things up properly.",
+   "picture": "art_scene_s3_door",
+   "pictureAlt": "A cottage door left open at the end of the lane, with lamplight on the step",
    "choices": [
     {
      "id": "a",

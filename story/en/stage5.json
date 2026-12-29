@@ -87,6 +87,8 @@
    "id": "s5_bank",
    "title": "The Far Bank",
    "text": "On this side the grass has never been walked on, and there is no path whatever. A drift of the grey haze has crossed ahead of you; evidently it can swim. {nemesis} sits in the middle of it, wringing out its blanket and looking, for once, a little unsure of the place.",
+   "picture": "art_scene_s5_bank",
+   "pictureAlt": "Tall grass without a path, and a wet grey blanket hung over a bush",
    "choices": [
     {
      "id": "a",
@@ -217,6 +219,8 @@
    "id": "s5_heron",
    "title": "The Patient Heron",
    "text": "In a shallow pool a grey heron stands on one leg, as it has apparently been doing since breakfast. It does not look at you. The haze drifts up, settles round its knees, grows bored and drifts off again. Still the bird waits, one eye on the water, for something in particular.",
+   "picture": "art_scene_s5_heron",
+   "pictureAlt": "A grey heron standing on one leg in a still pool",
    "choices": [
     {
      "id": "a",
@@ -272,6 +276,8 @@
    "id": "s5_map",
    "title": "Off the Map",
    "text": "From the top of the ridge there is country in every direction and not one line of it drawn. You unfold the blank sheet the Keeper tucked in your pack. Your lantern burns clear. Far behind, windows you know are still gold; far ahead, one you do not know has just been lit.",
+   "picture": "art_scene_s5_map",
+   "pictureAlt": "A blank map on a rock on a high ridge, held down by a lantern",
    "choices": [
     {
      "id": "a",

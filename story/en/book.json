@@ -64,28 +64,28 @@
   {
    "id": "Warrior",
    "virtue": "might",
-   "line": "Does the hard thing first.",
+   "line": "\"Does the hard thing first,\" says Perrin, \"and asks about it afterwards.\"",
    "fit": "You like challenge, training and effort you can see.",
    "skill": "Stand Firm"
   },
   {
    "id": "Mage",
    "virtue": "wit",
-   "line": "Looks twice, then acts once.",
+   "line": "\"Looks twice, then acts once,\" says the miller. \"I do it the other way round.\"",
    "fit": "You like learning, planning and quiet focus.",
    "skill": "Foresight"
   },
   {
    "id": "Ranger",
    "virtue": "grit",
-   "line": "Keeps walking, in any weather.",
+   "line": "\"Keeps walking, in any weather,\" says the child with the ladle. \"I am going to count.\"",
    "fit": "You like routine, open air and steady progress.",
    "skill": "Pathfinding"
   },
   {
    "id": "Bard",
    "virtue": "heart",
-   "line": "Nobody walks alone.",
+   "line": "\"Nobody walks alone,\" says Ysolde the baker. \"Not if that one can help it.\"",
    "fit": "You like people, making things and looking after others.",
    "skill": "Rally"
   }

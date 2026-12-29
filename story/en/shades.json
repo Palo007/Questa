@@ -12,7 +12,7 @@
    "stage": 2,
    "name": "The Naysayer",
    "picture": "art_shade_naysayer",
-   "pictureAlt": "A tall crow-like creature in a buttoned waistcoat, arms folded, one eyebrow raised.",
+   "pictureAlt": "A dark bird standing very upright on a broken stone, its red breast like a waistcoat, frowning, with a very long list in its beak.",
    "arrives": "A tall bird in a waistcoat stands on the first broken stone with its wings folded. It has a list. It has read about people like you, it says, and it gives this until Thursday. Arguing only makes the list longer. Doing things makes it shorter.",
    "falls": "The Naysayer turns to the last line of its list and finds that {task} has just been crossed out. It checks the back of the page. It clears its throat, says that it always thought you might, and walks off to be wrong about somebody else."
   },

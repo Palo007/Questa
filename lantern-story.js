@@ -1,5 +1,5 @@
 // lantern-story.js - the story steps of The Lantern Road and of story packages (no DOM, no storage)
-// build: v2026.12.30-1142   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-1213   (the version stamp; sw.js refuses another one)
 var LanternStory = (function(){   // var: after a failed load typeof LanternStory is still safe
   const L = typeof Lantern !== 'undefined' ? Lantern : require('./lantern.js');
 
@@ -135,21 +135,33 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
   // A URL of a story picture, kept for use without network; null for no picture.
   function art(name){
     if (!/^art_[a-z0-9_]+$/.test(name || '')) return Promise.resolve(null);
-    if (!shown.has(name)) shown.set(name, fetchArt('story/art/' + name + '.webp', name));
+    if (!shown.has(name)) shown.set(name, fetchArt(artUrl(name), name));
     return shown.get(name);
+  }
+
+  const artUrl = name => 'story/art/' + name + '.webp';
+
+  async function artAnswer(url){
+    await Promise.all(OLD_ART.map(name => caches.delete(name)));
+    const cache = await caches.open(ART_CACHE);
+    const kept = await cache.match(url);
+    if (kept) return kept;
+    const answer = await fetch(url, { cache: 'no-cache' });   // the browser's own copy could be the old one
+    if (!answer.ok) throw new Error('no picture');
+    await cache.put(url, answer.clone());
+    return answer;
+  }
+
+  // Keeps pictures for later, one after the other. False when one could not be had: then the rest waits too.
+  async function keepArt(names){
+    try { for (const name of names) await artAnswer(artUrl(name)); }
+    catch (e) { return false; }
+    return true;
   }
 
   async function fetchArt(url, name){
     try {
-      await Promise.all(OLD_ART.map(name => caches.delete(name)));
-      const cache = await caches.open(ART_CACHE);
-      let answer = await cache.match(url);
-      if (!answer){
-        answer = await fetch(url, { cache: 'no-cache' });   // the browser's own copy could be the old one
-        if (!answer.ok) throw new Error('no picture');
-        await cache.put(url, answer.clone());
-      }
-      return URL.createObjectURL(await answer.blob());
+      return URL.createObjectURL(await (await artAnswer(url)).blob());
     } catch (e) {
       shown.delete(name);   // asked again next time
       return url;
@@ -341,6 +353,26 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     const id = L.activePack(game);
     const why = canPlay(game, bookOf(books, id), id);
     return { id: id, story: id ? L.storyOf(game, id) : null, book: why === 'ok' ? bookOf(books, id) : null, why: why };
+  }
+
+  // The pictures of the part being played, then of the next one. The prologue comes before stage 1.
+  // Not in it: finds, the village and the finder, which are not of one stage.
+  function picturesAhead(game, books){
+    const { story, book } = active(game, books);
+    if (!book) return [];
+    const parts = [{ scenes: book.prologue }, ...book.stages];
+    const stage = roadStage(story, book);
+    const now = story.prologueWalked < book.prologue.length ? 0 : stage ? parts.indexOf(stage) : parts.length;
+    return [...new Set(parts.slice(now, now + 2).flatMap(part => partPictures(book, part)))];
+  }
+
+  function partPictures(book, part){
+    const scenes = part.scenes.map(id => sceneOf(book, id)).flatMap(s => s ? [s, sceneOf(book, s.otherwise)] : []).filter(Boolean);
+    const gifts = scenes.flatMap(s => s.choices).flatMap(c => [c.result, c.triumph, c.cost, c.setback]).filter(Boolean);
+    const shade = shadeInfo(book, part.number);
+    return [part.opening, ...scenes.map(s => s.picture), shade && shade.picture, shade && shade.fallPicture,
+      ...book.memories.filter(m => gifts.some(g => g.memories.includes(m.id))).map(m => m.picture),
+      ...book.items.filter(i => gifts.some(g => g.items.includes(i.id))).map(i => i.picture)].filter(Boolean);
   }
 
   // stages and finds for ctx of Lantern.count; both null without an active story or a book that fits it.
@@ -1041,7 +1073,7 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
       fedViews(game, book, tasks));
   }
 
-  return { load, loadTexts, makeBook, taskTitle, shownWords, CLASSES, art, view, canPlay, countParts, nextStep, openNext, choose, finish, chooseClass, setVow, canVow, setWord,
+  return { load, loadTexts, makeBook, taskTitle, shownWords, CLASSES, art, keepArt, picturesAhead, view, canPlay, countParts, nextStep, openNext, choose, finish, chooseClass, setVow, canVow, setWord,
     linkTag, linkTask, noteDeath, startShade, ally, skillReady, odds, meets, fill, cut,
     ward, also, helpers, progress, finder, title,
     SLOTS, GEAR_MAX, PRICE, ATTUNE, TEMPER, LOOKS, price, owned, worn, gearBonus, look, offer, waitingPick, pick, buy, attune, temper,

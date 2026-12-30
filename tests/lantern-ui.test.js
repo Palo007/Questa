@@ -110,6 +110,7 @@ const ART = { v: 1, size: [200, 250], colors: { skin: table(['1', '2', '3', '4',
   layers: { ...looks, body: { front: [{ d: 'M0 0L1 1', f: 'skin0' }] }, star_hat: { box: [0, 0, 9, 9], front: [{ d: 'M0 0L2 2', f: 'v0' }] } } };
 global.fetch = async url => {
   if (story.fail) return { ok: false };
+  if (story.pictures && url.endsWith('.webp')) return new Response(new Uint8Array(1));
   if (url === 'story/hero-art.json') return { ok: true, json: async () => ART };
   // The screens stay English here, also in Slovak stories: lantern-screen-text.test.js has the translated ones.
   if (url.startsWith('lantern-ui/')) return { ok: true, json: async () => ({}) };
@@ -497,7 +498,13 @@ async function sagaScreens(){
   const alt = name => image(name) ? image(name).getAttribute('alt') : null;
   h.tasks = []; h.rewards = []; h.events = []; h.yes = true;
 
+  story.pictures = true;
   let book = await stand('s6_inn', false);
+  const keptArt = () => [...(cached.get('lantern-art-v2') || new Map()).keys()].join();
+  for (let i = 0; i < 200 && !keptArt().includes('art_map_saga_07'); i++) await new Promise(r => setTimeout(r, 10));
+  check('the pictures of the next stage are here before it starts', keptArt().includes('art_map_saga_07') &&
+    !keptArt().includes('art_map_saga_08') && !image('art_map_saga_07'), keptArt());
+  story.pictures = false;
   check('a new stage opens with its map', alt('art_map_saga_06') === book.stages[5].openingAlt, html());
   await stand('s6_companion', false);
   check('... only its first scene', !image('art_map_saga_06') && shows(book.scenes.find(s => s.id === 's6_companion').title), text());

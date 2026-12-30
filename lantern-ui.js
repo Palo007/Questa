@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.30-1142   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-1213   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');
@@ -1068,6 +1068,18 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     }
   }
 
+  // The pictures of this stage and the next are fetched while the story is open, so they are there at once, also
+  // without network. A package has all of its own since it was installed. Not when the browser is to save data.
+  let aheadOf = '';
+  async function loadAhead(){
+    if (!held || held.status !== 'ok' || L.activePack(held.game) !== ROAD) return;
+    if (typeof navigator !== 'undefined' && navigator.connection && navigator.connection.saveData) return;
+    const names = Story.picturesAhead(held.game, books()), wanted = names.join();
+    if (!wanted || wanted === aheadOf) return;
+    aheadOf = wanted;
+    if (!await Story.keepArt(names) && aheadOf === wanted) aheadOf = '';   // tried again after the next step
+  }
+
   // ---------------------------------------------------------------- reading
 
   const fetchJson = async path => {
@@ -1157,6 +1169,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       await Store.change(h => { h.local.continued = false; return h; });
     }
     render();
+    loadAhead();
   }
 
   async function start(){

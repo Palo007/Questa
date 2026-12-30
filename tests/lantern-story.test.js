@@ -180,9 +180,52 @@ async function changedPicture(){
   [global.caches, global.fetch, URL.createObjectURL] = before;
 }
 
+// The pictures of the stage being played and of the next one are fetched before they are shown.
+async function picturesAhead(book){
+  const fresh = () => Object.assign(L.newGame(1767600000000, 'UTC', 'd1', 'g1'), { class: ['Mage', 0, 0] });
+  const at = (walked, prologue = 3) => {
+    const g = fresh();
+    Object.assign(L.packOf(g, LR).story, { prologueWalked: prologue, walked: walked });
+    return S.picturesAhead(g, { [LR]: book });
+  };
+  const road = book.stages.flatMap(s => s.scenes), start = n => road.indexOf(book.stages[n - 1].scenes[0]);
+  const has = (list, ...names) => names.every(n => list.includes(n));
+  const first = at(0, 0), five = at(start(5));
+  const prologue = book.scenes.find(s => s.id === book.prologue[0]).picture;
+  check('before the road: the prologue, then stage 1', first[0] === prologue && has(first, 'art_map_saga_01', 'art_shade_fogling') &&
+    !first.includes('art_map_saga_02'), first);
+  check('on the road: this stage first, then the next', five.indexOf('art_map_saga_05') === 0 && has(five, 'art_map_saga_06') &&
+    !has(five, 'art_map_saga_04') && !has(five, 'art_map_saga_07'), five);
+  const four = at(start(4)), hook = book.scenes.find(s => s.id === 's4_hook');
+  check('with the Shades, their fall, and what the scenes give', has(four, hook.picture, 'art_item_ferry_key', book.shades.find(s => s.stage === 4).picture,
+    book.shades.find(s => s.stage === 5).fallPicture), four);
+  check('each picture once', new Set(four).size === four.length && four.every(Boolean), four);
+  check('the last stage has no next, and after it nothing is left', has(at(start(12)), 'art_map_saga_12') && at(road.length).length === 0);
+  const other = book.scenes.filter(s => s.otherwise && road.includes(s.id));
+  check('also the scene for a hero who does not meet the condition', other.every(s => {
+    const to = book.scenes.find(x => x.id === s.otherwise).picture;
+    return !to || at(road.indexOf(s.id)).includes(to); }));
+  check('no story, no pictures', S.picturesAhead(fresh(), {}).length === 0);
+
+  const kept = new Map([['story/art/art_a.webp', 1]]), asked = [];
+  let offline = false;
+  const before = [global.caches, global.fetch, URL.createObjectURL];
+  global.caches = { delete: async () => false, open: async () => ({ match: async u => kept.has(u) ? {} : undefined, put: async u => { kept.set(u, 1); } }) };
+  global.fetch = async u => { asked.push(u); if (offline) throw new Error('offline'); return { ok: true, clone(){ return this; } }; };
+  URL.createObjectURL = () => { throw new Error('nothing is shown yet'); };
+  check('only what is missing is fetched, and kept', await S.keepArt(['art_a', 'art_b', 'art_c']) === true &&
+    asked.join() === 'story/art/art_b.webp,story/art/art_c.webp' && kept.size === 3, asked);
+  offline = true; asked.length = 0;
+  check('without network it stops at the first one and says so', await S.keepArt(['art_d', 'art_e']) === false && asked.length === 1, asked);
+  global.caches = undefined;
+  check('without a cache it does nothing', await S.keepArt(['art_d']) === false && asked.length === 1, asked);
+  [global.caches, global.fetch, URL.createObjectURL] = before;
+}
+
 (async () => {
   files();
   const book = await S.load(async p => json(p));
+  await picturesAhead(book);
   check('the book has 3 prologue scenes and 12 stages', book.prologue.length === 3 && book.stages.length === 12);
   makingBooks();
   vectors({ [LR]: Object.assign({}, book, { content: 1 }) });   // the vectors are from content 1; the rise to 2: lantern-saga

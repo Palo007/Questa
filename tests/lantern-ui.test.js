@@ -103,7 +103,7 @@ global.document = { body, head, querySelector: () => onTop, activeElement: body,
 const story = { fail: false };
 // A tiny drawing: the real one is checked in lantern-gear.test.js.
 const table = keys => Object.fromEntries(keys.map((k, i) => [k, ['#11111' + i, '#22222' + i, '#33333' + i]]));
-const looks = Object.fromEntries(['hair1', 'hair2', 'hair3', 'hair4', 'hair5', 'face1', 'face2', 'face3', 'face4', 'face5']
+const looks = Object.fromEntries(['hair1', 'hair2', 'hair3', 'hair4', 'hair5', 'face1', 'face2', 'face3', 'face4', 'face5', 'face6']
   .map((k, i) => [k, { front: [{ d: 'M0 0L3 ' + i, f: k.startsWith('hair') ? 'hair0' : 'skin1' }] }]));
 const ART = { v: 1, size: [200, 250], colors: { skin: table(['1', '2', '3', '4', '5', '6']),
   haircolor: table(['1', '2', '3', '4', '5', '6']), virtue: table(['might', 'wit', 'grit', 'heart']) },
@@ -213,7 +213,7 @@ async function gearScreens(){
     const looks = parse(dialog()).filter(e => e.getAttribute('data-act') === 'look');
     const drawn = dialog().html.match(/<button[^>]*data-act="look"[^>]*>.*?<\/button>/g) || [];
     const row = key => drawn.filter(b => b.includes('data-look="' + key + '"')).map(b => b.replace(/^<button[^>]*>/, ''));
-    check('every look is shown as a small picture', drawn.length === 23 && drawn.every(b => /><svg class="lt-face"[^>]*aria-hidden="true".*<\/svg><\/button>$/.test(b)),
+    check('every look is shown as a small picture', drawn.length === 24 && drawn.every(b => /><svg class="lt-face"[^>]*aria-hidden="true".*<\/svg><\/button>$/.test(b)),
       drawn.length + ' ' + drawn[0]);
     check('no two pictures in a row are the same', ['skin', 'hair', 'haircolor', 'face'].every(key => new Set(row(key)).size === row(key).length));
     check('looks keep their spoken names, one of each kind is chosen', looks.some(e => e.getAttribute('aria-label') === 'Hair: None') &&

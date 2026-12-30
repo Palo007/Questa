@@ -1,5 +1,5 @@
 // lantern-story.js - the story steps of The Lantern Road and of story packages (no DOM, no storage)
-// build: v2026.12.30-0947   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-0951   (the version stamp; sw.js refuses another one)
 var LanternStory = (function(){   // var: after a failed load typeof LanternStory is still safe
   const L = typeof Lantern !== 'undefined' ? Lantern : require('./lantern.js');
 
@@ -487,7 +487,7 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
   const SLOTS = L.SLOTS;
   const GEAR_MAX = 2, PRICE = 40, ATTUNE = 20, TEMPER = 80;
   const LOOKS = { skin: { min: 1, max: 6, def: 2 }, hair: { min: 0, max: 5, def: 1 }, haircolor: { min: 1, max: 6, def: 2 },
-    face: { min: 1, max: 5, def: 1 } };
+    face: { min: 1, max: 6, def: 1 } };
   const PRICES = { buy: PRICE, attune: ATTUNE, temper: TEMPER };
   const price = op => PRICES[op] || 0;
 

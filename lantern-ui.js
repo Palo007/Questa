@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.30-0052   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-0926   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');
@@ -759,7 +759,12 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     return !!story && (story.open !== null || story.choices.length > 0 || story.prologueWalked > 0 || story.walked > 0);
   }
 
-  const storySteps = (game, id) => STORY_STATES[storyState(game, id)][1].filter(step => step !== 'restart' || begun(game, id));
+  // A story that comes with the app always stays. In everything else it is a story like any other.
+  const builtIn = id => id === ROAD;
+  const LEAVES = ['uninstall', 'forget'];
+
+  const storySteps = (game, id) => STORY_STATES[storyState(game, id)][1]
+    .filter(step => step === 'restart' ? begun(game, id) : !builtIn(id) || !LEAVES.includes(step));
 
   // The active one first, then the installed ones, then those that are only remembered, each by title.
   function listed(game){
@@ -890,9 +895,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
 
   // game: null before the first Begin.
   function storiesPage(game){
-    if (ui.asked) return heading(tr('Stories')) + installQuestion(ui.asked);
+    if (ui.asked) return installQuestion(ui.asked);
     const ids = listed(game), sizes = ids.map(id => Packs.info(id)).filter(Boolean).map(info => info.size);
-    return heading(tr('Stories')) + (ui.checking ? '<p class="lt-note" role="status">' + esc(tr('Checking the story...')) + '</p>' : '') +
+    return (ui.checking ? '<p class="lt-note" role="status">' + esc(tr('Checking the story...')) + '</p>' : '') +
       (ui.said ? problemCard(ui.said) : '') + ids.map(id => storyCard(game, id)).join('') + languageRow(game, ids) +
       (sizes.length ? note(tr('Stories use {size} on this device.', { size: sizeText(sizes.reduce((a, b) => a + b, 0)) })) : '') +
       button(tr('Install a story from a file'), 'file', {}, off());
@@ -910,7 +915,10 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     ui.page = page;
   }
 
-  // One step back: from the question to the list, else to the road.
+  // From the story and from the list of stories Back leads to the tasks. Before the first Begin the list goes back to the welcome.
+  const backCloses = () => ui.page === 'road' || ui.page === 'stories' && !ui.asked && stateName() !== 'none';
+
+  // One step back inside the game: from the question to the list, else to the story.
   function goBack(){
     if (ui.page === 'stories' && ui.asked) dropQuestion(); else go('road');
   }
@@ -939,7 +947,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     damaged: () => body(tr('The game on this device could not be read. To get it back, import a backup in Settings, or Force pull from Dropbox.')),
     failed: () => body(tr('Something went wrong. Your tasks are not affected.')) + button(tr('Try again'), 'retry'),
     newer: () => body(tr(UPDATE_APP)),
-    none: () => welcome() + firstScenes() + button(tr('Begin'), 'begin') + button(tr('Stories'), 'stories') + howItWorks(false),
+    none: () => welcome() + firstScenes() + button(tr('Begin'), 'begin') + button(tr('All stories'), 'stories') + howItWorks(false),
   };
 
   function viewNow(){
@@ -980,24 +988,30 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     };
     const top = ui.continued ? card(body(tr('Your story continued from your other device')), true) : '';
     const key = page === 'stories' ? storiesKey() : page + (v.scene ? '|' + v.scene.scene.id + '|' + !!v.scene.result : '');
-    return { key: key, embers: v.embers, back: ui.page !== 'road', html: top + pages[page]() + error };
+    return { key: key, embers: v.embers, back: !backCloses(), html: top + pages[page]() + error };
   }
 
   function pageHtml(){
     let c;
     try { c = content(); }
     catch (e) { console.warn('lantern page', e); c = { key: 'failed', embers: null, html: MESSAGES.failed() }; }
-    const title = book && book.title ? book.title : pack === ROAD ? titleOf(null, ROAD) : tr('Stories');
+    const list = c.key.startsWith('stories');   // it belongs to no story: no story's title, no story's pages
+    const named = !list && (book && book.title || pack === ROAD);
+    const title = !named ? tr('Stories') : book && book.title ? book.title : titleOf(null, ROAD);
     let bar = '';
-    if (c.embers !== null){
+    if (c.embers !== null && !list){
       const n = { n: c.embers }, shown = trn('{n} spark', '{n} sparks', n);
-      bar = '<div class="lt-row"><span class="lt-embers">' + esc(shown) + '</span></div><div class="lt-nav">' +
-        button(tr('Hero'), 'hero') + button(tr('Gear'), 'gear') + button(tr('Chronicle'), 'chronicle') + button(tr('Stories'), 'stories') + '</div>';
+      const here = c.key.split('|')[0];
+      const tab = (label, page) => button(label, page, { from: 'nav' },
+        page === here || page === 'road' && here === 'story' ? ' aria-current="page"' : '');
+      bar = '<div class="lt-row lt-over"><span class="lt-embers">' + esc(shown) + '</span>' + button(tr('All stories'), 'stories') +
+        '</div><div class="lt-nav">' + tab(tr('Story'), 'road') + tab(tr('Hero'), 'hero') + tab(tr('Gear'), 'gear') +
+        tab(tr('Chronicle'), 'chronicle') + '</div>';
     }
     const lang = uiLang();
     return { key: c.key, html: '<div class="lt-page"' + (lang === 'en' ? '' : ' lang="' + lang + '"') + '><div class="lt-top">' +
       (c.back ? button(tr('Back'), ui.asked ? 'cancelFile' : 'road', { from: 'top' }) : '') +
-      '<h2 id="lt-title"' + (book && book.title || pack === ROAD ? langAttr(pack) : '') + '>' + esc(title) + '</h2>' +
+      '<h2 id="lt-title"' + (named ? langAttr(pack) : '') + '>' + esc(title) + '</h2>' +
       button(tr('Close'), 'close') + '</div>' + bar + c.html + '</div>' };
   }
 
@@ -1544,14 +1558,14 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
 
   const appOnTop = () => !!document.querySelector('.scrim.show, .optScrim.show, .yScrim.show, .deathOverlay.show, #attViewer.show');
 
-  // Escape goes to the road first, then closes. Tab stays inside.
+  // Escape is Back. Tab stays inside.
   function onKey(event){
     // A dialog of the app is on top (the same list as in app.js).
     if (appOnTop()) return;
     if (event.key === 'Escape'){
       event.preventDefault();
       event.stopPropagation();
-      if (ui.page !== 'road'){ goBack(); render(); } else close();
+      if (backCloses()) close(); else { goBack(); render(); }
     } else if (event.key === 'Tab'){
       const list = [...root.querySelectorAll('button:not([disabled]),input')];
       if (!list.length) return;
@@ -1579,6 +1593,8 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     '.lt-btn,.lt-choice{min-height:48px;min-width:48px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--ink);font:inherit;padding:8px 14px;cursor:pointer}',
     '.lt-choice{display:flex;flex-direction:column;gap:2px;text-align:left}.lt-facts{color:var(--muted);font-size:13px}',
     '.lt-btn:disabled,.lt-choice:disabled{opacity:.5;cursor:default}',
+    '.lt-over{justify-content:space-between}.lt-over .lt-btn{font-size:14px}',
+    '.lt-btn[aria-current]{background:var(--gold);border-color:var(--gold);color:var(--bg);font-weight:700;text-decoration:underline;text-underline-offset:4px}',
     '.lt-btn[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:var(--bg);font-weight:700}',
     '.lt-btn[aria-pressed=true]::before{content:"✓ "}',
     '.lt-check{display:flex;align-items:center;gap:10px;min-height:48px}.lt-check input{width:22px;height:22px}',
@@ -1632,13 +1648,13 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     try { backing = true; history.back(); } catch (e) { backing = false; }
   }
 
-  // Back goes to the road first, then closes.
+  // The browser's Back.
   function onPop(event){
     if (backing){ backing = false; if (root) pushEntry(); return; }
     if (!pushed){ if (root) pushEntry(); return; }
     if (event.state && event.state.lantern) return;   // still on our entry
     pushed = false;
-    if (ui.page === 'road') return close();
+    if (backCloses()) return close();
     goBack();
     render();
     pushEntry();

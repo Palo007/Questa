@@ -172,7 +172,11 @@ function tap(act, match){
   if (!el) throw new Error('no button ' + act + ' in: ' + text().replace(/\n+/g, ' | '));
   dialog().listeners.click({ target: el });
 }
-const press = async (act, match) => { tap(act, match); await idle(); };
+// The list of stories has no way into the story but "Continue": a check that only wants the road goes there directly.
+const toStory = () => { if (UI.isOpen() && !find('road')) UI.open('road'); };
+const press = async (act, match) => { if (act === 'road' && !match) toStory(); tap(act, match); await idle(); };
+const escape = () => keys.keydown({ key: 'Escape', preventDefault(){}, stopPropagation(){} });
+const tabs = () => parse(dialog()).filter(e => e.getAttribute('data-from') === 'nav').map(e => e.getAttribute('data-act') + (e.getAttribute('aria-current') === 'page' ? '*' : '')).join();
 const stored = () => L.parse(disk.data.get('game')).game;
 const tale = (g = stored()) => L.storyOf(g, L.activePack(g));   // the story that is played
 const gearOf = (id = ROAD) => L.packOf(stored(), id).gear;
@@ -381,9 +385,7 @@ async function languageScreens(){
   manage('moss');
   await answer([true], 'uninstall', of('moss'));
   check('without that story no row', !find('storyLang') && !shows('Language'), text());
-  for (const id of [ROAD]) if (find('uninstall', of(id)) || find('fold', e => e.getAttribute('data-id') === 'manage:' + id)){
-    manage(id); await answer([true], 'uninstall', of(id));
-  }
+  await Packs.uninstall(ROAD); await idle();
   await press('road'); await press('hero');
   check('the Hero page without a story that can be played', !shows('Something went wrong') && !!find('road'), text());
   UI.close(); await idle();
@@ -584,15 +586,31 @@ async function storyScreens(){
   UI.open(); await idle();
   check('Stories is there before the first game', !!find('begin') && !!find('stories'), text());
   await press('stories');
+  escape();
+  check('before the first game Back goes from the list to the welcome', UI.isOpen() && !!find('begin'), text());
+  await press('stories');
   check('without a game The Lantern Road can be played', steps(ROAD).join() === 'Play this story: ' + LR && shows('Installed.') &&
     !shows('Stories use '), text());
   await press('play');
   check('Play makes the first game', stored() && tale().open.kind === 'prologue' && !!find('choose'), text());
 
+  check('inside a story: its title, its four pages, and the way to all stories', />The Lantern Road<\/h2>/.test(dialog().html) &&
+    tabs() === 'road*,hero,gear,chronicle' && dialog().html.includes('>All stories</button>'), tabs() + text());
+  for (const page of ['hero', 'gear', 'chronicle']){
+    await press(page);
+    check('the page that is open is marked: ' + page, tabs() === 'road,hero,gear,chronicle'.replace(page, page + '*') &&
+      dialog().html.split('aria-current').length === 2, tabs());
+  }
+  await press('road', e => e.getAttribute('data-from') === 'top');
+  check('Back from a page of the story leads to the story', tabs() === 'road*,hero,gear,chronicle' && !find('road', e => e.getAttribute('data-from') === 'top'), tabs());
   await press('stories');
+  check('the list belongs to no story', />Stories<\/h2>/.test(dialog().html) && dialog().html.split('>Stories<').length === 2 &&
+    tabs() === '' && !find('road') && !find('stories') && !!find('close') && !/lt-embers">\d/.test(dialog().html), text());
+  escape();
+  check('Back from the list closes to the tasks', !UI.isOpen());
+  UI.open(); await idle(); await press('stories');
   check('the story that is played', shows('You are playing this story.') &&
-    steps(ROAD).join() === ['Continue this story: ' + LR, 'Start again: ' + LR, 'Uninstall ' + LR, 'Forget this story: ' + LR].join(), steps(ROAD));
-  check('Stories comes after Chronicle', at('Chronicle') < at('Stories') && !!find('road', e => e.getAttribute('data-from') === 'top'));
+    steps(ROAD).join() === ['Continue this story: ' + LR, 'Start again: ' + LR].join(), steps(ROAD));
 
   await press('fold', about(ROAD));
   check('About The Lantern Road, without Export', shows('A lantern, a river and a long road. Finished tasks give sparks, and sparks open new scenes.') &&
@@ -607,7 +625,7 @@ async function storyScreens(){
   check('the tap opens it at once', picker().clicked === 1, picker().clicked);
   const others = disk.data.get('game');
   offer('good-moss');
-  check('while the file is read', shows('Checking the story...') && find('file').disabled && find('uninstall').disabled, text());
+  check('while the file is read', shows('Checking the story...') && find('file').disabled && find('restart').disabled, text());
   await idle();
   check('the question about a new story', shows(MOSS) && shows('by Questa samples') && shows('A short climb up a mossy stair.') &&
     shows('For ages 0 and up') && shows('Licence: CC0') && shows('Size: 0.1 MB') && dialog().html.includes('>Install</button>') &&
@@ -658,10 +676,11 @@ async function storyScreens(){
   check('Manage says what each step means', !!find('uninstall', of('moss')) && shows('install it again and you go on where you stopped.') &&
     shows('If you install it again, it starts as new.') && shows('Your tasks, gold, level and other stories always stay as they are.'), text());
   tap('fold', e => of(ROAD)(e) && e.getAttribute('data-part') === 'manage');
-  check('one part is open at a time', !find('uninstall', of('moss')) && !!find('uninstall', of(ROAD)) &&
-    dialog().html.split('id="lt-means-uninstall"').length === 2, text());
+  check('one part is open at a time', !find('uninstall', of('moss')) && !!find('restart', of(ROAD)) &&
+    dialog().html.split('id="lt-means-restart"').length === 2, text());
+  check('the built-in story can\'t be put away', !find('uninstall') && !find('forget'), text());
   tap('fold', e => of(ROAD)(e) && e.getAttribute('data-part') === 'manage');
-  check('closed again', !find('uninstall') && !shows('starts as new'));
+  check('closed again', !find('restart') && !shows('from the beginning'));
 
   // ---- two stories, the words of a package, typed lines
   await press('road');
@@ -675,7 +694,7 @@ async function storyScreens(){
   check('Play asks nothing and opens the text of the story', L.activePack(stored()) === 'moss' && h.toasts.length === 0 && h.synced > syncs &&
     /<h2[^>]*>The Moss Stair</.test(dialog().html) && tale().open.scene === 'p1' && !!find('choose') && !!typed(), text());
   await press('stories');
-  tap('play', of('moss')); tap('hero'); await idle();
+  tap('play', of('moss')); UI.open('hero'); await idle();
   check('who leaves the page meanwhile is not called back', dialog().html.includes('class="lt-hero"') && !find('choose'), text());
   await press('stories');
   await press('play', of('moss'));
@@ -858,7 +877,7 @@ async function storyScreens(){
   let done;
   Packs.check = () => new Promise(resolve => { done = () => resolve({ ok: false, code: 'E_ZIP', path: '' }); });
   offer('good-moss'); await flush();
-  tap('road'); tap('open');
+  toStory(); tap('open');
   check('a tap during the check is answered', h.toasts.join() === 'One moment, a story file is being read.', h.toasts);
   done(); await idle();
   Packs.check = realCheck;
@@ -897,7 +916,9 @@ async function storyScreens(){
   check('a forgotten package is not listed', !parse(dialog()).some(of('moss')) && L.packOf(stored(), 'moss').story === null && !find('forget', of('moss')), text());
 
   // ---- The Lantern Road can go and come back
-  await press('forget', of(ROAD));
+  await change(g => { L.packOf(g, ROAD).on[0] = 0; });   // put away with an older Questa
+  check('put away before, it can only come back', steps(ROAD).join() === 'Install again: ' + LR, steps(ROAD));
+  await Packs.forget(ROAD); await idle();
   check('The Lantern Road is always listed', shows('Not installed.') && steps(ROAD).join() === 'Install: ' + LR, text());
   h.toasts.length = 0;
   const clicked = picker().clicked;
@@ -1059,7 +1080,7 @@ async function storyScreens(){
   await press('chronicle');
   check('chronicle page', shows('Chronicle') && shows('You chose: '));
   keys.keydown({ key: 'Escape', preventDefault(){}, stopPropagation(){} });
-  check('Escape goes to the road first', UI.isOpen() && shows('Today'));
+  check('Escape goes to the story first', UI.isOpen() && shows('Today'));
 
   // typed text, a ticked box and a redraw, on a scene that asks for a word
   await press('road', e => e.getAttribute('data-from') === 'top') .catch(() => {});

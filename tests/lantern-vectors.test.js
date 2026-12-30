@@ -89,8 +89,9 @@ each('replace', (i, o) => {
     if (out.gameId === i.copy.gameId) return 'gameId is the copy\'s';
     out.gameId = 'NEW';
   }
-  // New in version 2: a new run, the time in on and active, the greatest epoch in the story.
+  // New in version 2: a new run, also for the strikes that stay, the time in on and active, the greatest epoch in the story.
   want.active[1] = L.packOf(want, L.LANTERN_ROAD).on[1] = i.now;
+  for (const row of want.strikes) for (const hit of row[2]) hit[2] = 1;
   Object.assign(L.storyOf(want, L.LANTERN_ROAD), { run: 1, epoch: Math.max(i.own ? i.own.epoch : 0, i.copy.epoch) });
   return differ(L.canon(out), L.canon(want));
 });

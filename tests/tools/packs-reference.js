@@ -222,7 +222,9 @@ function replaceGame(own, copy, now, newId){
     const a = pk(o, id), b = pk(c, id), fromCopy = !!b && (!!b.story || !a || !a.story), side = fromCopy ? b : a || b;
     const differ = !!a && !!b && a.gen !== b.gen, gen = Math.max(a ? a.gen : 0, b ? b.gen : 0) + (differ ? 1 : 0);
     const runs = [a, b].filter(x => x && x.story).map(x => x.story.run);
-    p.story = side.story && Object.assign(fold(fromCopy ? c : o, id, side.story), { run: differ ? gen * STEP : Math.max(...runs) + 1, epoch });
+    const run = differ ? gen * STEP : Math.max(...runs) + 1, emptied = Object.assign({}, c, { strikes: c.strikes.filter(r => r[0] >= from) });
+    p.story = side.story && Object.assign(fold(fromCopy ? emptied : o, id, side.story), { run, epoch });
+    if (side.story && fromCopy) g.strikes = g.strikes.map(r => [r[0], r[1], r[2].map(h => h[2] === side.story.run && split(h[1])[0] === id ? [h[0], h[1], run] : h)]);
     p.gen = gen;
     p.burnt = side.burnt;
     p.on = b ? [b.on[0], next(now, Math.max(a ? a.on[1] : 0, b.on[1]))] : a.on;

@@ -162,7 +162,7 @@ function stepCase(file, c){
 
 const started = Date.now(), made = M.build();
 const load = name => { const t = fs.readFileSync(path.join(M.fixtures, name), 'utf8'); return t; };
-check('files', 'same names', () => same(fs.readdirSync(M.fixtures).filter(f => /^packs-.*\.json$/.test(f)).sort().join(), Object.keys(made).sort().join()));
+check('files', 'same names', () => same(fs.readdirSync(M.fixtures).filter(f => /^packs-(?!lang).*\.json$/.test(f)).sort().join(), Object.keys(made).sort().join()));
 for (const [name, t] of Object.entries(made)){
   check('files', name + ' as generated', () => load(name) === t && M.build()[name] === t ? '' : 'other bytes');
   if (otherDir) check('files', name + ' in the other folder', () => fs.readFileSync(path.join(otherDir, name), 'utf8') === t ? '' : 'other bytes');

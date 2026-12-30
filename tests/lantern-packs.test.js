@@ -278,6 +278,13 @@ check('Replace unites gear, finds, name and unknown keys of a pack, whichever si
   const want = text([2, moss(good()).gear, moss(good()).finds, moss(good()).name, 1]);
   return differ(things(L.replaceGame(gone, g, 100)), want) || differ(things(L.replaceGame(g, gone, 100)), want);
 });
+check('Replace and restore keep what was finished in the story, but for the last two days', () => {
+  const g = L.newGame(0, 'UTC', 'd', 'g'), day = 864e5, now = Date.UTC(2027, 0, 20, 12);
+  g.strikes = [[20270105, 'a', [[1, '1', 0]]], [20270106, 'a', [[2, '1', 0]]], [20270106, 'b', [[1, '0', 0]]], [20270119, 'b', [[1, '1', 0]]]];
+  const new_ = L.replaceGame(null, g, now, 'n'), over = L.replaceGame(g, g, now), twice = L.replaceGame(over, over, now + 9 * day);
+  return [new_, over, twice].map(x => differ(text(L.played(x, LR)), text({ days: 2, tasks: 3 }))).find(Boolean) ||
+    differ(text(L.played(L.restartStory(over, LR, now + 1), LR)), text({ days: 0, tasks: 0 }));
+});
 check('a restart is refused at the last run', () => {
   const g = parsed(changed(x => { moss(x).story.run = 999999; }));
   return differ(L.canon(L.restartStory(g, 'moss', 90)), L.canon(g));

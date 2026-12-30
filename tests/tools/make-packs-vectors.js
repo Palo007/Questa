@@ -214,12 +214,18 @@ function mergeCases(){
     [ask('pack', 'm', ['moss', 'gen'], 1), ask('pack', 'm', ['moss', 'burnt'], 2), ask('spent', 'm', [], 2), ask('pack', 'm', ['moss', 'on'], [0, 65])]);
 
   const rows = game({ strikes: [[20270105, 'a', [[1, '1', 0]]], [YESTERDAY, 'z', [[1, '1', 0]]]] }, pack(LR, { walked: 2, shades: [S40] }));
-  add('replace-game', 'Replace with a copy that has damage 2', 'The damage goes into carried, run 1; the row from yesterday on is empty, the older one covers.',
+  add('replace-game', 'Replace with a copy that has damage 2', 'The older row goes over into run 1 and still counts there; the row from yesterday on is empty, its damage goes into carried.',
     { own: rows, copy: rows }, [{ op: 'replace', own: 'own', copy: 'copy', now: NOW, newId: 'unused', to: 'r' }, { op: 'raise', own: 'r', remote: 'own', to: 'x' }, merge('x', 'own', 'SYNC', 'm')],
-    ['r', 'm'].flatMap(g => [ask('damage', g, [LR, 1], 2), ask('covered', g, [20270105, 'a'], 1), ask('covered', g, [YESTERDAY, 'z'], 0), ask('story', g, [LR, 'run'], 1)])
+    ['r', 'm'].flatMap(g => [ask('damage', g, [LR, 1], 2), ask('covered', g, [20270105, 'a'], 1), ask('hits', g, [20270105, 'a'], [[1, '1', 1]]), ask('covered', g, [YESTERDAY, 'z'], 0), ask('story', g, [LR, 'run'], 1)])
       .concat([ask('top', 'r', ['strikeFrom'], NOW), ask('top', 'r', ['saved'], NOW)]));
   add('replace-game', 'no own game', 'As with own = copy, under a new gameId.', { copy: rows }, [{ op: 'replace', own: null, copy: 'copy', now: NOW, newId: 'NEW', to: 'r' }],
     [ask('top', 'r', ['gameId'], 'NEW'), ask('damage', 'r', [LR, 1], 2), ask('story', 'r', [LR, 'run'], 1)]);
+  const two = game({ strikes: [[20270105, 'a', [[1, '1', 0], [2, 'moss:1', 2], [1, 'moss:1', 1]]], [YESTERDAY, 'z', [[1, 'moss:1', 2]]]] },
+    pack(LR, { walked: 2, shades: [S40] }), pack('moss', { walked: 1, shades: [S40] }));
+  two.packs.find(p => p[0] === 'moss')[1].story.run = 2;
+  add('replace-game', 'each story takes its own strikes along', 'The Lantern Road goes to run 1, moss from run 2 to run 3; the strike of run 1 of moss is dead and stays so.',
+    { copy: two }, [{ op: 'replace', own: null, copy: 'copy', now: NOW, newId: 'NEW', to: 'r' }],
+    [ask('hits', 'r', [20270105, 'a'], [[1, '1', 1], [2, 'moss:1', 3], [1, 'moss:1', 1]]), ask('damage', 'r', [LR, 1], 1), ask('damage', 'r', ['moss', 1], 3)]);
   const imported = game({}, pack(LR, { walked: 9, epoch: 3 }));
   add('replace-epoch', 'the own story has epoch 3 in a game with epoch 0', 'epochs = 3, so raise gives 4: greater than the old state\'s 3.', { own: imported, copy: game({}, pack(LR, { walked: 2 })) },
     [{ op: 'replace', own: 'own', copy: 'copy', now: NOW, newId: 'unused', to: 'r' }, { op: 'raise', own: 'r', remote: 'own', to: 'x' }, merge('x', 'own', 'SYNC', 'm')],

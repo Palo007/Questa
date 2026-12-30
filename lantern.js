@@ -1,6 +1,6 @@
 // ============================================================================
 // lantern.js - the rules of the shared story game (no DOM, no storage, no clock)
-// build: v2026.12.30-1021   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-1034   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // The Android app has the same rules in Kotlin; tests/fixtures/lantern keeps both equal.
 var Lantern = (function(){   // var: after a failed load typeof Lantern is still safe
@@ -798,18 +798,23 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     out.class = copy.class.slice();
     out.active = [copy.active[0], nextAt(now, out.active[1])];
     out.strikeFrom = now;
-    out.strikes = copy.strikes.map(r => [r[0], r[1], r[0] >= from ? [] : clone(r[2])]);
+    const again = r => r[0] >= from;   // these two days may strike again
+    out.strikes = copy.strikes.map(r => [r[0], r[1], again(r) ? [] : clone(r[2])]);
+    const gone = Object.assign({}, copy, { strikes: copy.strikes.filter(again) });
     for (const [id, p] of out.packs){
       const a = packOf(mine, id), b = packOf(copy, id);
-      const source = b && (b.story || !a || !a.story) ? b : a, game = source === b ? copy : mine;
+      const source = b && (b.story || !a || !a.story) ? b : a;
       const differ = a !== null && b !== null && a.gen !== b.gen;
       p.gen = Math.max(...[a, b].filter(Boolean).map(x => x.gen)) + (differ ? 1 : 0);
       p.burnt = source.burnt;
       p.on = b ? [b.on[0], nextAt(now, Math.max(b.on[1], a ? a.on[1] : 0))] : a.on.slice();
       p.story = null;
       if (source.story){
-        const run = Math.max(...[a, b].filter(x => x && x.story).map(x => x.story.run)) + 1;
-        p.story = Object.assign(clone(fold(game, id, source.story)), { run: differ ? p.gen * STEP : run, epoch: epoch });
+        const old = source.story.run;
+        const run = differ ? p.gen * STEP : Math.max(...[a, b].filter(x => x && x.story).map(x => x.story.run)) + 1;
+        p.story = Object.assign(clone(fold(source === b ? gone : mine, id, source.story)), { run: run, epoch: epoch });
+        // The strikes that stay go over into the new run, so what was finished in this story still counts.
+        if (source === b) for (const [, , hits] of out.strikes) for (const h of hits) if (h[2] === old && splitRef(h[1])[0] === id) h[2] = run;
       }
     }
     return out;

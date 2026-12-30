@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.30-0936   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-0941   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');
@@ -1011,10 +1011,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       const tab = (label, page, icon) => '<button type="button" data-act="' + page + '" data-from="nav" data-key="nav:' + page + '"' +
         (page === here || page === 'road' && here === 'story' ? ' aria-current="page"' : '') +
         '><span class="lt-ic" aria-hidden="true">' + icon + '</span>' + esc(label) + '</button>';
-      // The name of the story is the way to the others.
-      head = '<h2><button type="button" class="lt-switch" data-act="stories" data-key="stories:top">' + name +
-        '<span class="lt-sub">' + esc(tr('All stories')) + ' ▾</span></button></h2><span class="lt-embers">' +
-        esc(trn('{n} spark', '{n} sparks', { n: c.embers })) + '</span>';
+      head = '<div class="lt-head"><h2>' + name + '</h2><span class="lt-embers">' + esc(trn('{n} spark', '{n} sparks', { n: c.embers })) +
+        '</span></div><button type="button" class="lt-all" data-act="stories" data-key="stories:top"><span class="lt-ic" aria-hidden="true">📚</span>' +
+        esc(tr('All stories')) + '</button>';
       tabs = '<div class="lt-nav" role="navigation" aria-labelledby="lt-title">' + tab(tr('Story'), 'road', '📖') + tab(tr('Hero'), 'hero', '🧙') +
         tab(tr('Gear'), 'gear', '🎒') + tab(tr('Chronicle'), 'chronicle', '📜') + '</div>';
     }
@@ -1591,11 +1590,10 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     '.lt-page{overflow-wrap:anywhere;max-width:var(--appw);margin:0 auto;display:flex;flex-direction:column;gap:12px;padding:0 12px calc(24px + env(safe-area-inset-bottom))}',
     '.lt-tabbed{padding-bottom:calc(84px + env(safe-area-inset-bottom))}',
     '.lt-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.lt-row .lt-btn{flex:1 1 auto;font-size:13px;padding:6px 8px}',
-    '.lt-top h2{flex:1 1 0;min-width:0;font-size:17px;line-height:1.2;margin:0}.lt-top .lt-embers{flex:none;font-size:13px;padding:4px 0}',
+    '.lt-top h2,.lt-head{flex:1 1 0;min-width:0}.lt-top h2{font-size:17px;line-height:1.2;margin:0}.lt-top .lt-embers{display:block;font-size:13px;margin-top:2px}',
     '.lt-langs{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px}.lt-langs .lt-btn{font-size:13px;padding:6px 4px}.lt-langs .lt-btn:first-child{grid-column:1/-1}',
-    '.lt-back,.lt-switch{background:none;border:0;color:var(--ink);font:inherit;cursor:pointer;padding:0;min-height:44px}',
-    '.lt-back{flex:none;width:44px;display:flex;align-items:center;justify-content:center}.lt-switch{width:100%;text-align:left}',
-    '.lt-switch span{display:block}.lt-sub{color:var(--accent);font-size:12px;font-weight:400;margin-top:2px}',
+    '.lt-back,.lt-all{flex:none;background:none;border:0;color:var(--ink);font:inherit;cursor:pointer;padding:0;min-height:44px}',
+    '.lt-back{width:44px;display:flex;align-items:center;justify-content:center}.lt-all{font-size:12px;color:var(--accent);min-width:64px;padding:2px 4px}',
     '.lt-page p,.lt-h{margin:0;overflow-wrap:anywhere}.lt-h{font-size:17px}.lt-body{white-space:pre-line;line-height:1.45}',
     'body.lt-open #missedReminders{z-index:48}',
     '.lt-top{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:4px;margin:0 -12px;padding:calc(4px + env(safe-area-inset-top)) 12px 4px 4px;background:linear-gradient(180deg,#2a1947,#36205c);border-bottom:1px solid var(--line)}.lt-btn,.lt-choice,.lt-check{overflow-wrap:anywhere}.lt-check span{min-width:0}',

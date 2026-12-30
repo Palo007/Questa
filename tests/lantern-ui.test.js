@@ -595,7 +595,7 @@ async function storyScreens(){
   check('Play makes the first game', stored() && tale().open.kind === 'prologue' && !!find('choose'), text());
 
   check('inside a story: its title, its four pages, and the way to all stories', /id="lt-title"[^>]*>The Lantern Road</.test(dialog().html) &&
-    tabs() === 'road*,hero,gear,chronicle' && />The Lantern Road<\/span><span class="lt-sub">All stories ▾</.test(dialog().html), tabs() + text());
+    tabs() === 'road*,hero,gear,chronicle' && /class="lt-all" data-act="stories"[^>]*><span[^>]*>📚<\/span>All stories</.test(dialog().html), tabs() + text());
   for (const page of ['hero', 'gear', 'chronicle']){
     await press(page);
     check('the page that is open is marked: ' + page, tabs() === 'road,hero,gear,chronicle'.replace(page, page + '*') &&

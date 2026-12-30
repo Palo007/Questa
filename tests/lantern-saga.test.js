@@ -30,7 +30,7 @@ const FN = {
   also: (book, i) => S.also(book.scenes.find(s => s.id === i.scene), { cls: null, virtues: {}, memories: i.memories, items: i.items }),
   helpers: (book, i) => S.helpers(i.rows, i.titles),
   progress: (book, i) => S.progress(book, i.done),
-  done: (book, i) => S.done(i.days.map(([day, tasks]) => [day, 0, tasks])),   // a stored row has the order in the middle
+  played: (book, i) => L.played({ packs: [[i.pack, { story: { run: i.run } }]], strikes: i.strikes }, i.pack),
   finder: (book, i) => S.finder(book, i.memories, i.stage),
   title: (book, i) => S.title(book, i.choices.map(([scene, choice]) => ({ scene, choice }))),
 };
@@ -289,7 +289,8 @@ async function wholeRoad(book, slovak){
         return differ([seen[0], story.walked, story.content, v.fallen.length, v.summary.fallen, v.next.type],
           ['s6_inn', book.stages.flatMap(s => s.scenes).length, 2, 12, 12, 'roadGoesOn']) ||
           (titles.includes(v.summary.title) ? '' : 'title ' + v.summary.title) ||
-          differ(Object.keys(v.summary.words), ['companion', 'kept', 'kept2', 'kept3', 'treat']) ||
+          differ(v.summary.kept.map(row => row.words.length), [1, 3, 1]) ||
+          differ(v.summary.kept.map(row => row.label), (screen ? screen.books[LR] : book).kept.map(row => row.label)) ||
           (v.village && v.fallen.every(f => f.picture && f.pictureAlt) ? '' : 'no pictures');
       });
     }

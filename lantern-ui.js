@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.30-0951   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-1021   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');
@@ -608,12 +608,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
 
   function summaryCard(s){
     const row = (label, value) => note([tr(label) + ': ', value]);
-    const kept = [s.words.kept, s.words.kept2, s.words.kept3].filter(w => w !== undefined);
-    const word = (label, list) => list.length ? note(tr(label)) + list.map(w => body(w, pack)).join('') : '';
     return card(strong(tr('Your road so far')) + (s.title === null ? '' : strong(s.title, pack)) +
       row('Days on the road', s.days) + row('Finished tasks', s.tasks) + row('{Opponents} that fell', s.fallen) +
-      word('Your small light', s.words.companion === undefined ? [] : [s.words.companion]) + word('What stays with you', kept) +
-      word('Your promise to yourself', s.words.treat === undefined ? [] : [s.words.treat]), true);
+      s.kept.map(row => note(row.label, pack) + row.words.map(w => body(w, pack)).join('')).join(''), true);
   }
 
   function scenePage(v){
@@ -712,7 +709,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     // The summary belongs to a story that shows it itself, once its road is walked.
     const whole = book && v.walked >= v.roadLength && book.scenes.some(s => s.show === 'chronicle');
     let out = (v.village ? card(picture(v.village.picture, v.village.pictureAlt, 'scene') +
-      note(tr('Finished tasks') + ': ' + v.summary.tasks)) : '') + (whole ? summaryCard(v.summary) : '') +
+      (whole ? '' : note(tr('Finished tasks') + ': ' + v.summary.tasks))) : '') + (whole ? summaryCard(v.summary) : '') +
       heading(tr('Chronicle')) + (v.chronicle.length ? '' : note(tr('Your story starts with the first choice.')));
     out += v.chronicle.map(e => card(strong(e.title, pack) + note(tr('You chose: {choice}', { choice: told(e.choiceText) })) +
       (e.tier !== null ? note(tr(TIER[e.tier] || e.tier)) : '') + body(e.resultText, pack))).join('');

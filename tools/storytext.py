@@ -197,6 +197,8 @@ def rows_of(story, lang):
                                                ('pictureAlt', 300, 'what the picture shows, read aloud')])
     for i, x in enumerate(book.get('titles', [])):
         fields('titles/%d/' % i, x, [('title', 80, 'title of the finished story')])
+    for i, x in enumerate(book.get('kept', [])):
+        fields('kept/%d/' % i, x, [('label', 80, 'above words of the player, in the summary of the story')])
     need(len(done) == len(scenes), 'a scene has no place in the story: check the package in the app first')
     return rows
 

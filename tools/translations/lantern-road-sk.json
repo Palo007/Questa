@@ -9069,6 +9069,30 @@
    "max": 80,
    "where": "title of the finished story",
    "state": "ok"
+  },
+  {
+   "key": "kept/0/label",
+   "en": "Your small light",
+   "sk": "Tvoje malé svetielko",
+   "max": 80,
+   "where": "above words of the player, in the summary of the story",
+   "state": "ok"
+  },
+  {
+   "key": "kept/1/label",
+   "en": "What stays with you",
+   "sk": "Čo s tebou zostáva",
+   "max": 80,
+   "where": "above words of the player, in the summary of the story",
+   "state": "ok"
+  },
+  {
+   "key": "kept/2/label",
+   "en": "Your promise to yourself",
+   "sk": "Tvoj sľub sebe",
+   "max": 80,
+   "where": "above words of the player, in the summary of the story",
+   "state": "ok"
   }
  ]
 }

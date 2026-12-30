@@ -19,7 +19,7 @@ const same = (got, want) => JSON.stringify(got) === JSON.stringify(want) ? ''
 
 // The header is checked before the decoder is asked.
 const decodes = async () => true;
-const check = (data, installed, dec) => P.check(data, 1, installed, dec || decodes);
+const check = (data, installed, dec) => P.check(data, 2, installed, dec || decodes);
 const installedFrom = c => ({ id: c.manifest.id, version: c.manifest.version, content: c.manifest.content,
   sha256: c.sha256, book: c.book });
 const NAMES = { NEW: 'installs', UPDATE: 'update', REPAIR: 'repair' };

@@ -1,5 +1,5 @@
 // lantern-pack.js - reads and checks a story package NAME.questapack (no DOM, no storage)
-// build: v2026.12.30-0951   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-1021   (the version stamp; sw.js refuses another one)
 // Every byte comes from a stranger. CONTRACT-PACKAGES.md 1; the Android twin is in saga/packs.
 // Nothing here shows text to the player: an error is a code and a path.
 var LanternPack = (function(){   // var: after a failed load typeof LanternPack is still safe
@@ -363,9 +363,10 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
   const num = (min, max) => ({ type: 'num', min, max });
   const many = (of, min = 0, max = Infinity) => ({ type: 'many', of, min, max });
   // Maps: a key like 'constructor' is not found by accident.
-  const shape = (required, optional = {}) => ({ type: 'shape',
-    fields: new Map(Object.entries(required).map(([k, kind]) => [k, { kind, optional: false }])
-      .concat(Object.entries(optional).map(([k, kind]) => [k, { kind, optional: true }]))) });
+  // later = optional fields that need a package of engine 2 (CONTRACT-SAGA.md 7.1).
+  const shape = (required, optional = {}, later = {}) => ({ type: 'shape',
+    fields: new Map([[required, false, 1], [optional, true, 1], [later, true, 2]]
+      .flatMap(([fields, free, engine]) => Object.entries(fields).map(([k, kind]) => [k, { kind, optional: free, engine }]))) });
 
   const LOCAL_ID = /^[A-Za-z0-9][A-Za-z0-9_]{0,39}$/;
   const NAME = /^[a-z0-9][a-z0-9_]{0,63}$/;
@@ -377,23 +378,32 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
   const roll = shape({ virtue: id, target: num(6, 12) });
   const choice = shape({ id, text: line }, { requires: condition, lockedHint: line, roll,
     result: outcome, triumph: outcome, cost: outcome, setback: outcome, leans: id });
-  const input = shape({ key: id, prompt: line, default: line }, { maxLength: num(1, 60) });
+  const input = shape({ key: id, prompt: line, default: line }, { maxLength: num(1, 60) }, { pick: id });
+  const alsoShape = shape({ requires: condition, text: text(600) });
   const scene = shape({ id, title: short, text: long, choices: many(choice, 1, 6) },
-    { picture: pictureName, pictureAlt: line, inputs: many(input, 0, 4), requires: condition, otherwise: id });
-  const stage = shape({ number: num(1, 20), title: short, scenes: many(id, 1, 40) });
+    { picture: pictureName, pictureAlt: line, inputs: many(input, 0, 4), requires: condition, otherwise: id },
+    { also: many(alsoShape, 0, 10), show: id });
+  const stage = shape({ number: num(1, 20), title: short, scenes: many(id, 1, 40) }, {},
+    { opening: pictureName, openingAlt: line, ward: id });
   const classInfo = shape({ id, virtue: id, line, fit: line, skill: line });
   const item = shape({ id, name: short, text: line }, { picture: pictureName });
-  const memory = shape({ id, line });
+  const memory = shape({ id, line }, {}, { picture: pictureName });
   const shadeShape = shape({ stage: num(1, 20), name: short, arrives: long, falls: long },
-    { picture: pictureName, pictureAlt: line });
-  const find = shape({ id, text: line });
+    { picture: pictureName, pictureAlt: line }, { fallPicture: pictureName, fallPictureAlt: line });
+  const find = shape({ id, text: line }, {}, { picture: pictureName });
   const gearShape = shape({ id, slot: id, virtue: id, name: short, text: line }, { rare: bool });
+  const village = shape({ at: num(0, 1000000), picture: pictureName, pictureAlt: line });
+  const finderShape = shape({ memory: id, stage: num(1, 20), line }, { picture: pictureName, pictureAlt: line });
+  const titleShape = shape({ scene: id, choice: id, title: short });
+  const keptShape = shape({ label: short, words: many(id, 1, 10) });
   const BOOK = shape(
     { title: short, prologue: ids, stages: many(stage), scenes: many(scene), shades: many(shadeShape) },
     { comeback: id, welcomeBack: id, roadGoesOn: id, classes: many(classInfo), items: many(item),
-      memories: many(memory), finds: many(find), gear: many(gearShape) });
+      memories: many(memory), finds: many(find), gear: many(gearShape) },
+    { progress: many(village), finder: finderShape, titles: many(titleShape), kept: many(keptShape) });
 
-  function fits(v, kind){
+  // engine: that of the package; a field that needs a later one is unknown.
+  function fits(v, kind, engine){
     switch (kind.type){
       case 'text': return isText(v, kind.max) && clean(v);
       case 'id': return typeof v === 'string' && LOCAL_ID.test(v);
@@ -401,14 +411,14 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
       case 'bool': return typeof v === 'boolean';
       case 'num': return isWhole(v) && v >= kind.min && v <= kind.max;
       case 'many': return Array.isArray(v) && v.length >= kind.min && v.length <= kind.max &&
-        v.every(x => fits(x, kind.of));
+        v.every(x => fits(x, kind.of, engine));
       default: return isObject(v) && Object.keys(v).every(k => kind.fields.has(k)) &&
-        [...kind.fields].every(([k, f]) => k in v ? fits(v[k], f.kind) : f.optional);
+        [...kind.fields].every(([k, f]) => k in v ? f.engine <= engine && fits(v[k], f.kind, engine) : f.optional);
     }
   }
 
   // Joins the story files, in path order. fileOf remembers the file of every row and single field.
-  function joinBook(parts){
+  function joinBook(parts, engine){
     const bad = (ok, where) => need(ok, 'E_SHAPE', where);
     bad(parts.length > 0);
     const lists = new Map(), singles = new Map(), rowFile = new WeakMap(), singleFile = new Map();
@@ -416,7 +426,7 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
       bad(isObject(part), path);
       for (const key of Object.keys(part)){
         const field = BOOK.fields.get(key), value = part[key];
-        bad(field !== undefined && fits(value, field.kind), path);
+        bad(field !== undefined && field.engine <= engine && fits(value, field.kind, engine), path);
         if (field.kind.type === 'many'){
           if (!lists.has(key)) lists.set(key, []);
           for (const row of value){
@@ -444,6 +454,7 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
     bad(book.shades.length === stages.length &&
       book.shades.map(s => s.stage).sort((a, b) => a - b).every((n, i) => n === i + 1));
     bad(book.gear.length === 0 || (book.gear.length >= 4 && book.gear.length <= 100));
+    bad(book.progress.length <= 20 && book.titles.length <= 50 && book.kept.length <= 10);
     bad(book.finds.length <= 200 && book.items.length <= 100 && book.memories.length <= 200);
     return { book, fileOf, singleFile };
   }
@@ -453,10 +464,12 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
   const CLASSES = new Set(['Warrior', 'Mage', 'Ranger', 'Bard']);
   const VIRTUES = new Set(['might', 'wit', 'grit', 'heart']);
   const SLOTS = new Set(['hand', 'off', 'head', 'cloak']);
+  const PICKS = new Set(['habits', 'rewards']);
+  const SHOWS = new Set(['items', 'helpers', 'chronicle']);
   const OUTCOMES = ['result', 'triumph', 'cost', 'setback'];
 
   // The book has passed its shape here.
-  function checkRefs(book, files, fileOf){
+  function checkRefs(book, files, fileOf, singleFile){
     const bad = (ok, row) => need(ok, 'E_REF', row ? fileOf(row) : '');
     // 'at' is the row whose file is named; rows inside a scene have none of their own.
     function unique(rows, key = 'id', at){
@@ -496,11 +509,11 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
       if ('virtue' in c) bad(VIRTUES.has(c.virtue), at);
       bad(((c.min || 0) > 0) === ('virtue' in c), at);
     }
-    function picture(o, alt = true){
-      if (!('picture' in o)) return;
-      const path = 'art/' + o.picture + '.webp';
+    function picture(o, alt = true, field = 'picture'){
+      if (!(field in o)) return;
+      const path = 'art/' + o[field] + '.webp';
       need(files.has(path), 'E_REF', path);
-      bad(!alt || 'pictureAlt' in o, o);
+      bad(!alt || field + 'Alt' in o, o);
     }
     for (const s of scenes){
       picture(s);
@@ -523,10 +536,47 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
     for (const i of book.items) picture(i, false);
     for (const c of book.classes) bad(CLASSES.has(c.id) && VIRTUES.has(c.virtue), c);
     for (const g of book.gear) bad(SLOTS.has(g.slot) && VIRTUES.has(g.virtue), g);
+
+    // The fields of engine 2 (CONTRACT-SAGA.md 7.1).
+    const words = new Set(scenes.flatMap(s => (s.inputs || []).map(i => i.key)));
+    for (const s of book.stages){
+      picture(s, true, 'opening');
+      bad(!('ward' in s) || words.has(s.ward), s);
+    }
+    for (const s of scenes){
+      for (const i of s.inputs || []) bad(!('pick' in i) || PICKS.has(i.pick), s);
+      bad(!('show' in s) || SHOWS.has(s.show), s);
+      for (const a of s.also || []) cond(a.requires, s);
+    }
+    for (const s of book.shades) picture(s, true, 'fallPicture');
+    for (const row of [...book.memories, ...book.finds]) picture(row, false);
+    book.progress.forEach((p, i) => {
+      bad(i === 0 ? p.at === 0 : p.at > book.progress[i - 1].at, p);
+      picture(p);
+    });
+    if ('finder' in book){
+      const f = book.finder, path = singleFile.get('finder');
+      need(memories.has(f.memory) && f.stage <= book.stages.length, 'E_REF', path);
+      if ('picture' in f){
+        const art = 'art/' + f.picture + '.webp';
+        need(files.has(art), 'E_REF', art);
+        need('pictureAlt' in f, 'E_REF', path);
+      }
+    }
+    const ends = new Set(), kept = new Set();
+    for (const t of book.titles){
+      const at = byId.get(t.scene), end = t.scene + '/' + t.choice;
+      bad(at !== undefined && at.choices.some(c => c.id === t.choice) && !ends.has(end), t);
+      ends.add(end);
+    }
+    for (const row of book.kept) for (const key of row.words){
+      bad(words.has(key) && !kept.has(key), row);
+      kept.add(key);
+    }
   }
 
   // Lists and fields whose texts the apps do not fill in.
-  const AS_IS = new Set(['stages', 'gear', 'finds', 'inputs', 'skill', 'pictureAlt']);
+  const AS_IS = new Set(['stages', 'gear', 'finds', 'inputs', 'skill', 'pictureAlt', 'fallPictureAlt', 'titles', 'kept']);
 
   function checkPlay(book, fileOf, singleFile){
     const bad = (ok, path) => need(ok, 'E_PLAY', path);
@@ -568,18 +618,13 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
     for (const k of Object.keys(book)){
       const v = book[k];
       if (Array.isArray(v)) for (const row of v) braces(row, keysIn(k, keys), isObject(row) ? fileOf(row) : '');
-      else braces(v, nothing, singleFile.get(k) || '');
+      else braces(v, k === 'finder' ? keys : nothing, singleFile.get(k) || '');
     }
   }
 
   // ---------------------------------------------------------------- other languages (1.6)
 
   const list = v => Array.isArray(v) ? v : [];
-
-  // Texts that only The Lantern Road has (content 2): BOOK does not know them, so that a package is refused.
-  const ROAD_TEXTS = new Map([['openingAlt', 300], ['fallPictureAlt', 300], ['pictureAlt', 300], ['line', 300],
-    ['title', 80], ['text', 600]]);
-  const roadText = { fields: new Map([...ROAD_TEXTS].map(([k, max]) => [k, { kind: text(max) }])) };
 
   // Every text a translation has, key -> {en, max, row, field}; row[field] is its place in the book (no row: the
   // manifest). Takes the joined story files and also a book of makeBook, where a text that is not set is null or ''.
@@ -596,14 +641,11 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
       for (const [k, max] of Object.entries(MANIFEST_MAX)) out.set('manifest/' + k, { en: manifest[k], max: max, row: null });
     }
     put('book/', book, BOOK, ['title']);
-    for (const s of list(book.stages)) {
-      put('stages/' + s.number + '/', s, stage, ['title']);
-      put('stages/' + s.number + '/', s, roadText, ['openingAlt']);
-    }
+    for (const s of list(book.stages)) put('stages/' + s.number + '/', s, stage, ['title', 'openingAlt']);
     for (const s of list(book.scenes)){
       const at = 'scenes/' + s.id + '/';
       put(at, s, scene, ['title', 'text', 'pictureAlt']);
-      list(s.also).forEach((a, i) => put(at + 'also/' + i + '/', a, roadText, ['text']));
+      list(s.also).forEach((a, i) => put(at + 'also/' + i + '/', a, alsoShape, ['text']));
       for (const i of list(s.inputs)){
         const to = at + 'inputs/' + i.key + '/';
         put(to, i, input, ['prompt', 'default']);
@@ -619,13 +661,11 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
       ['memories', memory, ['line']], ['finds', find, ['text']], ['gear', gearShape, ['name', 'text']]]){
       for (const row of list(book[name])) put(name + '/' + row.id + '/', row, kind, fields);
     }
-    for (const s of list(book.shades)){
-      put('shades/' + s.stage + '/', s, shadeShape, ['name', 'pictureAlt', 'arrives', 'falls']);
-      put('shades/' + s.stage + '/', s, roadText, ['fallPictureAlt']);
-    }
-    list(book.progress).forEach((p, i) => put('progress/' + i + '/', p, roadText, ['pictureAlt']));
-    put('finder/', book.finder, roadText, ['pictureAlt', 'line']);
-    list(book.titles).forEach((t, i) => put('titles/' + i + '/', t, roadText, ['title']));
+    for (const s of list(book.shades)) put('shades/' + s.stage + '/', s, shadeShape, ['name', 'pictureAlt', 'arrives', 'falls', 'fallPictureAlt']);
+    list(book.progress).forEach((p, i) => put('progress/' + i + '/', p, village, ['pictureAlt']));
+    put('finder/', book.finder, finderShape, ['pictureAlt', 'line']);
+    list(book.titles).forEach((t, i) => put('titles/' + i + '/', t, titleShape, ['title']));
+    list(book.kept).forEach((k, i) => put('kept/' + i + '/', k, keptShape, ['label']));
     return out;
   }
 
@@ -883,8 +923,8 @@ var LanternPack = (function(){   // var: after a failed load typeof LanternPack 
       need(part !== undefined, 'E_JSON', path);
       parsed.set(path, part);
     }
-    const { book, fileOf, singleFile } = joinBook([...parsed].filter(([path]) => path.startsWith('en/')));
-    checkRefs(book, files, fileOf);
+    const { book, fileOf, singleFile } = joinBook([...parsed].filter(([path]) => path.startsWith('en/')), manifest.engine);
+    checkRefs(book, files, fileOf, singleFile);
     need(files.has(manifest.cover), 'E_REF', manifest.cover);
     checkPlay(book, fileOf, singleFile);
     const langs = checkLanguages(manifest, files, parsed, book);

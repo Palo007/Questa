@@ -348,5 +348,27 @@
    "choice": "d",
    "title": "One Breath"
   }
+ ],
+ "kept": [
+  {
+   "label": "Your small light",
+   "words": [
+    "companion"
+   ]
+  },
+  {
+   "label": "What stays with you",
+   "words": [
+    "kept",
+    "kept2",
+    "kept3"
+   ]
+  },
+  {
+   "label": "Your promise to yourself",
+   "words": [
+    "treat"
+   ]
+  }
  ]
 }

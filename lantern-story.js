@@ -1,5 +1,5 @@
 // lantern-story.js - the story steps of The Lantern Road and of story packages (no DOM, no storage)
-// build: v2026.12.30-0951   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-1021   (the version stamp; sw.js refuses another one)
 var LanternStory = (function(){   // var: after a failed load typeof LanternStory is still safe
   const L = typeof Lantern !== 'undefined' ? Lantern : require('./lantern.js');
 
@@ -42,13 +42,14 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
     FindInfo: { id: str, text: str, picture: optStr },
     Village: { at: int, picture: str, pictureAlt: optStr },
     Finder: { memory: str, stage: int, picture: optStr, pictureAlt: optStr, line: str },
+    Kept: { label: str, words: listOf('string') },
     SagaTitle: { scene: str, choice: str, title: str },
     GearInfo: { id: str, slot: str, virtue: str, rare: ['bool', false], name: str, text: str },
     Book: { title: ['string', ''], prologue: listOf('string', []), stages: listOf('Stage', []), comeback: ['string', ''],
       welcomeBack: ['string', ''], roadGoesOn: ['string', ''], classes: listOf('ClassInfo', []), items: listOf('Item', []),
       memories: listOf('MemoryInfo', []), scenes: listOf('Scene', []), shades: listOf('ShadeInfo', []),
       finds: listOf('FindInfo', []), gear: listOf('GearInfo', []), progress: listOf('Village', []),
-      finder: ['Finder?', null], titles: listOf('SagaTitle', []) },
+      finder: ['Finder?', null], titles: listOf('SagaTitle', []), kept: listOf('Kept', []) },
   };
 
   // For a book without classes: the texts of The Lantern Road.
@@ -300,9 +301,6 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
 
   // Which picture of book.progress stands for so many finished tasks; -1 without one.
   const progress = (book, done) => book.progress.reduce((found, p, i) => p.at <= done ? i : found, -1);
-
-  // Finished tasks over all days [day, order, [[task, virtue]]].
-  const done = days => sum(days.map(d => d[2].length));
 
   const finder = (book, memories, stageNumber) => book.finder !== null && memories.includes(book.finder.memory) &&
     stageNumber >= book.finder.stage;
@@ -912,14 +910,13 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
   const helpersOf = (game, tasks) => helpers(game.strikes.map(r => [r[1], sum(r[2].filter(h => h[2] !== -1).map(h => h[0]))]),
     Object.fromEntries(tasks.map(t => [t.id, t.title])));
 
-  const KEPT = ['companion', 'kept', 'kept2', 'kept3', 'treat'];
-
   // The road so far in a few lines. words: only those the user saved, as they are shown.
-  function summary(game, story, book, said, map){
+  function summary(id, game, story, book, said, map){
     const saved = new Map(story.words);
-    return { days: game.days.filter(d => d[2].length > 0).length, tasks: done(game.days),
+    return Object.assign(L.played(game, id), {
       fallen: story.shades.filter(s => s.fellBy !== null && shadeInfo(book, s.stage)).length, title: title(book, story.choices, said),
-      words: Object.fromEntries(KEPT.filter(k => saved.has(k)).map(k => [k, map[k]])) };
+      kept: said.kept.map(row => ({ label: row.label, words: row.words.filter(k => saved.has(k)).map(k => map[k]) }))
+        .filter(row => row.words.length > 0) });
   }
 
   // The stage of the road scene the hero stands before; after the last one, the last stage.
@@ -1039,14 +1036,14 @@ var LanternStory = (function(){   // var: after a failed load typeof LanternStor
         .map(t => ({ id: t.id, title: t.title, type: t.type, canStrike: canStrike(t) })),
       taskLinks: linkMap(game.taskLinks), fallen: book ? fallenViews(story, said, f, lang) : [],
       finds: book ? findViews(L.packOf(game, id), said) : [],
-      village: (book && said.progress[progress(book, done(game.days))]) || null,
-      summary: book ? summary(game, story, book, said, map) : null },
+      village: (book && said.progress[progress(book, L.played(game, id).tasks)]) || null,
+      summary: book ? summary(id, game, story, book, said, map) : null },
       fedViews(game, book, tasks));
   }
 
   return { load, loadTexts, makeBook, taskTitle, shownWords, CLASSES, art, view, canPlay, countParts, nextStep, openNext, choose, finish, chooseClass, setVow, canVow, setWord,
     linkTag, linkTask, noteDeath, startShade, ally, skillReady, odds, meets, fill, cut,
-    ward, also, helpers, progress, done, finder, title,
+    ward, also, helpers, progress, finder, title,
     SLOTS, GEAR_MAX, PRICE, ATTUNE, TEMPER, LOOKS, price, owned, worn, gearBonus, look, offer, waitingPick, pick, buy, attune, temper,
     wear, setLook, gearView, loadHeroArt, checkHeroArt, heroSvg, heroOf, FACE_BOX, itemSvg };
 })();

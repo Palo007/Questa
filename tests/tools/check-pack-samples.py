@@ -8,7 +8,7 @@ from pathlib import Path
 from PIL import Image
 
 MB = 1048576
-APP_ENGINE = 1
+APP_ENGINE = 2
 
 
 class Fail(Exception):
@@ -203,24 +203,33 @@ SHAPES = {
     'Roll': {'virtue': 'id', 'target': ('i', 6, 12)},
     'Choice': {'id': 'id', 'text': T300, 'requires?': 'Condition', 'lockedHint?': T300, 'roll?': 'Roll', 'result?': 'Outcome',
                'triumph?': 'Outcome', 'cost?': 'Outcome', 'setback?': 'Outcome', 'leans?': 'id'},
-    'Input': {'key': 'id', 'prompt': T300, 'default': T300, 'maxLength?': ('i', 1, 60)},
+    'Input': {'key': 'id', 'prompt': T300, 'default': T300, 'maxLength?': ('i', 1, 60), 'pick?2': 'id'},
+    'Also': {'requires': 'Condition', 'text': ('t', 600)},
     'Scene': {'id': 'id', 'title': T80, 'text': T1200, 'picture?': 'name', 'pictureAlt?': T300, 'inputs?': L('Input', 0, 4),
-              'requires?': 'Condition', 'otherwise?': 'id', 'choices': L('Choice', 1, 6)},
-    'Stage': {'number': ('i', 1, 20), 'title': T80, 'scenes': L('id', 1, 40)},
+              'requires?': 'Condition', 'otherwise?': 'id', 'choices': L('Choice', 1, 6), 'also?2': L('Also', 0, 10), 'show?2': 'id'},
+    'Stage': {'number': ('i', 1, 20), 'title': T80, 'scenes': L('id', 1, 40),
+              'opening?2': 'name', 'openingAlt?2': T300, 'ward?2': 'id'},
     'ClassInfo': {'id': 'id', 'virtue': 'id', 'line': T300, 'fit': T300, 'skill': T300},
     'Item': {'id': 'id', 'name': T80, 'text': T300, 'picture?': 'name'},
-    'Memory': {'id': 'id', 'line': T300},
-    'Shade': {'stage': ('i', 1, 20), 'name': T80, 'picture?': 'name', 'pictureAlt?': T300, 'arrives': T1200, 'falls': T1200},
-    'Find': {'id': 'id', 'text': T300},
+    'Memory': {'id': 'id', 'line': T300, 'picture?2': 'name'},
+    'Shade': {'stage': ('i', 1, 20), 'name': T80, 'picture?': 'name', 'pictureAlt?': T300, 'arrives': T1200, 'falls': T1200,
+              'fallPicture?2': 'name', 'fallPictureAlt?2': T300},
+    'Find': {'id': 'id', 'text': T300, 'picture?2': 'name'},
+    'Village': {'at': ('i', 0, 1000000), 'picture': 'name', 'pictureAlt': T300},
+    'Finder': {'memory': 'id', 'stage': ('i', 1, 20), 'line': T300, 'picture?': 'name', 'pictureAlt?': T300},
+    'SagaTitle': {'scene': 'id', 'choice': 'id', 'title': T80},
+    'Kept': {'label': T80, 'words': L('id', 1, 10)},
     'Gear': {'id': 'id', 'slot': 'id', 'virtue': 'id', 'rare?': 'b', 'name': T80, 'text': T300},
 }
 BOOK = {'title': T80, 'prologue': L('id'), 'stages': L('Stage'), 'scenes': L('Scene'), 'shades': L('Shade'),
         'comeback': 'id', 'welcomeBack': 'id', 'roadGoesOn': 'id', 'classes': L('ClassInfo'), 'items': L('Item'),
         'memories': L('Memory'), 'finds': L('Find'), 'gear': L('Gear')}
+LATER = {'progress': L('Village'), 'finder': 'Finder', 'titles': L('SagaTitle'), 'kept': L('Kept')}   # engine 2
 REQUIRED = ('title', 'prologue', 'stages', 'scenes', 'shades')
 
 
-def shape(v, kind, where):
+def shape(v, kind, where, engine):
+    """'name?' is optional, 'name?2' also needs a package of engine 2."""
     def bad(ok):
         need(ok, 'E_SHAPE', where)
     if kind == 'id':
@@ -236,39 +245,40 @@ def shape(v, kind, where):
     elif isinstance(kind, tuple):
         bad(isinstance(v, list) and kind[2] <= len(v) <= kind[3])
         for i, x in enumerate(v):
-            shape(x, kind[1], '%s[%d]' % (where, i))
+            shape(x, kind[1], '%s[%d]' % (where, i), engine)
     else:
         s = SHAPES[kind]
-        keys = {k.rstrip('?'): (k.endswith('?'), t) for k, t in s.items()}
+        keys = {k.partition('?')[0]: ('?' in k, t) for k, t in s.items() if engine >= 2 or not k.endswith('2')}
         bad(isinstance(v, dict) and set(v) <= set(keys))
         for k, (optional, t) in keys.items():
             if k in v:
-                shape(v[k], t, where + '.' + k)
+                shape(v[k], t, where + '.' + k, engine)
             else:
                 bad(optional)
 
 
-def make_book(parts):
+def make_book(parts, engine):
     book = {}
+    known = dict(BOOK, **LATER) if engine >= 2 else BOOK
     for path, part in parts:
-        need(isinstance(part, dict) and set(part) <= set(BOOK), 'E_SHAPE', path)
+        need(isinstance(part, dict) and set(part) <= set(known), 'E_SHAPE', path)
         for k, v in part.items():
-            shape(v, BOOK[k], path + ':' + k)
-            if isinstance(BOOK[k], tuple) and BOOK[k][0] == 'l':
+            shape(v, known[k], path + ':' + k, engine)
+            if isinstance(known[k], tuple) and known[k][0] == 'l':
                 book.setdefault(k, []).extend(v)
             else:
                 need(k not in book, 'E_SHAPE', k + ' in two files')
                 book[k] = v
     need(all(k in book for k in REQUIRED), 'E_SHAPE', 'missing field')
-    for k in BOOK:
-        if isinstance(BOOK[k], tuple) and BOOK[k][0] == 'l':
+    for k, t in {**BOOK, **LATER}.items():
+        if isinstance(t, tuple) and t[0] == 'l':
             book.setdefault(k, [])
     st = book['stages']   # in order already, nobody sorts them
     need([s['number'] for s in st] == list(range(1, len(st) + 1)) and 1 <= len(st) <= 20, 'E_SHAPE', 'stages')
     need(len(book['scenes']) <= 500 and 1 <= len(book['prologue']) <= 10, 'E_SHAPE', 'counts')
     need(sorted(s['stage'] for s in book['shades']) == list(range(1, len(st) + 1)), 'E_SHAPE', 'one shade per stage')
     need(len(book['gear']) == 0 or 4 <= len(book['gear']) <= 100, 'E_SHAPE', 'gear count')
-    for k, hi in (('finds', 200), ('items', 100), ('memories', 200)):
+    for k, hi in (('finds', 200), ('items', 100), ('memories', 200), ('progress', 20), ('titles', 50), ('kept', 10)):
         need(len(book[k]) <= hi, 'E_SHAPE', k)
     return book
 
@@ -336,6 +346,37 @@ def check_refs(book, files):
     for g in book['gear']:
         bad(g['slot'] in SLOTS and g['virtue'] in VIRTUES, 'gear')
 
+    # CONTRACT-SAGA.md 7.1
+    words = {i['key'] for s in book['scenes'] for i in s.get('inputs', [])}
+
+    def art(o, field, alt=True):
+        if field in o:
+            bad('art/%s.webp' % o[field] in files, field)
+            bad(not alt or field + 'Alt' in o, field + 'Alt')
+    for s in book['stages']:
+        art(s, 'opening')
+        bad(s.get('ward') in words | {None}, 'ward')
+    for s in book['scenes']:
+        bad(all(i.get('pick', 'habits') in ('habits', 'rewards') for i in s.get('inputs', [])), 'pick')
+        bad(s.get('show', 'items') in ('items', 'helpers', 'chronicle'), 'show')
+        for a in s.get('also', []):
+            condition(a['requires'])
+    for s in book['shades']:
+        art(s, 'fallPicture')
+    for x in book['memories'] + book['finds']:
+        art(x, 'picture', alt=False)
+    steps = [p['at'] for p in book['progress']]
+    bad(steps == sorted(set(steps)) and (not steps or steps[0] == 0), 'progress')
+    for p in book['progress']:
+        art(p, 'picture')
+    if 'finder' in book:
+        bad(book['finder']['memory'] in memories and book['finder']['stage'] <= len(book['stages']), 'finder')
+        art(book['finder'], 'picture')
+    ends = [(t['scene'], t['choice']) for t in book['titles']]
+    bad(set(ends) <= {(s['id'], c['id']) for s in book['scenes'] for c in s['choices']} and len(set(ends)) == len(ends), 'titles')
+    kept = [w for k in book['kept'] for w in k['words']]
+    bad(set(kept) <= words and len(set(kept)) == len(kept), 'kept')
+
 
 def all_texts(v):
     if isinstance(v, str):
@@ -364,7 +405,7 @@ def check_play(book):
             bad('{' not in rest, 'brace')
         elif isinstance(v, dict):
             for k, x in v.items():
-                as_is = k in ('stages', 'gear', 'finds', 'inputs', 'skill', 'pictureAlt') or (v is book and k == 'title')
+                as_is = k in ('stages', 'gear', 'finds', 'inputs', 'skill', 'pictureAlt', 'fallPictureAlt', 'titles', 'kept') or (v is book and k == 'title')
                 bad(not as_is or not any('{' in t for t in all_texts(x)), k)
                 braces(x, extra | ({'task'} if k == 'falls' else set()))
         elif isinstance(v, list):
@@ -387,10 +428,12 @@ def english_texts(book, m=None):
         out['manifest/summary'] = (m['summary'], 400, None, 'summary')
     put('book/', book, {'title': 80})
     for s in book['stages']:
-        put('stages/%d/' % s['number'], s, {'title': 80})
+        put('stages/%d/' % s['number'], s, {'title': 80, 'openingAlt': 300})
     for s in book['scenes']:
         at = 'scenes/%s/' % s['id']
         put(at, s, {'title': 80, 'text': 1200, 'pictureAlt': 300})
+        for n, a in enumerate(s.get('also', [])):
+            put('%salso/%d/' % (at, n), a, {'text': 600})
         for i in s.get('inputs', []):
             put('%sinputs/%s/' % (at, i['key']), i, {'prompt': 300, 'default': i.get('maxLength', 40)})
         for c in s['choices']:
@@ -403,7 +446,11 @@ def english_texts(book, m=None):
         for x in book[name]:
             put('%s/%s/' % (name, x['id']), x, limits)
     for x in book['shades']:
-        put('shades/%d/' % x['stage'], x, {'name': 80, 'pictureAlt': 300, 'arrives': 1200, 'falls': 1200})
+        put('shades/%d/' % x['stage'], x, {'name': 80, 'pictureAlt': 300, 'arrives': 1200, 'falls': 1200, 'fallPictureAlt': 300})
+    put('finder/', book.get('finder', {}), {'line': 300, 'pictureAlt': 300})
+    for name, limits in (('progress', {'pictureAlt': 300}), ('titles', {'title': 80}), ('kept', {'label': 80})):
+        for n, x in enumerate(book.get(name, [])):
+            put('%s/%d/' % (name, n), x, limits)
     return out
 
 
@@ -544,7 +591,7 @@ def check(data, installed):
     story = [p for p in order if p.startswith('en/')]
     parsed = {p: strict_json(files[p]) for p in order if p.endswith('.json') and p != 'manifest.json'}
     need(story, 'E_SHAPE', 'no en/ file')
-    book = make_book([(p, parsed[p]) for p in story])
+    book = make_book([(p, parsed[p]) for p in story], m['engine'])
     check_refs(book, files)
     need(m['cover'] in files, 'E_REF', 'cover')
     check_play(book)

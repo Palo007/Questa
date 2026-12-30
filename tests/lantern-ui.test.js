@@ -430,6 +430,7 @@ async function roadLanguage(broken){
   book.progress.forEach((p, i) => put('progress/' + i + '/', p, ['pictureAlt']));
   put('finder/', book.finder, ['pictureAlt', 'line']);
   book.titles.forEach((t, i) => put('titles/' + i + '/', t, ['title']));
+  book.kept.forEach((k, i) => put('kept/' + i + '/', k, ['label']));
   global.fetch = async url => {
     if (url === 'story/files.json') return { ok: true, json: async () => ({ files: list.files.filter(f => f.path !== 'story/sk/text.json').concat({ path: 'story/sk/text.json' }) }) };
     if (url === 'story/sk/text.json') return broken ? { ok: false } : { ok: true, json: async () => ({ v: 1, texts: texts }) };
@@ -483,6 +484,8 @@ async function sagaScreens(){
       // a full day of work gives a spark
       g.days = [[20261224, 0, [['a', 'might'], ['b', 'wit'], ['c', 'might']]]];
       if (patch) patch(s, g);
+      // Every finished task struck in this story, at no Shade.
+      if (!g.strikes.length) g.strikes = g.days.flatMap(d => d[2].map(t => [d[0], t[0], [[1, '0', s.run]]]));
     });
     await reopen();
     if (open) await press('story');
@@ -532,7 +535,7 @@ async function sagaScreens(){
   h.tasks = [{ id: 'a', type: 'habit', title: ownWords }];
   await reopen(); await press('story');
   check('your helpers', shows('Your helpers') && shows(ownWords) && !html().includes('<b>Tea'), text() + helping);
-  await stand('s7_map', true);
+  await stand('s7_map', true, (s, g) => { g.strikes = [[20261224, '', [[1, '0', s.run]]]]; });
   check('... no empty block', !shows('Your helpers'), text());
 
   // ---- the ward
@@ -590,6 +593,55 @@ async function sagaScreens(){
   check('... not when it folds', scrolled.join() === 'howOpen' && !shows('Hide how this works'), scrolled);
   scrolled = null;
   UI.close(); await idle();
+}
+
+// Every story has the tools of The Lantern Road: its own pictures, its own lines, its own count.
+async function toolScreens(){
+  const ID = 'moss-tools', mine = name => parse(dialog()).find(e => e.tag === 'img' && e.getAttribute('data-art') === name &&
+    e.getAttribute('data-pack') === ID);
+  await Packs.clear();
+  disk.data.delete('game'); disk.data.delete('local');
+  h.tasks = [{ id: 't1', type: 'habit', title: 'Read', streak: 0, done: false }]; h.rewards = []; h.events = []; h.yes = true;
+  UI.close(); UI.open(); await idle();
+  await press('stories');
+  await add('good-tools');
+  const book = Packs.books()[ID];
+  check('a story with the tools of engine 2 installs', !!book && book.kept.length === 2, text());
+  await press('play', of(ID));
+  const row = (day, task, target) => [day, task, [[1, target, 0]]];
+  await Store.change(x => {
+    x.game.class = ['Mage', 0, 0];
+    const p = L.packOf(x.game, ID), s = p.story;
+    Object.assign(s, { prologueWalked: book.prologue.length, walked: book.stages[0].scenes.length, open: null, memories: ['LEAF', 'FROG'], items: ['leaf'],
+      words: [['keepsake', 'Marble'], ['reward', 'Cocoa']],
+      shades: [{ stage: 1, health: 5, carried: 5, vow: null, fellBy: 'Read' }] });
+    p.finds = [[L.dayOf(Date.now(), x.game.zone[0]), 'pebble']];
+    x.game.strikes = [row(20261201, 't1', '1'), row(20261202, 't1', '1'), row(20261203, 't1', ID + ':1'), row(20261204, 't1', ID + ':0'),
+      row(20261204, 't2', ID + ':0')].sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1));
+    return x;
+  });
+  await idle(); await reopen();
+  check('its own map opens the stage', !!mine('moss_map') && mine('moss_map').getAttribute('alt') === book.stages[1].openingAlt, html());
+  await press('chronicle');
+  check('three tasks of this story: its garden blooms', !!mine('moss_garden_1') && shows('Finished tasks: 3'), text());
+  check('its own picture of the fallen', !!mine('moss_heap') && mine('moss_heap').getAttribute('alt') === book.shades[0].fallPictureAlt, html());
+  await press('hero');
+  check('its own small picture of a memory', !!mine('moss_leaf'), html());
+
+  // Put away, tasks for another story, back again.
+  await Packs.uninstall(ID); await idle();
+  await Store.change(x => { x.game.strikes.push(row(20261205, 't1', '1'), row(20261206, 't1', '1')); return x; });
+  await reopen();
+  await press('stories'); await add('good-tools');
+  if (find('play', of(ID))) await press('play', of(ID));
+  await press('road'); await press('chronicle');
+  check('back again: where it stood, the other tasks do not count', !!mine('moss_garden_1') && shows('Finished tasks: 3'), text());
+  await Store.change(x => { L.storyOf(x.game, ID).walked = book.stages.flatMap(s => s.scenes).length; return x; });
+  await reopen(); await press('chronicle');
+  check('at the end its own lines with the saved words', ['Your road so far', 'Days on the road: 2', 'In your pocket', 'Marble', 'Good company', 'Cocoa'].every(shows) &&
+    !shows('Your small light'), text());
+  UI.close(); await idle();
+  await Packs.clear();
 }
 
 async function storyScreens(){
@@ -1370,6 +1422,7 @@ async function storyScreens(){
   await roadLanguage(false);
   await roadLanguage(true);
   await sagaScreens();
+  await toolScreens();
 
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.log('[FAIL] crash -- ' + e.stack); process.exit(1); });

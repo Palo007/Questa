@@ -11,7 +11,7 @@ ref = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ref)
 WEB = HERE.parents[1]
 SAMPLES = WEB / 'tests/fixtures/lantern/samples'
-TARGETS = [WEB / 'tests/fixtures/lantern', WEB.parent / 'wt-packs-android/app/src/test/resources/lantern']
+TARGETS = [WEB / 'tests/fixtures/lantern', WEB.parent / 'Questa-Android/app/src/test/resources/lantern']
 
 
 def pick(name, choice, device, has, out):
@@ -64,7 +64,7 @@ def shown(file, lang):
     data = (SAMPLES / file).read_bytes()
     files = ref.read_zip(data)
     m = json.loads(files['manifest.json'])
-    book = ref.make_book([(p, json.loads(files[p])) for p in sorted(files) if p.startswith('en/')])
+    book = ref.make_book([(p, json.loads(files[p])) for p in sorted(files) if p.startswith('en/')], m['engine'])
     texts = json.loads(files[lang + '/text.json'])['texts']
     assert ref.check_language({'v': 1, 'texts': texts}, book, m)
     return {'file': file, 'lang': lang, 'title': texts['manifest/title'], 'summary': texts['manifest/summary'],

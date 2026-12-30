@@ -1,6 +1,6 @@
 // ============================================================================
 // lantern-pack-store.js - keeps the files of story packages on this device
-// build: v2026.12.30-0951   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-1021   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // CONTRACT-PACKAGES.md 5. The files of a package are in the cache lantern-pack-<id>-<version>. The pointer,
 // key "packs" beside the game, says which of them count: {id: {version, manifestSha}}. Never synced.
@@ -9,7 +9,7 @@
 //   E_GAME   the files were fine, but the game could not be saved or read
 // The Lantern Road has no files here.
 var LanternPackStore = (function(){   // var: after a failed load typeof LanternPackStore is still safe
-  const ENGINE = 1;           // what packages may ask for
+  const ENGINE = 2;           // what packages may ask for
   const ROAD = 'lantern-road';
   const DB_NAME = 'questa-lantern', STORE = 'kv', KEY = 'packs';   // the database belongs to lantern-store.js
   const PREFIX = 'lantern-pack-';     // never "questa-": sw.js deletes those

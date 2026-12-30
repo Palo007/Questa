@@ -325,7 +325,7 @@
    "name": "newer-format",
    "file": "newer-format.questapack",
    "row": 10,
-   "rowText": "format 2; engine 2",
+   "rowText": "format 2; engine 3",
    "expect": "E_NEWER",
    "after": [],
    "why": "format 2"
@@ -334,10 +334,10 @@
    "name": "newer-engine",
    "file": "newer-engine.questapack",
    "row": 10,
-   "rowText": "format 2; engine 2",
+   "rowText": "format 2; engine 3",
    "expect": "E_NEWER",
    "after": [],
-   "why": "engine 2"
+   "why": "engine 3"
   },
   {
    "name": "id-lantern-road",
@@ -873,6 +873,357 @@
    "expect": "E_JSON",
    "after": [],
    "why": "the key v stands twice in sk/text.json"
+  },
+  {
+   "name": "good-tools",
+   "file": "good-tools.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "installs",
+   "after": [],
+   "why": "every field of engine 2 once"
+  },
+  {
+   "name": "good-tools-sk",
+   "file": "good-tools-sk.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "installs",
+   "after": [],
+   "why": "the same in Slovak"
+  },
+  {
+   "name": "tools-lang-kept",
+   "file": "tools-lang-kept.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "the label of a kept row is missing"
+  },
+  {
+   "name": "tools-lang-also",
+   "file": "tools-lang-also.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_LANG",
+   "after": [],
+   "why": "an also text of 601 characters"
+  },
+  {
+   "name": "tools-engine-1",
+   "file": "tools-engine-1.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_SHAPE",
+   "after": [],
+   "why": "the new fields, but engine 1"
+  },
+  {
+   "name": "tools-engine-1-progress",
+   "file": "tools-engine-1-progress.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_SHAPE",
+   "after": [],
+   "why": "progress alone, engine 1"
+  },
+  {
+   "name": "tools-engine-1-finder",
+   "file": "tools-engine-1-finder.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_SHAPE",
+   "after": [],
+   "why": "finder alone, engine 1"
+  },
+  {
+   "name": "tools-engine-1-titles",
+   "file": "tools-engine-1-titles.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_SHAPE",
+   "after": [],
+   "why": "titles alone, engine 1"
+  },
+  {
+   "name": "tools-engine-1-kept",
+   "file": "tools-engine-1-kept.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_SHAPE",
+   "after": [],
+   "why": "kept alone, engine 1"
+  },
+  {
+   "name": "tools-engine-1-show",
+   "file": "tools-engine-1-show.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_SHAPE",
+   "after": [],
+   "why": "show alone, engine 1"
+  },
+  {
+   "name": "tools-engine-2-plain",
+   "file": "tools-engine-2-plain.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "installs",
+   "after": [],
+   "why": "engine 2 without a new field"
+  },
+  {
+   "name": "tools-also-open",
+   "file": "tools-also-open.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_SHAPE",
+   "after": [],
+   "why": "an also without requires"
+  },
+  {
+   "name": "tools-also-eleven",
+   "file": "tools-also-eleven.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_SHAPE",
+   "after": [],
+   "why": "eleven also texts"
+  },
+  {
+   "name": "tools-at-text",
+   "file": "tools-at-text.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_SHAPE",
+   "after": [],
+   "why": "at is a text"
+  },
+  {
+   "name": "tools-kept-empty",
+   "file": "tools-kept-empty.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_SHAPE",
+   "after": [],
+   "why": "a kept row without words"
+  },
+  {
+   "name": "tools-many-kept",
+   "file": "tools-many-kept.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_SHAPE",
+   "after": [],
+   "why": "eleven kept rows"
+  },
+  {
+   "name": "tools-opening-no-alt",
+   "file": "tools-opening-no-alt.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_REF",
+   "after": [],
+   "why": "opening without openingAlt"
+  },
+  {
+   "name": "tools-opening-gone",
+   "file": "tools-opening-gone.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_REF",
+   "after": [],
+   "why": "the opening picture is not in the package"
+  },
+  {
+   "name": "tools-ward",
+   "file": "tools-ward.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_REF",
+   "after": [],
+   "why": "ward is no input of the story"
+  },
+  {
+   "name": "tools-pick",
+   "file": "tools-pick.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_REF",
+   "after": [],
+   "why": "pick is todos"
+  },
+  {
+   "name": "tools-show",
+   "file": "tools-show.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_REF",
+   "after": [],
+   "why": "show is map"
+  },
+  {
+   "name": "tools-also-memory",
+   "file": "tools-also-memory.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_REF",
+   "after": [],
+   "why": "an also asks for an unknown memory"
+  },
+  {
+   "name": "tools-fall-no-alt",
+   "file": "tools-fall-no-alt.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_REF",
+   "after": [],
+   "why": "fallPicture without fallPictureAlt"
+  },
+  {
+   "name": "tools-memory-picture",
+   "file": "tools-memory-picture.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_REF",
+   "after": [],
+   "why": "the picture of a memory is missing"
+  },
+  {
+   "name": "tools-find-picture",
+   "file": "tools-find-picture.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_REF",
+   "after": [],
+   "why": "the picture of a find is missing"
+  },
+  {
+   "name": "tools-progress-start",
+   "file": "tools-progress-start.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_REF",
+   "after": [],
+   "why": "progress starts at 1"
+  },
+  {
+   "name": "tools-progress-same",
+   "file": "tools-progress-same.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_REF",
+   "after": [],
+   "why": "two pictures at 0"
+  },
+  {
+   "name": "tools-finder-memory",
+   "file": "tools-finder-memory.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_REF",
+   "after": [],
+   "why": "the finder has an unknown memory"
+  },
+  {
+   "name": "tools-finder-stage",
+   "file": "tools-finder-stage.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_REF",
+   "after": [],
+   "why": "the finder starts in stage 3 of 2"
+  },
+  {
+   "name": "tools-finder-no-alt",
+   "file": "tools-finder-no-alt.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_REF",
+   "after": [],
+   "why": "the finder picture has no text"
+  },
+  {
+   "name": "tools-title-choice",
+   "file": "tools-title-choice.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_REF",
+   "after": [],
+   "why": "a title for a choice of another scene"
+  },
+  {
+   "name": "tools-title-twice",
+   "file": "tools-title-twice.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_REF",
+   "after": [],
+   "why": "two titles for one choice"
+  },
+  {
+   "name": "tools-kept-word",
+   "file": "tools-kept-word.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_REF",
+   "after": [],
+   "why": "kept names a word nobody asks for"
+  },
+  {
+   "name": "tools-kept-twice",
+   "file": "tools-kept-twice.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_REF",
+   "after": [],
+   "why": "a word stands in two kept rows"
+  },
+  {
+   "name": "tools-also-brace",
+   "file": "tools-also-brace.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_PLAY",
+   "after": [],
+   "why": "{nobody} in an also"
+  },
+  {
+   "name": "tools-finder-brace",
+   "file": "tools-finder-brace.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_PLAY",
+   "after": [],
+   "why": "{nobody} in the line of the finder"
+  },
+  {
+   "name": "tools-title-brace",
+   "file": "tools-title-brace.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_PLAY",
+   "after": [],
+   "why": "a title has {keepsake}: shown as it is"
+  },
+  {
+   "name": "tools-kept-brace",
+   "file": "tools-kept-brace.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_PLAY",
+   "after": [],
+   "why": "a label has {keepsake}: shown as it is"
+  },
+  {
+   "name": "tools-fall-brace",
+   "file": "tools-fall-brace.questapack",
+   "row": 22,
+   "rowText": "story tools of engine 2",
+   "expect": "E_PLAY",
+   "after": [],
+   "why": "fallPictureAlt has {keepsake}: shown as it is"
   }
  ]
 }

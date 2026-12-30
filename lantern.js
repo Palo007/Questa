@@ -1,6 +1,6 @@
 // ============================================================================
 // lantern.js - the rules of the shared story game (no DOM, no storage, no clock)
-// build: v2026.12.30-0951   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-1021   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // The Android app has the same rules in Kotlin; tests/fixtures/lantern keeps both equal.
 var Lantern = (function(){   // var: after a failed load typeof Lantern is still safe
@@ -1025,6 +1025,13 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
     return used > 0;
   }
 
+  // What was finished while this story was the active one, in its present run: {days, tasks}, a task once a day.
+  function played(game, id){
+    const story = storyOf(game, id);
+    const rows = story ? game.strikes.filter(r => r[1] !== '' && r[2].some(h => h[2] === story.run && splitRef(h[1])[0] === id)) : [];
+    return { days: new Set(rows.map(r => r[0])).size, tasks: rows.length };
+  }
+
   // The title of what felled the Shade.
   function felledBy(game, id, shade, events, added){
     let total = liveDamage(game, id, shade.stage) - sum(added.map(x => x.strikes));
@@ -1072,7 +1079,7 @@ var Lantern = (function(){   // var: after a failed load typeof Lantern is still
   }
 
   return { LANTERN_ROAD, CONTENT, SLOTS, parse, parseFile, canon, same, newGame, started, merge, compareProgress, progress, rebirth, replaceGame, raise,
-    packOf, storyOf, activePack, ref, splitRef, damage: liveDamage, install, uninstall, activate, forget, restartStory,
+    packOf, storyOf, activePack, ref, splitRef, damage: liveDamage, played, install, uninstall, activate, forget, restartStory,
     count, embersOf, earned, spent, balance, virtues,
     dice, rank, tier, odds, dayOf, dayStamp, missedDays, shadeHealth, legacyToGame };
 })();

@@ -12,7 +12,7 @@ from PIL import Image
 WEB = Path(__file__).resolve().parents[2]
 OUT = WEB / 'tests/fixtures/lantern/samples'
 SK = json.loads((Path(__file__).resolve().parent / 'moss-sk.json').read_text('utf-8'))   # Slovak texts of moss v2
-ANDROID = WEB.parent / 'wt-packs-android/app/src/test/resources/lantern/samples'
+ANDROID = WEB.parent / 'Questa-Android/app/src/test/resources/lantern/samples'
 DOS_TIME, DOS_DATE = 0, (2026 - 1980) << 9 | 1 << 5 | 1
 
 
@@ -224,6 +224,59 @@ def v2_pack():
     return p
 
 
+def tools_pack():
+    """Every field that needs engine 2 (CONTRACT-SAGA.md 7.1)."""
+    p = v2_pack()
+    p['manifest'].update(id='moss-tools', version=1, content=1, engine=2)
+    b = p['book']
+    scene = {s['id']: s for s in b['scenes']}
+    b['memories'] = [{'id': 'LEAF', 'line': 'You keep a dry leaf.', 'picture': 'moss_leaf'}, {'id': 'FROG', 'line': 'A frog walks with you.'}]
+    b['items'] = [{'id': 'leaf', 'name': 'Dry Leaf', 'text': 'It still smells of summer.'}]
+    b['finds'] = [{'id': 'pebble', 'text': 'A round pebble.', 'picture': 'moss_leaf'}, {'id': 'feather', 'text': 'A grey feather.'}]
+    scene['s1_hollow']['choices'][0]['result'].update(memories=['LEAF'], items=['leaf'])
+    scene['s1_well']['choices'][0]['result'].update(memories=['FROG'])
+    scene['p1']['inputs'] += [{'key': 'helper', 'prompt': 'What helps you?', 'default': 'a short walk', 'pick': 'habits'},
+                              {'key': 'reward', 'prompt': 'What do you promise yourself?', 'default': 'tea', 'pick': 'rewards'}]
+    b['stages'][0].update(opening='moss_map', openingAlt='A map of the stair, one lamp lit')
+    b['stages'][1].update(opening='moss_map', openingAlt='A map of the stair, two lamps lit', ward='helper')
+    scene['s2_ferns'].update(show='helpers', also=[
+        {'requires': {'memory': 'LEAF'}, 'text': 'The leaf from the {keepsake} days rustles in your pocket.'},
+        {'requires': {'notMemory': 'LEAF'}, 'text': 'Your pocket is empty.'},
+        {'requires': {'virtue': 'grit', 'min': 1}, 'text': 'Your legs know the way.'}])
+    scene['s2_ferns']['choices'].insert(0, choice('part', 'Part them', roll={'virtue': 'grit', 'target': 8},
+        triumph={'text': 'They bow.'}, cost={'text': 'They bow, and drip.'}, setback={'text': 'They stay. You go round.'}))
+    scene['s2_bench']['show'] = 'chronicle'
+    scene['s1_top']['show'] = 'items'
+    b['shades'][0].update(fallPicture='moss_heap', fallPictureAlt='A harmless green heap')
+    b['progress'] = [{'at': 0, 'picture': 'moss_garden_0', 'pictureAlt': 'A bare garden'},
+                     {'at': 3, 'picture': 'moss_garden_1', 'pictureAlt': 'A garden in bloom'}]
+    b['finder'] = {'memory': 'FROG', 'stage': 2, 'picture': 'moss_heap', 'pictureAlt': 'A frog with a parcel', 'line': 'The frog brings something for your {keepsake}:'}
+    b['titles'] = [{'scene': 's2_bench', 'choice': 'rest', 'title': 'The One Who Sat'}, {'scene': 's2_bench', 'choice': 'pass', 'title': 'The One Who Waved'}]
+    b['kept'] = [{'label': 'In your pocket', 'words': ['keepsake']}, {'label': 'Good company', 'words': ['helper', 'reward']}]
+    for n, name in enumerate(('moss_leaf', 'moss_map', 'moss_heap', 'moss_garden_0', 'moss_garden_1')):
+        p['art']['art/%s.webp' % name] = webp(48, 32, (60 + 30 * n, 120, 60), (40, 60 + 20 * n, 40))
+    return p
+
+
+# What the texts above add to those of v2_pack.
+TOOLS_SK = {
+    'memories/LEAF/line': 'Nechávaš si suchý list.', 'memories/FROG/line': 'Ide s tebou žaba.',
+    'items/leaf/name': 'Suchý list', 'items/leaf/text': 'Ešte vonia letom.',
+    'finds/pebble/text': 'Okrúhly kamienok.', 'finds/feather/text': 'Sivé pierko.',
+    'scenes/p1/inputs/helper/prompt': 'Čo ti pomáha?', 'scenes/p1/inputs/helper/default': 'krátka prechádzka',
+    'scenes/p1/inputs/reward/prompt': 'Čo si sľúbiš?', 'scenes/p1/inputs/reward/default': 'čaj',
+    'stages/1/openingAlt': 'Mapa schodov, svieti jedna lampa', 'stages/2/openingAlt': 'Mapa schodov, svietia dve lampy',
+    'scenes/s2_ferns/also/0/text': 'Vo vrecku šuchoce list. {keepsake} je pri ňom.',
+    'scenes/s2_ferns/also/1/text': 'Vrecko máš prázdne.', 'scenes/s2_ferns/also/2/text': 'Nohy poznajú cestu.',
+    'scenes/s2_ferns/choices/part/text': 'Rozhrň ich', 'scenes/s2_ferns/choices/part/triumph/text': 'Uklonia sa.',
+    'scenes/s2_ferns/choices/part/cost/text': 'Uklonia sa a kvapkajú.', 'scenes/s2_ferns/choices/part/setback/text': 'Zostanú. Obídeš ich.',
+    'shades/1/fallPictureAlt': 'Neškodná zelená kôpka',
+    'progress/0/pictureAlt': 'Holá záhrada', 'progress/1/pictureAlt': 'Rozkvitnutá záhrada',
+    'finder/pictureAlt': 'Žaba s balíčkom', 'finder/line': 'Žaba niečo priniesla, {keepsake} sa poteší:',
+    'titles/0/title': 'Kto si sadol', 'titles/1/title': 'Kto zamával',
+    'kept/0/label': 'Vo vrecku', 'kept/1/label': 'Dobrá spoločnosť'}
+
+
 def files_of(p):
     """name -> bytes of everything but the manifest, in path order."""
     f = {'CREDITS.md': p['credits'], 'en/book.json': j(p['book']), 'en/gear.json': j(p['gear'])}
@@ -262,9 +315,9 @@ def changed(fn, base=base_pack):
 ROWS = [
     'good-moss', 'good-moss-v2; good-moss-v3', 'moss again; v1 over v2; other bytes; v3 gear id; v3 new scene',
     'broken zip', 'deflated by a normal zip tool', 'paths', 'two en/book.json', 'size limits',
-    'manifest: missing, BOM, key twice, depth', 'format 2; engine 2', 'bad id', 'licence; accent',
+    'manifest: missing, BOM, key twice, depth', 'format 2; engine 3', 'bad id', 'licence; accent',
     'files list and hashes', 'shape', 'references', 'play', 'awkward ids', 'hero.json', 'pictures', 'html as text',
-    'other languages']
+    'other languages', 'story tools of engine 2']
 
 samples, packages = [], {}
 
@@ -389,7 +442,7 @@ def build():
         mod(row, name, expect, why, lambda p: p['manifest'].update(**kw))
 
     man(10, 'newer-format', 'E_NEWER', 'format 2', format=2)
-    man(10, 'newer-engine', 'E_NEWER', 'engine 2', engine=2)
+    man(10, 'newer-engine', 'E_NEWER', 'engine 3', engine=3)
     man(11, 'id-lantern-road', 'E_ID', 'the built-in id', id='lantern-road')
     man(11, 'id-capital', 'E_ID', 'capital letter', id='Moss')
     man(11, 'id-short', 'E_ID', 'only 2 characters', id='ab')
@@ -550,6 +603,57 @@ def build():
     f = files_of(p)
     f['sk/text.json'] = f['sk/text.json'].replace(b' "v": 1,', b' "v": 1,\n "v": 1,', 1)
     add(21, 'lang-key-twice', 'E_JSON', 'the key v stands twice in sk/text.json', pack(p, files=f))
+
+    # ---- the story tools
+    add(22, 'good-tools', 'installs', 'every field of engine 2 once', pack(tools_pack()))
+
+    def tools(name, expect, why, fn):
+        def edit(p):
+            fn(p, p['book'], {s['id']: s for s in p['book']['scenes']})
+        add(22, name, expect, why, pack(changed(edit, tools_pack)))
+
+    def slovak(p):
+        p['manifest']['languages'] = ['en', 'sk']
+        p['langs'] = {'sk': {'v': 1, 'texts': dict(sorted({**SK, **TOOLS_SK}.items()))}}
+        return p['langs']['sk']['texts']
+    tools('good-tools-sk', 'installs', 'the same in Slovak', lambda p, b, s: slovak(p))
+    tools('tools-lang-kept', 'E_LANG', 'the label of a kept row is missing', lambda p, b, s: slovak(p).pop('kept/1/label'))
+    tools('tools-lang-also', 'E_LANG', 'an also text of 601 characters', lambda p, b, s: slovak(p).update({'scenes/s2_ferns/also/1/text': 'x' * 601}))
+    tools('tools-engine-1', 'E_SHAPE', 'the new fields, but engine 1', lambda p, b, s: p['manifest'].update(engine=1))
+    for field in ('progress', 'finder', 'titles', 'kept'):
+        def only(p, field=field):
+            p['book'][field] = tools_pack()['book'][field]
+        add(22, 'tools-engine-1-' + field, 'E_SHAPE', field + ' alone, engine 1', pack(changed(only)))
+    mod(22, 'tools-engine-1-show', 'E_SHAPE', 'show alone, engine 1', lambda p: scene(p, 3).update(show='items'))
+    mod(22, 'tools-engine-2-plain', 'installs', 'engine 2 without a new field', lambda p: p['manifest'].update(id='moss-two', engine=2))
+    tools('tools-also-open', 'E_SHAPE', 'an also without requires', lambda p, b, s: s['s2_ferns']['also'][0].pop('requires'))
+    tools('tools-also-eleven', 'E_SHAPE', 'eleven also texts', lambda p, b, s: s['s2_ferns'].update(also=[s['s2_ferns']['also'][1]] * 11))
+    tools('tools-at-text', 'E_SHAPE', 'at is a text', lambda p, b, s: b['progress'][1].update(at='3'))
+    tools('tools-kept-empty', 'E_SHAPE', 'a kept row without words', lambda p, b, s: b['kept'][0].update(words=[]))
+    tools('tools-many-kept', 'E_SHAPE', 'eleven kept rows', lambda p, b, s: b.update(kept=[b['kept'][0]] * 11))
+    tools('tools-opening-no-alt', 'E_REF', 'opening without openingAlt', lambda p, b, s: b['stages'][0].pop('openingAlt'))
+    tools('tools-opening-gone', 'E_REF', 'the opening picture is not in the package', lambda p, b, s: p['art'].pop('art/moss_map.webp'))
+    tools('tools-ward', 'E_REF', 'ward is no input of the story', lambda p, b, s: b['stages'][1].update(ward='shield'))
+    tools('tools-pick', 'E_REF', 'pick is todos', lambda p, b, s: s['p1']['inputs'][1].update(pick='todos'))
+    tools('tools-show', 'E_REF', 'show is map', lambda p, b, s: s['s1_top'].update(show='map'))
+    tools('tools-also-memory', 'E_REF', 'an also asks for an unknown memory', lambda p, b, s: s['s2_ferns']['also'][0].update(requires={'memory': 'OWL'}))
+    tools('tools-fall-no-alt', 'E_REF', 'fallPicture without fallPictureAlt', lambda p, b, s: b['shades'][0].pop('fallPictureAlt'))
+    tools('tools-memory-picture', 'E_REF', 'the picture of a memory is missing', lambda p, b, s: b['memories'][0].update(picture='moss_owl'))
+    tools('tools-find-picture', 'E_REF', 'the picture of a find is missing', lambda p, b, s: b['finds'][0].update(picture='moss_owl'))
+    tools('tools-progress-start', 'E_REF', 'progress starts at 1', lambda p, b, s: b['progress'][0].update(at=1))
+    tools('tools-progress-same', 'E_REF', 'two pictures at 0', lambda p, b, s: b['progress'][1].update(at=0))
+    tools('tools-finder-memory', 'E_REF', 'the finder has an unknown memory', lambda p, b, s: b['finder'].update(memory='OWL'))
+    tools('tools-finder-stage', 'E_REF', 'the finder starts in stage 3 of 2', lambda p, b, s: b['finder'].update(stage=3))
+    tools('tools-finder-no-alt', 'E_REF', 'the finder picture has no text', lambda p, b, s: b['finder'].pop('pictureAlt'))
+    tools('tools-title-choice', 'E_REF', 'a title for a choice of another scene', lambda p, b, s: b['titles'][0].update(choice='brush'))
+    tools('tools-title-twice', 'E_REF', 'two titles for one choice', lambda p, b, s: b['titles'][1].update(choice='rest'))
+    tools('tools-kept-word', 'E_REF', 'kept names a word nobody asks for', lambda p, b, s: b['kept'][0].update(words=['shield']))
+    tools('tools-kept-twice', 'E_REF', 'a word stands in two kept rows', lambda p, b, s: b['kept'][1].update(words=['helper', 'keepsake']))
+    tools('tools-also-brace', 'E_PLAY', '{nobody} in an also', lambda p, b, s: s['s2_ferns']['also'][1].update(text='Hello {nobody}.'))
+    tools('tools-finder-brace', 'E_PLAY', '{nobody} in the line of the finder', lambda p, b, s: b['finder'].update(line='For {nobody}:'))
+    tools('tools-title-brace', 'E_PLAY', 'a title has {keepsake}: shown as it is', lambda p, b, s: b['titles'][0].update(title='The {keepsake}'))
+    tools('tools-kept-brace', 'E_PLAY', 'a label has {keepsake}: shown as it is', lambda p, b, s: b['kept'][0].update(label='The {keepsake}'))
+    tools('tools-fall-brace', 'E_PLAY', 'fallPictureAlt has {keepsake}: shown as it is', lambda p, b, s: b['shades'][0].update(fallPictureAlt='A {keepsake}'))
 
 
 README = """# Sample story packages (CONTRACT-PACKAGES.md 6.2)

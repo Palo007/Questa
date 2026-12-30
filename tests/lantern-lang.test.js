@@ -55,6 +55,7 @@ function english(){
   parts.flatMap(p => p.progress || []).forEach((p, i) => put('progress/' + i + '/', p, ['pictureAlt']));
   put('finder/', (parts.find(p => p.finder) || {}).finder, ['pictureAlt', 'line']);
   all('titles').forEach((t, i) => put('titles/' + i + '/', t, ['title']));
+  all('kept').forEach((k, i) => put('kept/' + i + '/', k, ['label']));
   return out;
 }
 

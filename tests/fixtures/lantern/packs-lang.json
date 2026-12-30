@@ -595,7 +595,10 @@
     "classes": [],
     "items": [],
     "memories": [],
-    "finds": []
+    "finds": [],
+    "progress": [],
+    "titles": [],
+    "kept": []
    }
   },
   {
@@ -853,7 +856,10 @@
     "classes": [],
     "items": [],
     "memories": [],
-    "finds": []
+    "finds": [],
+    "progress": [],
+    "titles": [],
+    "kept": []
    }
   }
  ]

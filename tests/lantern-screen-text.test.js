@@ -166,7 +166,12 @@ function tap(act, match){
   if (!el) throw new Error('no button ' + act + ' in: ' + text().replace(/\n+/g, ' | '));
   dialog().listeners.click({ target: el });
 }
-const press = async (act, match) => { tap(act, match); await idle(); };
+// The list of stories has no tabs: a check that wants a page of the story goes back into it first.
+const press = async (act, match) => {
+  if (['road', 'gear'].includes(act) && !find(act, match)){ UI.open('road'); await idle(); }
+  if (act !== 'road' || match || find('road')) tap(act, match);
+  await idle();
+};
 const stored = () => L.parse(disk.data.get('game')).game;
 const tale = (g = stored()) => L.storyOf(g, L.activePack(g));   // the story that is played
 const gearOf = (id = ROAD) => L.packOf(stored(), id).gear;
@@ -241,7 +246,7 @@ const ownText = () => unescape(html().replace(/<(p|span|h3)\b[^>]* lang="en"[^>]
 function slovak(name, ...parts){
   const all = ownText() + '\n' + spoken(), left = ENGLISH.exec(all);
   const gone = parts.filter(p => !all.includes(p));
-  check(name, !gone.length && !left && html().startsWith('<div class="lt-page" lang="sk">'),
+  check(name, !gone.length && !left && /^<div class="lt-page( lt-tabbed)?" lang="sk">/.test(html()),
     left ? 'English: ' + all.slice(Math.max(0, left.index - 80), left.index + 80) : JSON.stringify(gone) + all.replace(/\n+/g, ' | '));
 }
 
@@ -252,7 +257,7 @@ async function pages(){
   h.tasks = [{ id: 't1', type: 'daily', title: 'Beh', streak: 9, done: false }];
   h.gold = 1000;
   UI.open(); await idle();
-  slovak('before the first game', 'Tvoje úlohy môžu rozsvietiť cestu', 'Cesta na teba počká', 'Začať', 'Príbehy');
+  slovak('before the first game', 'Tvoje úlohy môžu rozsvietiť cestu', 'Cesta na teba počká', 'Začať', 'Všetky príbehy');
   await press('howOpen');
   slovak('how it works', 'Tvoje úlohy osvetľujú túto cestu', 'Jednorazová úloha: 3 údery', 'Skryť, ako to funguje');
   await press('howOpen');
@@ -289,13 +294,6 @@ async function pages(){
   await press('fold', e => e.getAttribute('data-part') === 'about');
   slovak('the stories', 'Tento príbeh práve hráš.', 'Jazyk', 'Pre celú aplikáciu aj príbehy, iba v tomto zariadení.',
     'Je súčasťou Questy.', 'Nainštalovať príbeh zo súboru', 'O príbehu');
-  h.questions.length = 0; h.yes = false;
-  await press('fold', e => e.getAttribute('data-part') === 'manage');
-  await press('uninstall');
-  check('a question in Slovak', JSON.stringify(h.questions[0]) === JSON.stringify(['Odinštalovať príbeh? Cesta lampášov',
-    SK['The story and its gear go from all your devices.\n\nYour place, gear and finds are remembered. They come back when you install it again.'],
-    'Odinštalovať']), JSON.stringify(h.questions));
-  h.yes = true;
 
   const shown = [1, 2, 5].map(n => UI.trn('{n} spark', '{n} sparks', { n }, ROAD));
   check('the forms of 1, 2 and 5', shown.join() === '1 iskra,2 iskry,5 iskier', shown);
@@ -337,7 +335,14 @@ async function packages(){
     UI.trn('{n} spark', '{n} sparks', { n: 2 }, 'moss'));
 
   await press('stories');
-  await press('uninstall', of(ROAD));
+  h.questions.length = 0; h.yes = false;
+  await press('uninstall', of('moss'));
+  check('a question in Slovak', JSON.stringify(h.questions[0]) === JSON.stringify(['Odinštalovať príbeh? The Moss Stair',
+    SK['The story and its gear go from all your devices.\n\nYour place, gear and finds are remembered. They come back when you install it again.'],
+    'Odinštalovať']), JSON.stringify(h.questions));
+  h.yes = true;
+  await Packs.uninstall(ROAD); await idle();   // the built-in story has no button for it
+  await reopen(); await press('stories');
   check('no story in Slovak, Slovak screens: the choice stays', shows('Moss') && find('storyLang', e => e.getAttribute('data-code') === 'en') &&
     find('storyLang', e => e.getAttribute('data-code') === 'sk'), text());
   await press('fold', e => e.getAttribute('data-part') === 'about' && e.getAttribute('data-pack') === 'moss');
@@ -368,7 +373,7 @@ async function noTexts(){
   fresh.open();
   for (let i = 0; i < 8; i++){ await fresh.settled(); await queue; await new Promise(r => setImmediate(r)); }
   console.warn = warn;
-  check('sk.json does not load: English screens', shows('Gear') && shows('Stories') && html().startsWith('<div class="lt-page"><div') &&
+  check('sk.json does not load: English screens', shows('Gear') && shows('All stories') && /^<div class="lt-page( lt-tabbed)?"><div/.test(html()) &&
     fresh.tr('Back') === 'Back', text());
   fresh.close();
 }

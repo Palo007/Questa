@@ -1,6 +1,6 @@
 // ============================================================================
 // lantern-pack-store.js - keeps the files of story packages on this device
-// build: v2026.12.30-0941   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-0947   (the version stamp; sw.js refuses another one)
 // ============================================================================
 // CONTRACT-PACKAGES.md 5. The files of a package are in the cache lantern-pack-<id>-<version>. The pointer,
 // key "packs" beside the game, says which of them count: {id: {version, manifestSha}}. Never synced.

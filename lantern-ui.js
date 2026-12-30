@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.30-0941   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-0947   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');
@@ -415,25 +415,32 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
 
   const fold = (label, act, open, data) => button(label, act, data, ' aria-expanded="' + open + '"');
 
-  function lookChoice(key, value, on){
-    const colors = heroArt && (key === 'skin' || key === 'haircolor') ? heroArt.colors[key][value][0] : null;
-    const none = key === 'hair' && value === 0, label = none ? tr('None') : String(value), look = tr(LOOK_LABEL[key]);
+  // The face alone, near enough to tell the five apart.
+  const CLOSE_BOX = [66, 41, 68, 68];
+
+  // Each choice is the head of the hero with that one thing changed, without a hat; until the drawing is here its number.
+  // A hero without hair borrows the first hair to show the colours on.
+  function lookChoice(key, value, look, cls){
+    const shown = Object.assign({}, look, key === 'haircolor' && look.hair === 0 ? { hair: 1 } : {}, { [key]: value });
+    const head = Story.heroSvg(art, { look: shown, cls: cls, worn: {} }, '', 'lt-face', key === 'face' ? CLOSE_BOX : Story.FACE_BOX);
+    const on = look[key] === value;
+    const none = key === 'hair' && value === 0, label = none ? tr('None') : String(value), what = tr(LOOK_LABEL[key]);
     // The English is read as "Skin: 3"; a translation says it with the number of looks.
-    const spoken = none ? tr('{look}: None', { look: look }) : uiLang() === 'en' ? look + ': ' + label
-      : tr('{look} {value} of {last}', { look: look, value: value, last: Story.LOOKS[key].max });
+    const spoken = none ? tr('{look}: None', { look: what }) : uiLang() === 'en' ? what + ': ' + label
+      : tr('{look} {value} of {last}', { look: what, value: value, last: Story.LOOKS[key].max });
     return '<button type="button" class="lt-btn" data-act="look" data-look="' + key + '" data-value="' + value +
       '" data-key="look:' + key + '/' + value + '" aria-pressed="' + on + '" aria-label="' +
       esc(spoken) + '">' +
-      (colors ? '<span class="lt-swatch" style="background:' + colors + '"></span> ' : '') + esc(label) + '</button>';
+      (head || esc(label)) + '</button>';
   }
 
-  function lookPart(look){
+  function lookPart(look, cls){
     let out = fold(tr('Change your look'), 'lookOpen', ui.lookOpen);
     if (!ui.lookOpen) return out;
     for (const [key, range] of Object.entries(Story.LOOKS)){
       let choices = '';
-      for (let value = range.min; value <= range.max; value++) choices += lookChoice(key, value, look[key] === value);
-      out += note(tr(LOOK_LABEL[key])) + '<div class="lt-row" role="group" aria-label="' + esc(tr(LOOK_LABEL[key])) + '">' +
+      for (let value = range.min; value <= range.max; value++) choices += lookChoice(key, value, look, cls);
+      out += note(tr(LOOK_LABEL[key])) + '<div class="lt-looks" role="group" aria-label="' + esc(tr(LOOK_LABEL[key])) + '">' +
         choices + '</div>';
     }
     return out;
@@ -459,7 +466,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     const gear = v.gear;
     const bonus = VIRTUES.filter(x => gear.bonus[x[0]] > 0).map(x => tr(x[1]) + ' +' + gear.bonus[x[0]]).join(', ');
     let out = heading(tr('Gear')) + figure(v) + strong(tr('Your gear on a roll: {bonus}', { bonus: bonus || tr('Nothing yet') })) +
-      note(tr('Your gold: {gold}', { gold: Math.floor(host.gold() * 100) / 100 })) + lookPart(gear.look) + pickCard(gear.pick);
+      note(tr('Your gold: {gold}', { gold: Math.floor(host.gold() * 100) / 100 })) + lookPart(gear.look, v.classId) + pickCard(gear.pick);
     out += heading(tr('Worn and carried')) + (gear.owned.length ? '' : note(tr('Nothing yet. A fallen {opponent} leaves something behind.')));
     for (const slot of Story.SLOTS){
       const list = gear.owned.filter(item => item.slot === slot);
@@ -1612,7 +1619,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     '.lt-pic{display:block;max-width:100%;height:auto;border-radius:12px;align-self:center}',
     '.lt-hero{display:block;width:100%;max-width:200px;height:auto;flex:none;align-self:center}',
     '.lt-item{width:72px;height:72px;flex:none;align-self:center}',
-    '.lt-swatch{display:inline-block;width:18px;height:18px;border-radius:50%;border:1px solid var(--ink);vertical-align:middle}',
+    '.lt-looks{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}.lt-looks .lt-btn{position:relative;min-width:0;padding:3px;font-size:13px}',
+    '.lt-face{display:block;width:100%;height:auto}.lt-looks .lt-btn[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--accent)}',
+    '.lt-looks .lt-btn[aria-pressed=true]::before{content:"✓";position:absolute;right:-4px;top:-6px;width:18px;height:18px;border-radius:50%;background:var(--accent);color:#1d0f38;font-size:12px;line-height:18px}',
     '.lt-pic[hidden]{display:none}',
     '.lt-pic.lt-banner{width:100%;aspect-ratio:16/9;object-fit:cover}.lt-name{font-size:18px}',
     '.lt-main .lt-btn{width:100%;background:var(--accent);border-color:var(--accent);color:#1d0f38;font-weight:700}',

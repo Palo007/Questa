@@ -102,11 +102,12 @@ global.document = { body, head, querySelector: () => onTop, activeElement: body,
 
 const story = { fail: false };
 // A tiny drawing: the real one is checked in lantern-gear.test.js.
-const three = ['#111111', '#222222', '#333333'];
-const table = keys => Object.fromEntries(keys.map(k => [k, three]));
+const table = keys => Object.fromEntries(keys.map((k, i) => [k, ['#11111' + i, '#22222' + i, '#33333' + i]]));
+const looks = Object.fromEntries(['hair1', 'hair2', 'hair3', 'hair4', 'hair5', 'face1', 'face2', 'face3', 'face4', 'face5']
+  .map((k, i) => [k, { front: [{ d: 'M0 0L3 ' + i, f: k.startsWith('hair') ? 'hair0' : 'skin1' }] }]));
 const ART = { v: 1, size: [200, 250], colors: { skin: table(['1', '2', '3', '4', '5', '6']),
   haircolor: table(['1', '2', '3', '4', '5', '6']), virtue: table(['might', 'wit', 'grit', 'heart']) },
-  layers: { body: { front: [{ d: 'M0 0L1 1', f: 'skin0' }] }, star_hat: { box: [0, 0, 9, 9], front: [{ d: 'M0 0L2 2', f: 'v0' }] } } };
+  layers: { ...looks, body: { front: [{ d: 'M0 0L1 1', f: 'skin0' }] }, star_hat: { box: [0, 0, 9, 9], front: [{ d: 'M0 0L2 2', f: 'v0' }] } } };
 global.fetch = async url => {
   if (story.fail) return { ok: false };
   if (url === 'story/hero-art.json') return { ok: true, json: async () => ART };
@@ -208,6 +209,19 @@ async function gearScreens(){
   await press('wear');
   check('wear', !!find('takeOff'), text());
   await press('lookOpen');
+  {
+    const looks = parse(dialog()).filter(e => e.getAttribute('data-act') === 'look');
+    const drawn = dialog().html.match(/<button[^>]*data-act="look"[^>]*>.*?<\/button>/g) || [];
+    const row = key => drawn.filter(b => b.includes('data-look="' + key + '"')).map(b => b.replace(/^<button[^>]*>/, ''));
+    check('every look is shown as a small picture', drawn.length === 23 && drawn.every(b => /><svg class="lt-face"[^>]*aria-hidden="true".*<\/svg><\/button>$/.test(b)),
+      drawn.length + ' ' + drawn[0]);
+    check('no two pictures in a row are the same', ['skin', 'hair', 'haircolor', 'face'].every(key => new Set(row(key)).size === row(key).length));
+    check('looks keep their spoken names, one of each kind is chosen', looks.some(e => e.getAttribute('aria-label') === 'Hair: None') &&
+      looks.some(e => e.getAttribute('aria-label') === 'Face: 3') && looks.filter(e => e.getAttribute('aria-pressed') === 'true').length === 4);
+  }
+  await press('look', e => e.getAttribute('data-look') === 'hair' && e.getAttribute('data-value') === '0');
+  check('without hair the hair colours still differ', new Set((dialog().html.match(/<button[^>]*data-look="haircolor"[^>]*>.*?<\/button>/g) || [])
+    .map(b => b.replace(/^<button[^>]*>/, ''))).size === 6);
   await press('look', e => e.getAttribute('data-look') === 'skin' && e.getAttribute('data-value') === '5');
   check('a look is chosen', stored().hero.some(r => r[0] === 'skin' && r[1] === '5'), JSON.stringify(stored().hero));
 

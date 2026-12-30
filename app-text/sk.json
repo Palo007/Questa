@@ -854,11 +854,11 @@
   "Open App info": "Informácie o aplikácii",
   "Open image {n} of {total}": "Otvoriť obrázok {n} z {total}",
   "Open items by type": "Nesplnené podľa typu",
-  "Open The Lantern Road": "Otvoriť Cestu lampášov",
-  "Open The Lantern Road, {n} sparks waiting": {
-   "one": "Otvoriť Cestu lampášov, čaká {n} iskra",
-   "few": "Otvoriť Cestu lampášov, čakajú {n} iskry",
-   "other": "Otvoriť Cestu lampášov, čaká {n} iskier"
+  "Open your story": "Otvoriť príbeh",
+  "Open your story, {n} sparks waiting": {
+   "one": "Otvoriť príbeh, čaká {n} iskra",
+   "few": "Otvoriť príbeh, čakajú {n} iskry",
+   "other": "Otvoriť príbeh, čaká {n} iskier"
   },
   "Opens in Excel or Sheets. Most task apps import this.": "Otvoríš ju v Exceli alebo Tabuľkách Google. Väčšina aplikácií na úlohy ju vie importovať.",
   "Orb of Rebirth": "Guľa znovuzrodenia",

@@ -393,7 +393,8 @@ async function languageScreens(){
 
   await Store.change(x => { x.game.class = ['Warrior', 0, 0]; return x; }); await idle();
   await press2('sk'); await press('road'); await press('hero');
-  check('the Hero page: the stand-in classes are English in a Slovak story', langs().includes('en'), langs() + text());
+  check('the Hero page: the stand-in classes are words of the app, not marked as the story', !langs().includes('en') &&
+    /Does the hard thing first\.|Najťažšiu vec robí ako prvú\./.test(text()), langs() + text());
   await press('stories'); await press2('');
 
   manage('moss');

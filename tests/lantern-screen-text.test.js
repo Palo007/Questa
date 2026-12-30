@@ -215,7 +215,7 @@ function keys_(){
     ...values('LOOK_LABEL'), ...values('STEP_LABEL'), ...values('STEP_MEANS'), ...values('STORY_STATES').map(s => s[0]),
     ...constant(ui, 'PROBLEMS').values(), ...constant(ui, 'RULES'),
     ...['NO_TITLE', 'UPDATE_APP', 'NOTHING', 'ALWAYS_STAYS', 'ROAD_TITLE', 'ROAD_SUMMARY', 'ROAD_CREDITS'].map(n => constant(ui, n)),
-    ...global.LanternStory.CLASSES.map(c => c.id[0].toUpperCase() + c.id.slice(1)), 'habit', 'daily'];
+    ...global.LanternStory.CLASSES.flatMap(c => [c.id[0].toUpperCase() + c.id.slice(1), c.line, c.fit, c.skill]), 'habit', 'daily'];
   const missing = [...new Set(used)].filter(k => !Object.prototype.hasOwnProperty.call(SK, k));
   check('every text of the screens is a key of sk.json (' + used.length + ')', used.length > 200 && !missing.length, JSON.stringify(missing));
   if (missing.length) console.log('missing: ' + JSON.stringify(missing, null, 1));
@@ -288,7 +288,7 @@ async function pages(){
   const last = parse(dialog()).filter(e => e.getAttribute('data-act') === 'take').pop().getAttribute('data-id');
   await press('take', e => e.getAttribute('data-id') === last);
   await press('shopOpen'); await press('lookOpen'); await press('forge');
-  slovak('the gear', 'Výstroj', 'Tvoje zlato: 1000', 'Upraviť v kováčni', 'Na sebe a v batohu', 'Pleť: 1 z ', 'Zmeniť cnosť: ', 'Zakaliť na +2: ',
+  slovak('the gear', 'Výstroj', 'Tvoje zlato: 1000', 'Upraviť u kováča', 'Na sebe a v batohu', 'Pleť: 1 z ', 'Zmeniť cnosť: ', 'Zakaliť na +2: ',
     'Kúpiť za ');
   await press('stories');
   await press('fold', e => e.getAttribute('data-part') === 'about');
@@ -356,6 +356,10 @@ async function packages(){
     UI.trn('Next spark: {n} more task.', 'Next spark: {n} more tasks.', { n: 5 }, 'moss') === 'Ďalšia iskra: ešte 5 úloh.', forms());
   slovak('... on the road', 'isk');
   check('... and nowhere its own word', !/spór|spore/i.test(text()), text());
+  await press('hero');
+  const usual = global.LanternStory.CLASSES.find(c => text().includes(SK[c.line] || '-'));
+  check('a story without classes has the usual ones in Slovak', usual && !html().includes(usual.line), text());
+  await press('road');
   const word = global.LanternPackStore.word;
   global.LanternPackStore.word = () => null;
   check('own words without forms',

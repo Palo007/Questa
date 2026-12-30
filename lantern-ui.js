@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.30-1034   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-1142   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');
@@ -497,11 +497,11 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
 
   const classInfo = id => book && book.classes.find(x => x.id === id) || Story.CLASSES.find(x => x.id === id);
 
-  // Story.CLASSES, the stand-in, is English; a book without classes of its own has them too.
-  function classFrom(id){
-    const mine = book && book.classes.find(x => x.id === id);
-    return mine && !Story.CLASSES.some(x => x.id === id && x.line === mine.line) ? pack : 'en';
-  }
+  // A book without classes of its own has Story.CLASSES, the stand-in. Those are texts of the app, in its language.
+  const usual = info => Story.CLASSES.some(x => x.id === info.id && x.line === info.line);
+  const classBody = (info, text, v) => usual(info) ? body(tr(text)) : body(fill(text, v), pack);
+  const classNote = (info, text, v) => usual(info) ? note(tr(text)) : note(fill(text, v), pack);
+  const skillName = info => usual(info) ? tr(info.skill) : told(info.skill, pack);
 
   function choiceCard(v, open, c){
     const choice = c.choice, roll = choice.roll, scene = open.scene.id;
@@ -526,7 +526,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     if (canSkill){
       const info = classInfo(v.classId);
       extra += boostRow(tr('{skill}: +{bonus} on this roll, once per chapter',
-        { skill: info ? told(info.skill, classFrom(v.classId)) : tr('Class skill'), bonus: 2 }), boost.skill, scene, choice.id, 'skill');
+        { skill: info ? skillName(info) : tr('Class skill'), bonus: 2 }), boost.skill, scene, choice.id, 'skill');
     }
     if (roll !== null && open.ally !== null){
       extra += boostRow(tr('{ally} stands with you: +{bonus} on this roll, once per stage', { ally: open.ally, bonus: 1 }), boost.ally, scene, choice.id, 'ally');
@@ -634,9 +634,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
       out += card('<button type="button" class="lt-choice" role="radio" aria-checked="' + on + '" data-act="pick" data-id="' +
         esc(info.id) + '" data-key="pick:' + esc(info.id) + '">' + esc(tr(cap(info.id))) + '</button>' +
         (info.id === v.next.suggested ? '<p class="lt-suggest">' + esc(tr('Suggested by your first choices')) + '</p>' : '') +
-        (on ? note(tr('Selected')) : '') + body(fill(info.line, v), classFrom(info.id)) +
-        note(tr('Virtue: {virtue}', { virtue: virtueShown(info.virtue) })) + note(fill(info.fit, v), classFrom(info.id)) +
-        note(tr('{skill}: adds {bonus} to one roll per chapter', { skill: told(info.skill, classFrom(info.id)), bonus: 2 })), on);
+        (on ? note(tr('Selected')) : '') + classBody(info, info.line, v) +
+        note(tr('Virtue: {virtue}', { virtue: virtueShown(info.virtue) })) + classNote(info, info.fit, v) +
+        note(tr('{skill}: adds {bonus} to one roll per chapter', { skill: skillName(info), bonus: 2 })), on);
     }
     return out + (picked === null ? button(tr('Pick a class'), 'class', {}, ' disabled')
       : button(tr('Walk as {class}', { class: tr(cap(picked)) }), 'class', { id: picked }));
@@ -683,7 +683,7 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   function heroPage(v, tags){
     const info = classInfo(v.classId);
     let out = heading(v.classId === null ? tr('Your hero') : tr(cap(v.classId))) + figure(v);
-    out += info ? body(fill(info.line, v), classFrom(v.classId)) : note(tr('Your class is chosen at the end of the prologue.'));
+    out += info ? classBody(info, info.line, v) : note(tr('Your class is chosen at the end of the prologue.'));
     if (info) out += note(tr('To change it, use the Orb of Rebirth on the Rewards tab.'));
     out += heading(tr('Virtues')) + virtueCards(v, info) + heading(tr('Your habits and dailies'));
     out += v.tasks.length ? note(tr('Optional: tap a task to pick the virtue it feeds from now on. This wins over its tags.'))

@@ -1,6 +1,6 @@
 // Questa app logic — extracted from index.html on 2026-06-24 18:48
 // APP_VERSION is stamped on every edit; it is shown at the bottom of Settings. It must equal sw.js VERSION.
-const APP_VERSION = "v2026.12.30-1034";
+const APP_VERSION = "v2026.12.30-1142";
 // Global diagnostic error ring buffer (2026-07-12): mobile has no console, so
 // capture uncaught errors + promise rejections into a bounded buffer that the
 // full diagnostic export (questaFullDiagnostic) includes. Last 50 only.
@@ -9247,7 +9247,7 @@ function lanternHeader(){
   a.setAttribute('onclick', "lanternShow('gear')");
   a.setAttribute('role', 'button');
   a.setAttribute('tabindex', '0');
-  a.setAttribute('aria-label', n>0 ? trn('Open The Lantern Road, {n} spark waiting', 'Open The Lantern Road, {n} sparks waiting', n) : tr('Open The Lantern Road'));
+  a.setAttribute('aria-label', n>0 ? trn('Open your story, {n} spark waiting', 'Open your story, {n} sparks waiting', n) : tr('Open your story'));
   a.style.position = 'relative'; a.style.cursor = 'pointer';
   if(n>0){
     const b = document.createElement('span');
@@ -9335,7 +9335,7 @@ function lanternRow(){
 function lanternMore(){
   if(!lanternOn()) return '';
   const s = _lanternState;
-  let h = typeof LanternUI==="undefined" ? '' : '<button class="btn ghost" type="button" aria-label="'+esc(tr('Open The Lantern Road'))+'" onclick="lanternShow()">'+esc(tr('verb|Open'))+'</button>';
+  let h = typeof LanternUI==="undefined" ? '' : '<button class="btn ghost" type="button" aria-label="'+esc(tr('Open your story'))+'" onclick="lanternShow()">'+esc(tr('verb|Open'))+'</button>';
   if(s.newer) h += '<div class="catSettingDesc" role="status" style="color:#f7a24e">'+esc(tr('Update Questa to continue the game here'))+'</div>';
   else if(s.error) h += '<div class="catSettingDesc" role="status" style="color:#f74e52">'+esc(typeof syncShownError==="function" ? syncShownError(s.error) : s.error)+'</div>';
   if(_lanternSaid) h += '<div class="catSettingDesc" role="status">'+esc(tr('The story continued on another device'))+'</div>';

@@ -151,7 +151,7 @@ run([
     A.ev('renderStats()');
     const n = L.balance(GAME);
     check('H3 the avatar is a named button', A.avatar.at.role === 'button' && A.avatar.at.tabindex === '0' && A.avatar.at.onclick === "lanternShow('gear')" &&
-      A.avatar.at['aria-label'].startsWith('Open The Lantern Road') && (n === 0 || A.avatar.at['aria-label'].includes(n + ' spark')), [n, A.avatar.at]);
+      A.avatar.at['aria-label'].startsWith('Open your story') && (n === 0 || A.avatar.at['aria-label'].includes(n + ' spark')), [n, A.avatar.at]);
     A.ev('setLantern(false)');
     check('H4 switched off, the attributes are gone', Object.keys(A.avatar.at).length === 0, A.avatar.at);
     check('H5 and the game is kept', (await A.ev('LanternStore.read()')).status === 'ok');

@@ -594,8 +594,8 @@ async function storyScreens(){
   await press('play');
   check('Play makes the first game', stored() && tale().open.kind === 'prologue' && !!find('choose'), text());
 
-  check('inside a story: its title, its four pages, and the way to all stories', />The Lantern Road<\/h2>/.test(dialog().html) &&
-    tabs() === 'road*,hero,gear,chronicle' && dialog().html.includes('>All stories</button>'), tabs() + text());
+  check('inside a story: its title, its four pages, and the way to all stories', /id="lt-title"[^>]*>The Lantern Road</.test(dialog().html) &&
+    tabs() === 'road*,hero,gear,chronicle' && />The Lantern Road<\/span><span class="lt-sub">All stories ▾</.test(dialog().html), tabs() + text());
   for (const page of ['hero', 'gear', 'chronicle']){
     await press(page);
     check('the page that is open is marked: ' + page, tabs() === 'road,hero,gear,chronicle'.replace(page, page + '*') &&
@@ -604,7 +604,7 @@ async function storyScreens(){
   await press('road', e => e.getAttribute('data-from') === 'top');
   check('Back from a page of the story leads to the story', tabs() === 'road*,hero,gear,chronicle' && !find('road', e => e.getAttribute('data-from') === 'top'), tabs());
   await press('stories');
-  check('the list belongs to no story', />Stories<\/h2>/.test(dialog().html) && dialog().html.split('>Stories<').length === 2 &&
+  check('the list belongs to no story', />Stories<\/span><\/h2>/.test(dialog().html) && dialog().html.split('>Stories<').length === 2 &&
     tabs() === '' && !find('road') && !find('stories') && !!find('close') && !/lt-embers">\d/.test(dialog().html), text());
   escape();
   check('Back from the list closes to the tasks', !UI.isOpen());
@@ -692,7 +692,7 @@ async function storyScreens(){
   const syncs = h.synced;
   tap('play', of('moss')); tap('play', of('moss')); await idle();
   check('Play asks nothing and opens the text of the story', L.activePack(stored()) === 'moss' && h.toasts.length === 0 && h.synced > syncs &&
-    /<h2[^>]*>The Moss Stair</.test(dialog().html) && tale().open.scene === 'p1' && !!find('choose') && !!typed(), text());
+    /id="lt-title"[^>]*>The Moss Stair</.test(dialog().html) && tale().open.scene === 'p1' && !!find('choose') && !!typed(), text());
   await press('stories');
   tap('play', of('moss')); UI.open('hero'); await idle();
   check('who leaves the page meanwhile is not called back', dialog().html.includes('class="lt-hero"') && !find('choose'), text());
@@ -812,7 +812,7 @@ async function storyScreens(){
   check('the uninstalled one is last', at(MOSS) > at('Installed.'));
   await press('road');
   check('no story chosen', shows('No story chosen') && shows('Your tasks still bring sparks, but nothing strikes until you choose a story.') &&
-    dialog().html.includes('>Choose a story</button>') && shows('Today') && />Stories<\/h2>/.test(dialog().html) && !find('open'), text());
+    dialog().html.includes('>Choose a story</button>') && shows('Today') && /id="lt-title"[^>]*>Stories</.test(dialog().html) && !find('open'), text());
   await press('hero'); check('the hero page without a story', shows('Virtues'), text());
   await press('gear'); check('the gear page without a story', shows('Worn and carried') || shows('Your gear on a roll'), text());
   await press('chronicle'); check('the chronicle without a story', shows('Chronicle') && !shows('could not'), text());
@@ -1172,7 +1172,7 @@ async function storyScreens(){
   check('the picked virtue is a pressed button without brackets', find('linkTag', virtue('heart')).getAttribute('aria-pressed') === 'true' &&
     find('linkTag', virtue('wit')).getAttribute('aria-pressed') === 'false' && !shows('[Heart]'), dialog().html);
   const sheet = head.children[0].textContent;
-  check('a pressed button is filled, and marked without colour', /\.lt-btn\[aria-pressed=true\]\{[^}]*background:var\(--gold\)/.test(sheet) &&
+  check('a pressed button is filled, and marked without colour', /\.lt-btn\[aria-pressed=true\]\{[^}]*background:var\(--panel2\);border-color:var\(--accent\)/.test(sheet) &&
     /\.lt-btn\[aria-pressed=true\]::before\{content:/.test(sheet));
   h.tasks[2].tags = ['g1']; await reopen(); await press('hero');
   check('a task names the virtue of its tag', /Water\n+Feeds Heart by its tag/.test(text()), text());

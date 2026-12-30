@@ -1,5 +1,5 @@
 // lantern-ui.js - the screens of The Lantern Road (the same pages and words as on Android)
-// build: v2026.12.30-0926   (the version stamp; sw.js refuses another one)
+// build: v2026.12.30-0936   (the version stamp; sw.js refuses another one)
 var LanternUI = (function(){   // var: after a failed load typeof LanternUI is still safe
   const need = (name, got, path) => got !== undefined ? got : require(path);
   const L = need('Lantern', typeof Lantern !== 'undefined' ? Lantern : undefined, './lantern.js');
@@ -888,9 +888,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     const choice = (code, label) => '<button type="button" class="lt-btn" data-act="storyLang" data-code="' + code +
       '" data-key="lang:' + code + '" aria-pressed="' + (now === code) + '"' + (code ? ' lang="' + code + '"' : '') + '>' +
       esc(label) + '</button>';
-    return strong(tr('Language')) + note(tr('For the whole app and the stories, on this device only.')) +
-      '<div class="lt-row" role="group" aria-label="' + esc(tr('Language')) + '">' + choice('', tr('Same as this device')) +
-      choice('en', 'English') + [...there].sort().map(code => choice(code, languageName(code))).join('') + '</div>';
+    return card(strong(tr('Language')) + note(tr('For the whole app and the stories, on this device only.')) +
+      '<div class="lt-langs" role="group" aria-label="' + esc(tr('Language')) + '">' + choice('', tr('Same as this device')) +
+      choice('en', 'English') + [...there].sort().map(code => choice(code, languageName(code))).join('') + '</div>');
   }
 
   // game: null before the first Begin.
@@ -991,6 +991,9 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     return { key: key, embers: v.embers, back: !backCloses(), html: top + pages[page]() + error };
   }
 
+  const BACK_ICON = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6"/></svg>';
+
   function pageHtml(){
     let c;
     try { c = content(); }
@@ -998,21 +1001,25 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     const list = c.key.startsWith('stories');   // it belongs to no story: no story's title, no story's pages
     const named = !list && (book && book.title || pack === ROAD);
     const title = !named ? tr('Stories') : book && book.title ? book.title : titleOf(null, ROAD);
-    let bar = '';
-    if (c.embers !== null && !list){
-      const n = { n: c.embers }, shown = trn('{n} spark', '{n} sparks', n);
+    const lang = uiLang(), spoken = named ? langAttr(pack) : '', inside = c.embers !== null && !list;
+    const back = '<button type="button" class="lt-back" data-act="' + (!c.back ? 'close' : ui.asked ? 'cancelFile' : 'road') +
+      '" data-from="top" data-key="back" aria-label="' + esc(tr(c.back ? 'Back' : 'Close')) + '">' + BACK_ICON + '</button>';
+    const name = '<span id="lt-title"' + spoken + '>' + esc(title) + '</span>';
+    let head = '<h2>' + name + '</h2>', tabs = '';
+    if (inside){
       const here = c.key.split('|')[0];
-      const tab = (label, page) => button(label, page, { from: 'nav' },
-        page === here || page === 'road' && here === 'story' ? ' aria-current="page"' : '');
-      bar = '<div class="lt-row lt-over"><span class="lt-embers">' + esc(shown) + '</span>' + button(tr('All stories'), 'stories') +
-        '</div><div class="lt-nav">' + tab(tr('Story'), 'road') + tab(tr('Hero'), 'hero') + tab(tr('Gear'), 'gear') +
-        tab(tr('Chronicle'), 'chronicle') + '</div>';
+      const tab = (label, page, icon) => '<button type="button" data-act="' + page + '" data-from="nav" data-key="nav:' + page + '"' +
+        (page === here || page === 'road' && here === 'story' ? ' aria-current="page"' : '') +
+        '><span class="lt-ic" aria-hidden="true">' + icon + '</span>' + esc(label) + '</button>';
+      // The name of the story is the way to the others.
+      head = '<h2><button type="button" class="lt-switch" data-act="stories" data-key="stories:top">' + name +
+        '<span class="lt-sub">' + esc(tr('All stories')) + ' ▾</span></button></h2><span class="lt-embers">' +
+        esc(trn('{n} spark', '{n} sparks', { n: c.embers })) + '</span>';
+      tabs = '<div class="lt-nav" role="navigation" aria-labelledby="lt-title">' + tab(tr('Story'), 'road', '📖') + tab(tr('Hero'), 'hero', '🧙') +
+        tab(tr('Gear'), 'gear', '🎒') + tab(tr('Chronicle'), 'chronicle', '📜') + '</div>';
     }
-    const lang = uiLang();
-    return { key: c.key, html: '<div class="lt-page"' + (lang === 'en' ? '' : ' lang="' + lang + '"') + '><div class="lt-top">' +
-      (c.back ? button(tr('Back'), ui.asked ? 'cancelFile' : 'road', { from: 'top' }) : '') +
-      '<h2 id="lt-title"' + (named ? langAttr(pack) : '') + '>' + esc(title) + '</h2>' +
-      button(tr('Close'), 'close') + '</div>' + bar + c.html + '</div>' };
+    return { key: c.key, html: '<div class="lt-page' + (inside ? ' lt-tabbed' : '') + '"' + (lang === 'en' ? '' : ' lang="' + lang + '"') +
+      '><div class="lt-top">' + back + head + '</div>' + c.html + tabs + '</div>' };
   }
 
   function render(){
@@ -1580,22 +1587,27 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
   // ---------------------------------------------------------------- open and close
 
   const CSS = [
-    '.lt-root{position:fixed;inset:0;z-index:49;overflow-y:auto;background:var(--bg);color:var(--ink);overscroll-behavior:contain}',
-    '.lt-page{overflow-wrap:anywhere;max-width:var(--appw);margin:0 auto;display:flex;flex-direction:column;gap:12px;padding:calc(8px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom))}',
-    '.lt-top,.lt-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.lt-top h2{flex:1 1 8em;min-width:0;font-size:18px;margin:0}',
+    '.lt-root{position:fixed;inset:0;z-index:49;overflow-y:auto;background:var(--bg);color:var(--ink);overscroll-behavior:contain;color-scheme:dark}',   // dark already: a browser's night mode leaves it alone
+    '.lt-page{overflow-wrap:anywhere;max-width:var(--appw);margin:0 auto;display:flex;flex-direction:column;gap:12px;padding:0 12px calc(24px + env(safe-area-inset-bottom))}',
+    '.lt-tabbed{padding-bottom:calc(84px + env(safe-area-inset-bottom))}',
+    '.lt-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.lt-row .lt-btn{flex:1 1 auto;font-size:13px;padding:6px 8px}',
+    '.lt-top h2{flex:1 1 0;min-width:0;font-size:17px;line-height:1.2;margin:0}.lt-top .lt-embers{flex:none;font-size:13px;padding:4px 0}',
+    '.lt-langs{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px}.lt-langs .lt-btn{font-size:13px;padding:6px 4px}.lt-langs .lt-btn:first-child{grid-column:1/-1}',
+    '.lt-back,.lt-switch{background:none;border:0;color:var(--ink);font:inherit;cursor:pointer;padding:0;min-height:44px}',
+    '.lt-back{flex:none;width:44px;display:flex;align-items:center;justify-content:center}.lt-switch{width:100%;text-align:left}',
+    '.lt-switch span{display:block}.lt-sub{color:var(--accent);font-size:12px;font-weight:400;margin-top:2px}',
     '.lt-page p,.lt-h{margin:0;overflow-wrap:anywhere}.lt-h{font-size:17px}.lt-body{white-space:pre-line;line-height:1.45}',
     'body.lt-open #missedReminders{z-index:48}',
-    '.lt-top{position:sticky;top:0;z-index:1;background:var(--bg)}.lt-btn,.lt-choice,.lt-check{overflow-wrap:anywhere}.lt-check span{min-width:0}',
+    '.lt-top{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:4px;margin:0 -12px;padding:calc(4px + env(safe-area-inset-top)) 12px 4px 4px;background:linear-gradient(180deg,#2a1947,#36205c);border-bottom:1px solid var(--line)}.lt-btn,.lt-choice,.lt-check{overflow-wrap:anywhere}.lt-check span{min-width:0}',
     '.lt-note{color:var(--muted);font-size:13px}.lt-strong{font-weight:700}.lt-suggest,.lt-embers{color:var(--gold);font-weight:700}',
     '.lt-error{color:var(--orange);font-size:12px}',
     '.lt-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px}',
     '.lt-gold{border-color:var(--gold)}',
-    '.lt-btn,.lt-choice{min-height:48px;min-width:48px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--ink);font:inherit;padding:8px 14px;cursor:pointer}',
+    '.lt-btn,.lt-choice{min-height:44px;min-width:44px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--ink);font:inherit;padding:8px 12px;cursor:pointer}',
+    '.lt-btn{background:var(--panel);font-size:14px;font-weight:600}',
     '.lt-choice{display:flex;flex-direction:column;gap:2px;text-align:left}.lt-facts{color:var(--muted);font-size:13px}',
     '.lt-btn:disabled,.lt-choice:disabled{opacity:.5;cursor:default}',
-    '.lt-over{justify-content:space-between}.lt-over .lt-btn{font-size:14px}',
-    '.lt-btn[aria-current]{background:var(--gold);border-color:var(--gold);color:var(--bg);font-weight:700;text-decoration:underline;text-underline-offset:4px}',
-    '.lt-btn[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:var(--bg);font-weight:700}',
+    '.lt-btn[aria-pressed=true]{background:var(--panel2);border-color:var(--accent);font-weight:700}',
     '.lt-btn[aria-pressed=true]::before{content:"✓ "}',
     '.lt-check{display:flex;align-items:center;gap:10px;min-height:48px}.lt-check input{width:22px;height:22px}',
     '.lt-field{display:flex;flex-direction:column;gap:4px}.lt-field input{min-height:48px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:inherit;padding:8px 12px}',
@@ -1605,8 +1617,12 @@ var LanternUI = (function(){   // var: after a failed load typeof LanternUI is s
     '.lt-swatch{display:inline-block;width:18px;height:18px;border-radius:50%;border:1px solid var(--ink);vertical-align:middle}',
     '.lt-pic[hidden]{display:none}',
     '.lt-pic.lt-banner{width:100%;aspect-ratio:16/9;object-fit:cover}.lt-name{font-size:18px}',
-    '.lt-main .lt-btn{width:100%;background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:700}',
-    '.lt-pair,.lt-nav{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}.lt-nav .lt-btn{padding:8px 2px;font-size:14px}',
+    '.lt-main .lt-btn{width:100%;background:var(--accent);border-color:var(--accent);color:#1d0f38;font-weight:700}',
+    '.lt-pair{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}',
+    // The same bar as under the tasks.
+    '.lt-nav{position:fixed;left:0;right:0;bottom:0;z-index:2;margin:0 auto;max-width:var(--appw);display:flex;background:#2a1947;border-top:1px solid var(--line)}',
+    '.lt-nav button{flex:1 1 0;min-width:0;border:0;border-top:2px solid transparent;background:none;color:var(--muted);font:inherit;font-size:12px;padding:7px 2px calc(10px + env(safe-area-inset-bottom));cursor:pointer}',
+    '.lt-nav button[aria-current]{color:var(--accent);background:rgba(189,168,255,.15);border-top-color:var(--accent);font-weight:700}.lt-ic{display:block;font-size:20px}',
     '.lt-btn[aria-expanded]::after{content:" ▾"}.lt-btn[aria-expanded=true]::after{content:" ▴"}.lt-step-forget .lt-strong{color:var(--orange)}',
     'body.lt-open #confirmText{white-space:pre-line}',
     '.lt-pic.lt-small{max-width:96px}',
